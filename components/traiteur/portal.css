@@ -59,3 +59,5 @@
 .pc-staff .pc-create-pane[open] summary{margin-bottom:10px}
 .pc-staff button.pc-back-list{display:none}
 @media(max-width:760px){.pc-staff .pc-workspace{grid-template-columns:minmax(0,1fr)}.pc-staff .pc-dossiers-rail{position:static}.pc-staff .pc-dossiers-list{max-height:42vh}.pc-staff button.pc-back-list{display:inline-flex;margin-bottom:12px}}
+
+.pc-status.signature{background:#edf0f2;color:#43535c}.pc-status.signed{background:#f5efd9;color:#51421c}.pc-status.ready{background:#e5efdd;color:#36532e}.pc-prod-row{margin:8px 0}.pc-prod-row input{min-width:0}
