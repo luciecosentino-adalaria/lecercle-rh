@@ -5,7 +5,7 @@ import {staffingTargets} from '../../lib/model';
 import {contractFields} from '../../lib/contrat';
 import './portal.css';
 type Screen='team'|'admin'|'client';
-type D={staffingNeeds?:{chefs:number;serveurs:number|null;maitreHotel:number};stage:'signature'|'signed'|'ready';guestSource?:{total?:number;label?:string};productionPlan?:{label:string;unit:string;quantity:number;plannedDate?:string}[];id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string};
+type D={missionsOpenedAt?:string;staffingNeeds?:{chefs:number;serveurs:number|null;maitreHotel:number};stage:'signature'|'signed'|'ready';guestSource?:{total?:number;label?:string};productionPlan?:{label:string;unit:string;quantity:number;plannedDate?:string}[];id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string};
  events:{id:string;at:string;by:string;text:string}[];proposals:{id:string;at:string;field:string;value:string;status:string;by:string}[];access?:{a?:string;b?:string};accord:{a?:string;b?:string};contracts?:{id:string;serial:number;createdAt:string}[]};
 type Data={adoption?:{stamp:string;count:number;reused:number;missing:number};dossiers:D[];mode:Screen;actor:string;slot?:'a'|'b';invite?:string;id?:string;teamEvents?:{id:string;name:string;date:string;place:string}[]};
 
@@ -28,6 +28,7 @@ export default function Portal({screen}:{screen:Screen}){
  const [changed,setChanged]=useState<Record<string,string>>({});
  const d=data?.dossiers.find(x=>x.id===active)??(screen==='client'?data?.dossiers[0]:undefined);
  const administrator=screen==='admin'&&data?.mode==='admin';
+ const missionsRestantes=administrator?data?.dossiers.filter(x=>x.planningSource&&x.stage!=='signature'&&x.status!=='archived'&&!x.missionsOpenedAt).length:0;
  const signaturesRestantes=administrator?data?.dossiers.filter(x=>x.planningSource&&x.stage==='signature'&&x.status!=='archived').length:0;
  const writeAllowed=(screen==='client'&&data?.mode==='client')||administrator;
  async function call(a?:object){
@@ -130,6 +131,7 @@ export default function Portal({screen}:{screen:Screen}){
     <section className="pc-dossier-pane" id="pc-dossier-pane" ref={dossierPane} aria-label="Fiche de prestation">
     {screen!=='client'&&d&&<button type="button" className="pc-back-list" onClick={()=>dossiersRail.current?.scrollIntoView({block:'start'})}>Revenir à la liste</button>}
     {administrator&&!!signaturesRestantes&&<div className="pc-note"><button type="button" disabled={busy||pending} onClick={()=>{if(confirm('Enregistrer les signatures déjà confirmées pour les 53 dossiers repris ? Aucune production ni invitation ne partira.'))void mutate({type:'record-import-signatures'},'Signatures enregistrées : les équipes peuvent être constituées.')}}>Marquer les 53 dossiers repris comme signés</button></div>}
+    {administrator&&!!missionsRestantes&&<div className="pc-note"><button type="button" disabled={busy||pending} onClick={()=>{if(confirm('Ouvrir les missions des dossiers signés repris, sur la date de chaque prestation et sans horaires ?'))void mutate({type:'open-import-staffing'},'Les missions des dossiers signés sont ouvertes sans horaires.')}}>Ouvrir les missions des 53 dossiers signés</button></div>}
     {!d&&screen!=='client'&&<Card title="Fiche de prestation"><p>Sélectionnez une prestation dans la liste pour ouvrir sa fiche.</p></Card>}
     {error&&<p className="pc-alert" role="alert">{error} <button type="button" disabled={busy} onClick={()=>{if(!pending||confirm('Recharger sans les modifications en cours ?'))void refresh()}}>Recharger</button></p>}
     {note&&<p className="pc-note" role="status">{note}</p>}
@@ -170,8 +172,8 @@ export default function Portal({screen}:{screen:Screen}){
       </form>
      </Card>}
      {tab==='review'&&<Card title="Validation du roadbook">
-      <p>{d.stage==='ready'?'Ordonnancement validé le '+when(d.goAt!)+'.':d.stage==='signed'?'Contrat signé : l’équipe peut être constituée. La production n’est pas encore lancée.':'En cours de signature : événement visible pour information, sans déclenchement d’équipe ni de production.'}</p>
-      {administrator&&d.stage==='signature'&&<div className="pc-actions"><button type="button" className="pc-primary" disabled={busy||pending} onClick={()=>{if(confirm('Confirmer que le contrat est déjà signé ? Cela ouvre la constitution de l’équipe, sans lancer la production.'))void mutate({type:'record-signature',confirmed:true},'Signature enregistrée. Équipe à constituer.')}}>Marquer comme signé</button>
+      <p>{d.stage==='ready'?'Ordonnancement validé le '+when(d.goAt!)+'.':d.stage==='signed'?'Contrat signé : les missions sont ouvertes sans horaire. Les heures seront enregistrées au pointage. La production n’est pas encore lancée.':'En cours de signature : événement visible pour information, sans déclenchement d’équipe ni de production.'}</p>
+      {administrator&&d.stage==='signature'&&<div className="pc-actions"><button type="button" className="pc-primary" disabled={busy||pending} onClick={()=>{if(confirm('Confirmer que le contrat est déjà signé ? Cela ouvre la constitution de l’équipe, sans lancer la production.'))void mutate({type:'record-signature',confirmed:true},'Signature enregistrée. Missions ouvertes sans horaire.')}}>Marquer comme signé</button>
        <button disabled={busy} onClick={()=>{if(confirm('Archiver le dossier, retirer l’option et couper les liens ?'))void mutate({type:'archive'},'Dossier archivé.')}}>Archiver le brouillon</button></div>}
       {administrator&&d.stage==='signed'&&<>
        {(()=>{const values=d.values;const entered=Number(values.adults||0)+Number(values.children||0)+Number(values.providers||0);const t=d.staffingNeeds??staffingTargets(entered||d.guestSource?.total);return <p className="pc-note"><strong>Équipe à prévoir : </strong>{t.serveurs===null?'au moins 1 chef · serveurs à calculer · 1 maître d’hôtel':t.serveurs===0?'1 chef · 1 maître d’hôtel pouvant assurer le service':t.chefs+' chef'+(t.chefs>1?'s':'')+' · '+t.serveurs+' serveur'+(t.serveurs>1?'s':'')+' · 1 maître d’hôtel'}</p>})()}
