@@ -1,5 +1,5 @@
 import {env} from 'cloudflare:workers';
-import {emptyProductionState,transition,normalizeState} from '../../../lib/model';
+import {emptyProductionState,transition,normalizeState,serializeState} from '../../../lib/model';
 import {currentUser,hasRole,canEditWorkshop,type AuthUser} from '../../../lib/auth';
 import {publicTeamState} from '../../../lib/portal';
 import {activeDisplayNames} from '../../../lib/roster';
@@ -46,7 +46,7 @@ export async function GET(req:Request){
     const row=await env.DB.prepare('SELECT revision,payload FROM demo_state WHERE id=1').first<{revision:number,payload:string}>();
     const original=row!.payload;
     const state=normalizeState(JSON.parse(original));
-    const migrated=JSON.stringify(state);
+    const migrated=serializeState(state);
     let revision=row!.revision;
     if(migrated!==original){
       const result=await env.DB.prepare('UPDATE demo_state SET payload=?,revision=revision+1 WHERE id=1 AND revision=?').bind(migrated,revision).run();
@@ -79,7 +79,7 @@ export async function POST(req:Request){
     }
     const roster=await activeDisplayNames();
     const state=transition(current,action,roster);
-    const result=await env.DB.prepare('UPDATE demo_state SET payload=?,revision=revision+1 WHERE id=1 AND revision=?').bind(JSON.stringify(state),revision).run();
+    const result=await env.DB.prepare('UPDATE demo_state SET payload=?,revision=revision+1 WHERE id=1 AND revision=?').bind(serializeState(state),revision).run();
     if(!result.meta.changes)return Response.json({error:'Modification simultanée : rechargez les données.'},{status:409});
     if(removedKeys.length)await Promise.all(removedKeys.map(k=>env.MEDIA.delete(k).catch(()=>{})));
     return Response.json({state:publicTeamState(state),revision:revision+1},{headers:{'Cache-Control':'no-store'}});

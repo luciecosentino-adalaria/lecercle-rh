@@ -4,9 +4,9 @@ import {allFields,road,culinary,formulas,cocktailFor,suggestions,type Field} fro
 import {contractFields} from '../../lib/contrat';
 import './portal.css';
 type Screen='team'|'admin'|'client';
-type D={id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;
+type D={id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string};
  events:{id:string;at:string;by:string;text:string}[];proposals:{id:string;at:string;field:string;value:string;status:string;by:string}[];access?:{a?:string;b?:string};accord:{a?:string;b?:string};contracts?:{id:string;serial:number;createdAt:string}[]};
-type Data={dossiers:D[];mode:Screen;actor:string;slot?:'a'|'b';invite?:string;id?:string;teamEvents?:{id:string;name:string;date:string;place:string}[]};
+type Data={adoption?:{stamp:string;count:number;reused:number;missing:number};dossiers:D[];mode:Screen;actor:string;slot?:'a'|'b';invite?:string;id?:string;teamEvents?:{id:string;name:string;date:string;place:string}[]};
 
 const df=(d:string)=>d?new Intl.DateTimeFormat('fr-FR',{dateStyle:'long',timeZone:'UTC'}).format(new Date(d.slice(0,10)+'T12:00:00Z')):'À préciser';
 const when=(d:string)=>new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Paris'}).format(new Date(d));
@@ -64,7 +64,7 @@ export default function Portal({screen}:{screen:Screen}){
   if(!d)return null;
   const current=changed[f.id]??d.values[f.id]??'';
   const locked=d.locks.includes(f.id);
-  const fixed=Boolean(d.linkedEventId&&['date','place'].includes(f.id));
+  const fixed=Boolean(d.linkedEventId&&['date','place'].includes(f.id)&&!(f.id==='place'&&administrator&&d.planningSource&&!d.values.place));
   const inactive=fixed||d.status!=='draft'||!writeAllowed||(locked&&!administrator);
   if(f.kind==='checklist'){
    const catalog=cocktailFor(changed.formula??d.values.formula??'');
@@ -108,19 +108,25 @@ export default function Portal({screen}:{screen:Screen}){
     {screen!=='client'&&<div className="pc-grid-top">
      <Card title={administrator?'Dossiers traiteur':'Prestations validées'}>
       {!data.dossiers.length&&<p>Aucun dossier pour le moment.</p>}
-      <div className="pc-list">{data.dossiers.filter(x=>x.status!=='archived').map(x=><button type="button" key={x.id} onClick={()=>open(x.id)} aria-pressed={x.id===d?.id}><div><strong>{x.names.join(' & ')}</strong><small>{df(x.values.date)} · {x.values.place}</small></div><Status status={x.status}/></button>)}</div>
+      <div className="pc-list">{data.dossiers.filter(x=>x.status!=='archived').map(x=><button type="button" key={x.id} onClick={()=>open(x.id)} aria-pressed={x.id===d?.id}><div><strong>{x.planningSource?.title||x.names.join(' & ')}</strong><small>{df(x.values.date)} · {x.values.place}</small></div><Status status={x.status}/></button>)}</div>
      </Card>
      {administrator&&<Card title="Créer un dossier"><form className="pc-create" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'create',a:f.get('a'),b:f.get('b'),date:f.get('date'),place:f.get('place'),eventId:linkEvent},linkEvent?'Le dossier est lié à la prestation existante.':'Le dossier est créé. L’option apparaît en gris dans le planning.')}}>
       <label>Prénom 1<input name="a" required maxLength={80}/></label><label>Prénom 2<input name="b" required maxLength={80}/></label>
       {!!data.teamEvents?.length&&<label className="pc-wide">Lier à une prestation déjà planifiée (facultatif)<select value={linkEvent} onChange={e=>setLinkEvent(e.target.value)}><option value="">Nouvelle prestation</option>{data.teamEvents.map(x=><option key={x.id} value={x.id}>{df(x.date)} · {x.name}</option>)}</select></label>}
       {!linkEvent&&<><label>Date<input name="date" type="date" required/></label><label>Lieu<input name="place" required maxLength={230}/></label></>}
       <button className="pc-primary" disabled={busy||pending}>Créer le brouillon</button>
-     </form></Card>}
+     </form><hr/><p>Reprendre le calendrier dans Traiteur : les dossiers restent non validés et aucun message n’est envoyé.</p>
+     <button type="button" disabled={busy||pending} onClick={()=>void mutate({type:'prepare-planning'},'Aperçu prêt. Aucun changement enregistré.')}>Prévisualiser la reprise</button>
+     {data.adoption&&<p>{data.adoption.count} dossiers à reprendre, dont {data.adoption.reused} à rattacher et {data.adoption.missing} avec des informations manquantes.</p>}
+     {!!data.adoption?.count&&<button type="button" disabled={busy||pending} onClick={()=>{if(confirm('Créer les dossiers non validés sans envoyer de message et sans perdre les données Équipe ?'))void mutate({type:'adopt-planning',stamp:data.adoption?.stamp},'Les dossiers sont dans Traiteur, en attente de validation.') }}>Créer les dossiers Traiteur</button>}
+     </Card>}
     </div>}
     {error&&<p className="pc-alert" role="alert">{error} <button type="button" disabled={busy} onClick={()=>{if(!pending||confirm('Recharger sans les modifications en cours ?'))void refresh()}}>Recharger</button></p>}
     {note&&<p className="pc-note" role="status">{note}</p>}
     {d&&<>
-     <div className="pc-head"><div><h2>{d.names.join(' & ')}</h2><p>{df(d.values.date)} · {d.values.place}</p></div><Status status={d.status}/></div>
+     <div className="pc-head"><div><h2>{d.planningSource?.title||d.names.join(' & ')}</h2><p>{df(d.values.date)} · {d.values.place}</p></div><Status status={d.status}/></div>
+     {d.planningSource&&<p className="pc-note">Calendrier : {d.planningSource.dates.map(df).join(', ')} · {d.planningSource.formula||'Formule à préciser'} · {d.planningSource.guestLabel||d.planningSource.guests||'Effectif à préciser'} · {d.planningSource.hours||'Horaires à confirmer'}</p>}
+     {administrator&&d.planningSource&&d.status==='draft'&&!d.access?.a&&!d.access?.b&&<form className="pc-create" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'set-planning-names',a:f.get('a'),b:f.get('b')});}}><label>Prénom 1<input name="a" defaultValue={d.names[0]} key={d.id+'a'} required maxLength={80}/></label><label>Prénom 2<input name="b" defaultValue={d.names[1]} key={d.id+'b'} required maxLength={80}/></label><button disabled={busy||pending}>Enregistrer les prénoms</button></form>}
      <nav className="pc-tabs" aria-label="Dossier">
        <button aria-pressed={tab==='road'} onClick={()=>nav('road')}>Roadbook</button>
        <button aria-pressed={tab==='culinary'} onClick={()=>nav('culinary')}>Expérience culinaire</button>
@@ -138,7 +144,7 @@ export default function Portal({screen}:{screen:Screen}){
      {tab==='links'&&administrator&&<Card title="Deux accès privés">
       <p>Un lien par personne, pour ce seul dossier. Transmets-les séparément. Renouveler un lien coupe l’accès précédent ; aucun mail ne part de cet écran.</p>
       {(['a','b'] as const).map((slot,i)=><div className="pc-linkrow" key={slot}><div><strong>{d.names[i]}</strong><small>{d.access?.[slot]?'Lien valable jusqu’au '+df(d.access[slot]!):'Aucun lien actif'}</small></div>
-       <button disabled={busy} onClick={()=>{if(!d.access?.[slot]||confirm('Le lien précédent sera désactivé. Continuer ?'))void mutate({type:'issue',slot},'Lien prêt. Copie-le avant de quitter cet écran.')}}>{d.access?.[slot]?'Renouveler':'Créer le lien'}</button>
+       <button disabled={busy||!d.names[i]} onClick={()=>{if(!d.access?.[slot]||confirm('Le lien précédent sera désactivé. Continuer ?'))void mutate({type:'issue',slot},'Lien prêt. Copie-le avant de quitter cet écran.')}}>{d.access?.[slot]?'Renouveler':'Créer le lien'}</button>
        {d.access?.[slot]&&<button disabled={busy} onClick={()=>{if(confirm('Révoquer ce lien ?'))void mutate({type:'revoke',slot},'Accès révoqué.')}}>Révoquer</button>}</div>)}
       {invite&&<div className="pc-invite"><label>Lien privé<input readOnly value={invite} onClick={e=>e.currentTarget.select()}/></label><button type="button" onClick={()=>void navigator.clipboard.writeText(invite).then(()=>setNote('Lien copié.'),()=>setNote('Sélectionne le lien et copie-le.'))}>Copier</button></div>}
      </Card>}
