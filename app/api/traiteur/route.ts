@@ -28,7 +28,7 @@ export async function GET(req:Request){
   const contractId=new URL(req.url).searchParams.get('contrat');
   if(contractId){
    if(!x.user.admin)return send({error:'Réservé aux Responsables.'},403);
-   const item=(x.state.catering??[]).filter(d=>d.status==='confirmed').flatMap(d=>d.contracts??[]).find(c=>c.id===contractId&&c.version===1);
+   const item=(x.state.catering??[]).filter(d=>d.status!=='archived').flatMap(d=>d.contracts??[]).find(c=>c.id===contractId&&c.version===1);
    if(!item)return send({error:'Contrat introuvable.'},404);
    return new Response(renderContract(item),{headers:{...headers,'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="Le-Cercle-Contrat-'+item.id.slice(0,8)+'-v'+item.serial+'.pdf"'}});
   }
