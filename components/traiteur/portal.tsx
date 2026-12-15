@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
-import {allFields,road,culinary,formulas,osmoseBites,suggestions,type Field} from '../../lib/portal-fields';
+import {allFields,road,culinary,formulas,cocktailFor,suggestions,type Field} from '../../lib/portal-fields';
 import './portal.css';
 type Screen='team'|'admin'|'client';
 type D={id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;
@@ -65,12 +65,29 @@ export default function Portal({screen}:{screen:Screen}){
   const locked=d.locks.includes(f.id);
   const fixed=Boolean(d.linkedEventId&&['date','place'].includes(f.id));
   const inactive=fixed||d.status!=='draft'||!writeAllowed||(locked&&!administrator);
-  return <div key={f.id} className={'pc-field '+(['long','checklist'].includes(f.kind)?'full':'')}>
+  if(f.kind==='checklist'){
+   const catalog=cocktailFor(changed.formula??d.values.formula??'');
+   const selected=[...new Set(split(current))];
+   const allowed=catalog.mode==='catalog'?catalog.groups.flatMap(g=>g.items):[];
+   const previous=catalog.mode==='custom'?[]:selected.filter(x=>!allowed.includes(x));
+   // Switching formula previews the corresponding catalogue immediately; past choices are not silently erased.
+   const toggle=(b:string,yes:boolean)=>set(f.id,(yes?[...selected,b]:selected.filter(x=>x!==b)).join('\n'));
+   return <div key={f.id} className="pc-field full pc-cocktail"><h3>Pièces cocktail</h3><p className="pc-cocktail-note">{catalog.notice}</p>
+    {catalog.mode==='custom'&&<textarea aria-label="Pièces cocktail sur mesure" disabled={inactive} rows={3} maxLength={1400} value={current} onChange={e=>set(f.id,e.target.value)} placeholder="Une pièce par ligne"/>}
+    {catalog.mode==='catalog'&&catalog.groups.map(g=>{
+     const n=g.items.filter(x=>selected.includes(x)).length;
+     return <fieldset key={g.title} className="pc-bites"><legend>{g.title} · {g.included?g.included+' choix inclus':'En option'}</legend>
+      <p className="pc-cocktail-note">{n} cochée{n===1?'':'s'}{g.included&&n>g.included?' · '+(n-g.included)+' au-delà de la dotation':''}{g.extra?' · '+g.extra:''}</p>
+      <div className="pc-checks">{g.items.map(b=><label key={b}><input type="checkbox" disabled={inactive} checked={selected.includes(b)} onChange={e=>toggle(b,e.target.checked)}/>{b}</label>)}</div></fieldset>;
+    })}
+    {!!previous.length&&<fieldset className="pc-bites"><legend>Choix précédents, hors carte actuelle</legend><p className="pc-cocktail-note">Décochez-les si le devis ne les prévoit plus. Ils ne sont pas comptés dans la dotation.</p><div className="pc-checks">{previous.map(b=><label key={b}><input type="checkbox" disabled={inactive} checked onChange={()=>toggle(b,false)}/>{b}</label>)}</div></fieldset>}
+    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller les pièces':'Verrouiller les pièces'}</button>}
+   </div>
+  }
+  return <div key={f.id} className={'pc-field '+(f.kind==='long'?'full':'')}>
    <label htmlFor={'f-'+f.id}>{f.label}{locked&&<span className="pc-lock">Verrouillé</span>}</label>
    {f.kind==='long'?<textarea id={'f-'+f.id} disabled={inactive} rows={3} maxLength={1400} value={current} onChange={e=>set(f.id,e.target.value)}/>
    :f.kind==='menu'?<select id={'f-'+f.id} disabled={inactive} value={current||'À définir'} onChange={e=>set(f.id,e.target.value)}>{formulas.map(s=><option key={s}>{s}</option>)}</select>
-   :f.kind==='checklist'?<><textarea id={'f-'+f.id} disabled={inactive} rows={3} maxLength={1400} value={current} onChange={e=>set(f.id,e.target.value)} placeholder="Une pièce par ligne"/>
-     {d.values.formula==='Osmose'&&<div className="pc-checks">{osmoseBites.map(b=><label key={b}><input type="checkbox" disabled={inactive} checked={split(current).includes(b)} onChange={e=>set(f.id,(e.target.checked?[...split(current),b]:split(current).filter(x=>x!==b)).join('\n'))}/>{b}</label>)}</div>}</>
    :<><input id={'f-'+f.id} type={f.kind} min={f.kind==='number'?0:undefined} max={f.kind==='number'?2000:undefined} disabled={inactive} value={current} required={f.required&&!inactive} maxLength={230}
       list={d.values.formula==='Osmose'&&suggestions[f.id]?'options-'+f.id:undefined} onChange={e=>set(f.id,e.target.value)}/>
       {d.values.formula==='Osmose'&&suggestions[f.id]&&<datalist id={'options-'+f.id}>{suggestions[f.id].map(x=><option key={x} value={x}/>)}</datalist>}</>}

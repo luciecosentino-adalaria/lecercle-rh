@@ -20,5 +20,28 @@ export const culinary:Field[]=[
 ];
 export const allFields=[...road,...culinary];
 export const formulas=['À définir','Osmose','Symbiose','Fusion','Infini','Flora','Gaïa','Eden','Brasero Starter','Brasero Premium','Brasero Haut de gamme','Welcome Party','Bars à Food','Brunch Banquet','Brunch Party','Brunch Banquet + Party','Plateau Grazing','Sur mesure'];
-export const osmoseBites=['Choux fromager','Mini pissaladière','Croissant au saumon','Focaccia tomate et burrata','Mini burger chèvre pané, miel','Mini bagel saumon et cream cheese','Brochettes de crevettes et combawa','Chips de sarrasin, crème de carotte et noisette','Stick de gaufre de patate douce, fromage frais','Gaspacho de légumes de saison'];
+const essentials=['Choux fromager','Mini pissaladière','Croissant au saumon','Focaccia tomate et burrata','Mini burger chèvre pané, miel','Mini bagel saumon et cream cheese','Brochettes de crevettes et combawa','Chips de sarrasin, crème de carotte et noisette','Stick de gaufre de patate douce, fromage frais','Gaspacho de légumes de saison'];
+const premium=['Mini croque truffé','Fleur de courgette','Blinis, crème d’Isigny et saumon fumé','Ceviche de dorade, crème de coco et sarrasin','Macaron salé au chèvre frais, saumon et ciboulette'];
+const excellence=['Mini lobster roll','Rouleau de printemps fleuri','Mini Saint-Jacques marinée et chorizo','Mini entremets de légumes, croquant au parmesan','Nuage d’herbes, citron, cèpes et croustillant aux fleurs'];
+const vegetal=['Crostini de pêche, ricotta et miel','Feta, olive noire et pastèque','Cromesqui aux tomates séchées','Poire et roquefort','Panna cotta gorgonzola et confit de kumquat','Petit jardin : crudités, aïoli d’avocat, tapenades','Mini layer cake de polenta','Mini fougasse végétale, tomates séchées et olives','Croustillant de tofu','Falafels petits pois et menthe','Falafels lentilles corail','Rouleaux de printemps végétaux','Chips de sarrasin, crème de carotte et noisette','Soupe froide de lentille corail et curry','Gaufre de patate douce et guacamole'];
+export type CocktailGroup={title:string;items:readonly string[];included:number;extra?:string};
+type Cocktail={mode:'catalog';groups:CocktailGroup[];notice:string}|{mode:'pick'|'custom'|'none';notice:string};
+const tiers:Record<string,number>={Osmose:0,Symbiose:1,Fusion:2,'Brasero Starter':0,'Brasero Premium':1,'Brasero Haut de gamme':2};
+const vegetalCounts:Record<string,number>={Flora:8,'Gaïa':10,Eden:12};
+const noBites=['Welcome Party','Brunch Banquet','Brunch Party','Brunch Banquet + Party','Plateau Grazing'];
+export function cocktailFor(formula:string):Cocktail{
+ if(!formula||formula==='À définir')return {mode:'pick',notice:'Les pièces à cocher apparaîtront lorsque Le Cercle renseignera la formule du devis.'};
+ if(formula==='Infini'||formula==='Sur mesure')return {mode:'custom',notice:'Le cocktail se compose sur devis. Indiquez ici les pièces convenues avec Le Cercle.'};
+ if(noBites.includes(formula))return {mode:'none',notice:'Cette formule ne comprend pas de carte de pièces cocktail à cocher. Pour une demande en plus, utilisez le champ « Quantités et options à préciser ».'};
+ if(Object.hasOwn(vegetalCounts,formula))return {mode:'catalog',groups:[{title:'Carte végétale',items:vegetal,included:vegetalCounts[formula]}],notice:'La répartition des gammes et les adaptations véganes sont à confirmer. Certaines pièces de cette carte contiennent des produits laitiers.'};
+ const optional=formula==='Bars à Food';
+ if(!optional&&!Object.hasOwn(tiers,formula))return {mode:'custom',notice:'Précisez les pièces confirmées au devis.'};
+ const tier=tiers[formula]??0;
+ return {mode:'catalog',groups:[
+  {title:'Essentielles',items:essentials,included:optional?0:8,extra:optional?'Cocktail en option, sur devis.':undefined},
+  {title:'Premium',items:premium,included:!optional&&tier>=1?2:0,extra:'Hors dotation : +0,50 € TTC par bouchée, à confirmer au devis.'},
+  {title:'Excellence',items:excellence,included:!optional&&tier>=2?2:0,extra:'Hors dotation : +0,90 € TTC par bouchée, à confirmer au devis.'},
+ ],notice:optional?'Cocktail dînatoire en option. Cochez les pièces à faire confirmer au devis.':'Choisissez les pièces de votre formule. Les choix en plus n’ajoutent aucun montant automatiquement : seul le devis validé fait foi.'};
+}
+
 export const suggestions:Record<string,string[]>={station:['Plancha terre / mer','Bar à pâtes dans la meule','Bar à sushis','Bar à œuf parfait','Bar à burgers','Bar à mezzés'],main:['Pad thaï au poulet','Pad thaï aux crevettes','Croustillant de saumon et riz sauvage','Filet de dorade, sauce vierge','Filet mignon de porc en croûte de tapenade','Effiloché de canard, sauce vanille'],starter:['Pissaladière','Tartare de truite, citron caviar','Tarte tatin de légumes de saison','Carpaccio de tomate et burrata, pesto et pignons'],wine:['Vin blanc, sureau et mûres','Vin rosé, hibiscus','Sangria maison'],soft:['Citronnade','Pamplemoussade','Thé glacé pêche','Thé glacé citron','Thé glacé pastèque-passion']};
