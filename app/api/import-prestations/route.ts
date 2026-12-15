@@ -1,6 +1,6 @@
 import {env} from 'cloudflare:workers';
 import {currentUser,hasRole} from '../../../lib/auth';
-import {emptyProductionState,normalizeState} from '../../../lib/model';
+import {emptyProductionState,normalizeState,serializeState} from '../../../lib/model';
 import {digestKey,PortalError} from '../../../lib/portal';
 import {previewOrApply,purgeSeeds,rowsFrom,type ImportState} from '../../../lib/prestation-import';
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
@@ -31,7 +31,7 @@ export async function POST(req:Request){
    ? {...purgeSeeds(state,input.mode==='apply',true),decisions:[]}
    : previewOrApply(state,items,input.clean,input.mode==='apply');
   if(input.mode==='apply'){
-   const payload=JSON.stringify(next);
+   const payload=serializeState(next);
    if(new TextEncoder().encode(payload).length>1_800_000)return reply({error:'Limite de stockage atteinte. Aucune modification faite.'},507);
    const result=row?await env.DB.prepare('UPDATE demo_state SET payload=?,revision=revision+1 WHERE id=1 AND revision=?').bind(payload,row.revision).run():
     await env.DB.prepare('INSERT OR IGNORE INTO demo_state(id,revision,payload) VALUES(1,1,?)').bind(payload).run();
