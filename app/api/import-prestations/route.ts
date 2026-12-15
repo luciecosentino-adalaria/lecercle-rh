@@ -2,7 +2,7 @@ import {env} from 'cloudflare:workers';
 import {currentUser,hasRole} from '../../../lib/auth';
 import {emptyProductionState,normalizeState} from '../../../lib/model';
 import {digestKey,PortalError} from '../../../lib/portal';
-import {previewOrApply,rowsFrom,type ImportState} from '../../../lib/prestation-import';
+import {previewOrApply,purgeSeeds,rowsFrom,type ImportState} from '../../../lib/prestation-import';
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers});
 export async function GET(req:Request){
@@ -18,15 +18,18 @@ export async function POST(req:Request){
   let input;try{input=JSON.parse(raw)}catch{return reply({error:'Ce fichier n’est pas un JSON valide.'},400)}
   if(!input||!['preview','apply'].includes(input.mode)||typeof input.clean!=='boolean')return reply({error:'Import invalide.'},400);
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date());
-  const all=rowsFrom(input.rows);
+  const explicit=input.archiveDemos===true;
+  const all=explicit?[]:rowsFrom(input.rows);
   const items=all.map(r=>({...r,dates:r.dates.filter(d=>d>=today)})).filter(r=>r.dates.length);
   const historical=all.length-items.length;
-  if(!items.length)return reply({error:'Ce fichier ne contient aucune prestation à venir.'},400);
+  if(!explicit&&!items.length)return reply({error:'Ce fichier ne contient aucune prestation à venir.'},400);
   const row=await env.DB.prepare('SELECT revision,payload FROM demo_state WHERE id=1').first<{revision:number;payload:string}>();
   const state=normalizeState(row?JSON.parse(row.payload):emptyProductionState()) as ImportState;
-  const stamp=await digestKey(JSON.stringify([row?.revision??null,input.clean,items]));
+  const stamp=await digestKey(JSON.stringify([row?.revision??null,input.clean,explicit,items]));
   if(input.mode==='apply'&&input.stamp!==stamp)return reply({error:'Le planning a changé depuis la prévisualisation. Regénère l’aperçu.'},409);
-  const {state:next,decisions,candidates,protected:kept}=previewOrApply(state,items,input.clean,input.mode==='apply');
+  const {state:next,decisions,candidates,protected:kept}=explicit
+   ? {...purgeSeeds(state,input.mode==='apply',true),decisions:[]}
+   : previewOrApply(state,items,input.clean,input.mode==='apply');
   if(input.mode==='apply'){
    const payload=JSON.stringify(next);
    if(new TextEncoder().encode(payload).length>1_800_000)return reply({error:'Limite de stockage atteinte. Aucune modification faite.'},507);
