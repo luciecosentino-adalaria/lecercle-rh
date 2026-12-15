@@ -45,9 +45,9 @@ function planRow(s:ImportState,row:ImportedRow):ImportAction{
  if(conflict&&row.dates.some(d=>d>=new Date().toISOString().slice(0,10)))return {row,change:'review',note:'Un atelier au Labo occupe la période J−3 à J+2.'};
  return {row,change:'add'};
 }
-export function purgeSeeds(input:ImportState,apply:boolean){
+export function purgeSeeds(input:ImportState,apply:boolean,explicit=false){
  const s=structuredClone(input),seed=initialState();
- const demoEvents=seed.events.filter(e=>s.events.some(actual=>equal(actual,e)));
+ const demoEvents=seed.events.filter(e=>s.events.some(actual=>explicit?actual.id===e.id&&actual.name===e.name&&actual.date===e.date&&actual.place===e.place&&!actual.catalogSource:equal(actual,e)));
  const protectedIds=new Set(s.events.filter(e=>['e1','e2','e3'].includes(e.id)&&!demoEvents.some(x=>x.id===e.id)).map(e=>e.id));
  const safeIds=new Set(demoEvents.map(e=>e.id));
  const dependencyKeys=['missions','checklists','roadbooks','trips','production','expenses'] as const;
@@ -55,9 +55,9 @@ export function purgeSeeds(input:ImportState,apply:boolean){
   const altered=dependencyKeys.some(k=>(s[k] as {event:string}[]).some(v=>v.event===id&&!(seed[k] as {event:string}[]).some(old=>equal(old,v))));
   const liveClock=s.clocks.some(c=>s.missions.some(m=>m.id===c.mission&&m.event===id)&&!seed.clocks.some(o=>equal(c,o)));
   const linked=s.catering?.some(x=>x.linkedEventId===id||x.eventId===id);
-  if(altered||liveClock||linked){safeIds.delete(id);protectedIds.add(id);}
+  if((!explicit&&(altered||liveClock))||linked){safeIds.delete(id);protectedIds.add(id);}
  }
- const seedA=s.availability.filter(a=>seed.availability.some(b=>equal(a,b)));
+ const seedA=explicit?[]:s.availability.filter(a=>seed.availability.some(b=>equal(a,b)));
  const candidates=s.events.filter(e=>safeIds.has(e.id)).map(e=>e.name);
  if(apply&&(safeIds.size||seedA.length)){
   const archive:SeedArchive={at:new Date().toISOString(),events:[],missions:[],checklists:[],roadbooks:[],trips:[],clocks:[],production:[],availability:seedA,expenses:[]};
