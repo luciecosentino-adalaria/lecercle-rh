@@ -6,16 +6,28 @@
 @media(max-width:640px){.pc-grid,.pc-create,.pc-checks{grid-template-columns:1fr}.pc-banner,.pc-head{align-items:flex-start}.pc-invite{grid-template-columns:1fr}.pc-list button{align-items:flex-start;flex-direction:column}}
 @media print{.pc{background:#fff;padding:0}.pc-banner,.pc-container{display:none}.pc-print{display:block;padding:10mm;color:#111}.pc-print h2{margin-top:20px}.pc-print dl div{display:grid;grid-template-columns:1fr 2fr;border-bottom:1px solid #ddd;break-inside:avoid;padding:5px 0}.pc-print dd{margin:0;white-space:pre-wrap}}
 .pc-wide{grid-column:1/-1}
-@font-face{font-family:LeCercleMont;src:url('/traiteur-marque/Montserrat-450.woff') format('woff');font-weight:400 700;font-display:swap}
-@font-face{font-family:LeCercleDisplay;src:url('/traiteur-marque/Playfair-600.woff') format('woff');font-weight:600 700;font-display:swap}
-.pc{font-family:LeCercleMont,system-ui,sans-serif;--pc-gold:#746126;--pc-line:#e4dab9}
-.pc h1,.pc h2{font-family:LeCercleDisplay,Georgia,serif}
-.pc-brand{display:flex;align-items:center;gap:7px;letter-spacing:.13em}.pc-brand img{display:block;object-fit:contain;flex:0 0 44px}
-.pc-staff .pc-hero{background:#fffdf6;color:#302518;border-color:#d1be81}.pc-staff .pc-hero p:first-child{color:#746126}
-.pc-client .pc-hero,.pc-client .pc-banner{background:#14130e;border-color:#b4a761}
-.pc-client .pc-banner .pc-brand>span,.pc-client .pc-hero p:first-child{color:#d8c88a}
-.pc-client{background:#1b1811}
+/* Identité relevée sur la page Traiteur Mariage du site officiel. */
+@font-face{font-family:Roboto;src:url('/traiteur-marque/roboto-latin-wght-normal.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:"Roboto Slab";src:url('/traiteur-marque/roboto-slab-latin-400-normal.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:"Dancing Script";src:url('/traiteur-marque/dancing-script-latin-400-normal.woff2') format('woff2');font-weight:400;font-display:swap}
+.pc{--pc-brand:#afa261;--pc-gold:#685c2d;--pc-line:#e4ddc3;--pc-muted:#625b4a;font-family:Roboto,Arial,sans-serif;background:#faf9f5;color:#26231d}
+.pc h1,.pc h2{font-family:Roboto,Arial,sans-serif;font-weight:600;letter-spacing:normal}
+.pc-hero p:last-child{font-family:"Roboto Slab",Georgia,serif;font-weight:400}
+.pc-brand{display:flex;align-items:center;gap:12px;letter-spacing:.11em}
+.pc-brand img{display:block;object-fit:contain;flex:0 0 56px}
+.pc-brand>span,.pc-banner nav a{font-weight:700}
+.pc-staff .pc-hero{background:#fff;color:#2d2a22;border-color:var(--pc-line)}
+.pc-staff .pc-hero p:first-child,.pc-staff .pc-hero h1{color:var(--pc-gold)}
+.pc-client .pc-hero,.pc-client .pc-banner{background:#111;border-color:var(--pc-brand)}
+.pc-client .pc-banner .pc-brand>span,.pc-client .pc-hero h1{color:var(--pc-brand)}
+.pc-client .pc-hero .pc-script{font:400 27px/1.2 "Dancing Script",Georgia,serif;letter-spacing:1.4px;color:#eee9d9}
+.pc-client .pc-hero p:last-child{color:#cecccc}
+.pc-client{background:#171715}
 .pc-client .pc-head,.pc-client .pc-head p,.pc-client .pc-container>p[role=status]{color:#fff2d5}
-.pc-client .pc-tabs button{background:#262116;border-color:#857043;color:#f6e5bb}
-.pc-client .pc-tabs button[aria-pressed=true]{background:#e8d6a0;color:#292214;border-color:#c3ab65}
-.pc-client .pc-card{background:#fffcf4}
+.pc-client .pc-tabs button{background:#262216;border-color:var(--pc-brand);color:#f6edce}
+.pc-client .pc-tabs button[aria-pressed=true]{background:var(--pc-brand);color:#171512;border-color:var(--pc-brand)}
+.pc-client .pc-card{background:#fffdf7}
+.pc-primary:hover{background:#4f441e;border-color:#4f441e}
+.pc button:focus-visible,.pc input:focus-visible,.pc textarea:focus-visible,.pc select:focus-visible,.pc a:focus-visible{outline-color:var(--pc-gold)}
+.pc-client .pc-banner a:focus-visible,.pc-client .pc-tabs button:focus-visible{outline-color:#f6edce}
+.pc-hero{border-radius:12px}

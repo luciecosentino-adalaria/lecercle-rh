@@ -81,9 +81,9 @@ export default function Portal({screen}:{screen:Screen}){
  function save(e:FormEvent){e.preventDefault();if(Object.keys(changed).length)void mutate({type:'edit',fields:changed},'Les modifications sont enregistrées dans le roadbook partagé.')}
  const hero=screen==='admin'?'Administration Traiteur':screen==='team'?'Espace Traiteur':'Votre réception';
  return <main className={"pc "+(screen==='client'?'pc-client':'pc-staff')}>
-  <div className="pc-banner"><div className="pc-brand"><img src="/traiteur-marque/le-cercle.png" alt="" width="44" height="44"/>LE CERCLE <span>PROJECT</span></div>{screen!=='client'&&<nav aria-label="Espaces du Cercle"><a href="/">Équipe</a><a href="/traiteur">Traiteur</a>{data?.mode==='admin'&&<a href="/geoffroy">Administration</a>}</nav>}</div>
+  <div className="pc-banner"><div className="pc-brand"><img src="/traiteur-marque/le-cercle.png" alt="Le Cercle-Project" width="56" height="56"/><span aria-hidden="true">LE CERCLE-PROJECT</span></div>{screen!=='client'&&<nav aria-label="Espaces du Cercle"><a href="/">Équipe</a><a href="/traiteur">Traiteur</a>{data?.mode==='admin'&&<a href="/geoffroy">Administration</a>}</nav>}</div>
   <div className="pc-container">
-   <div className="pc-hero"><p>LE CERCLE · RÉCEPTION &amp; GASTRONOMIE</p><h1>{hero}</h1><p>{screen==='client'?'Complétez votre roadbook à deux. Vos réponses sont enregistrées dans le même dossier.':screen==='admin'?'Préparez les dossiers, gérez les deux accès et validez les prestations.':'Consultez les choix validés pour préparer le service.'}</p></div>
+   <div className="pc-hero"><p className={screen==='client'?'pc-script':undefined}>{screen==='client'?'Votre espace mariage':<>LE CERCLE-PROJECT · TRAITEUR</>}</p><h1>{hero}</h1><p>{screen==='client'?'Complétez votre roadbook à deux. Vos réponses sont enregistrées dans le même dossier.':screen==='admin'?'Préparez les dossiers, gérez les deux accès et validez les prestations.':'Consultez les choix validés pour préparer le service.'}</p></div>
    {status==='load'&&<p role="status">Ouverture de l’espace…</p>}
    {status==='closed'&&<Card title="Accès privé"><p role="alert">{error}</p>{screen!=='client'&&<a href="/">Se connecter à l’espace Équipe</a>}{screen==='client'&&<p>Si le lien a été renouvelé ou a expiré, demande un nouveau lien à ton interlocuteur au Cercle.</p>}</Card>}
    {status==='ok'&&data&&<>
