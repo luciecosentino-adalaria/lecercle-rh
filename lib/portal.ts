@@ -1,6 +1,6 @@
 import {transition,type State} from './model';
 import {allFields,formulas} from './portal-fields';
-import {createContract,type Contract} from './contrat';
+import {createContract,type Contract} from './contrat.ts';
 export type Actor={key:string;label:string;admin:boolean;staff:boolean;caseId?:string;slot?:'a'|'b'};
 type Key={digest:string;expires:string};
 type Entry={id:string;at:string;by:string;text:string};
