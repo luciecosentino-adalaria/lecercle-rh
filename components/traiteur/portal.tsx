@@ -1,10 +1,11 @@
 'use client';
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {allFields,road,culinary,formulas,cocktailFor,suggestions,type Field} from '../../lib/portal-fields';
+import {contractFields} from '../../lib/contrat';
 import './portal.css';
 type Screen='team'|'admin'|'client';
 type D={id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;
- events:{id:string;at:string;by:string;text:string}[];proposals:{id:string;at:string;field:string;value:string;status:string;by:string}[];access?:{a?:string;b?:string};accord:{a?:string;b?:string}};
+ events:{id:string;at:string;by:string;text:string}[];proposals:{id:string;at:string;field:string;value:string;status:string;by:string}[];access?:{a?:string;b?:string};accord:{a?:string;b?:string};contracts?:{id:string;serial:number;createdAt:string}[]};
 type Data={dossiers:D[];mode:Screen;actor:string;slot?:'a'|'b';invite?:string;id?:string;teamEvents?:{id:string;name:string;date:string;place:string}[]};
 
 const df=(d:string)=>d?new Intl.DateTimeFormat('fr-FR',{dateStyle:'long',timeZone:'UTC'}).format(new Date(d.slice(0,10)+'T12:00:00Z')):'À préciser';
@@ -18,7 +19,7 @@ function Status({status}:{status:D['status']}){return <span className={'pc-statu
 export default function Portal({screen}:{screen:Screen}){
  const access=useRef<string|null>(null);
  const [data,setData]=useState<Data|null>(null),[status,setStatus]=useState<'load'|'ok'|'closed'>('load'),[error,setError]=useState(''),[note,setNote]=useState(''),[busy,setBusy]=useState(false);
- const [active,setActive]=useState(''),[tab,setTab]=useState<'road'|'culinary'|'review'|'links'>('road'),[proposal,setProposal]=useState<string|null>(null),[invite,setInvite]=useState(''),[pending,setPending]=useState(false);
+ const [active,setActive]=useState(''),[tab,setTab]=useState<'road'|'culinary'|'review'|'links'|'contract'>('road'),[proposal,setProposal]=useState<string|null>(null),[invite,setInvite]=useState(''),[pending,setPending]=useState(false);
  const [linkEvent,setLinkEvent]=useState('');
  const [changed,setChanged]=useState<Record<string,string>>({});
  const d=data?.dossiers.find(x=>x.id===active)??(screen==='client'?data?.dossiers[0]:undefined);
@@ -125,6 +126,7 @@ export default function Portal({screen}:{screen:Screen}){
        <button aria-pressed={tab==='culinary'} onClick={()=>nav('culinary')}>Expérience culinaire</button>
        <button aria-pressed={tab==='review'} onClick={()=>nav('review')}>{administrator?'Validation et historique':'Récapitulatif'}</button>
        {administrator&&<button aria-pressed={tab==='links'} onClick={()=>nav('links')}>Liens des mariés</button>}
+       {administrator&&d.status==='confirmed'&&<button aria-pressed={tab==='contract'} onClick={()=>nav('contract')}>Contrat PDF</button>}
      </nav>
      {(tab==='road'||tab==='culinary')&&<Card title={tab==='road'?'Roadbook':'Expérience culinaire'}>
       {tab==='culinary'&&<p>Indiquez les choix du devis. Les quantités, options et tarifs définitifs sont à confirmer avec Le Cercle.</p>}
@@ -139,6 +141,16 @@ export default function Portal({screen}:{screen:Screen}){
        <button disabled={busy} onClick={()=>{if(!d.access?.[slot]||confirm('Le lien précédent sera désactivé. Continuer ?'))void mutate({type:'issue',slot},'Lien prêt. Copie-le avant de quitter cet écran.')}}>{d.access?.[slot]?'Renouveler':'Créer le lien'}</button>
        {d.access?.[slot]&&<button disabled={busy} onClick={()=>{if(confirm('Révoquer ce lien ?'))void mutate({type:'revoke',slot},'Accès révoqué.')}}>Révoquer</button>}</div>)}
       {invite&&<div className="pc-invite"><label>Lien privé<input readOnly value={invite} onClick={e=>e.currentTarget.select()}/></label><button type="button" onClick={()=>void navigator.clipboard.writeText(invite).then(()=>setNote('Lien copié.'),()=>setNote('Sélectionne le lien et copie-le.'))}>Copier</button></div>}
+     </Card>}
+     {tab==='contract'&&administrator&&d.status==='confirmed'&&<Card title="Contrat de prestation à signer">
+      <p>Recopie les éléments du devis approuvé. Le montant n’est pas calculé à partir des cases cochées. Joins le devis et les CGV référencés lors de l’envoi : le PDF ne part pas automatiquement et ne signe rien.</p>
+      {!!d.contracts?.length&&<div className="pc-list">{[...d.contracts].reverse().map(c=><p key={c.id}><a href={'/api/traiteur?contrat='+c.id}>Télécharger la version {c.serial}</a> · {when(c.createdAt)}</p>)}</div>}
+      <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const details={...Object.fromEntries(f),confirmed:f.get('confirmed')=== 'on'};void mutate({type:'contract',details},'PDF contractuel généré. Il reste à faire signer.')}}>
+       <div className="pc-grid">{contractFields.map(f=><label key={f.key} className={'pc-field '+(f.kind==='long'?'full':'')}>{f.label}
+        {f.kind==='long'?<textarea name={f.key} rows={3} maxLength={1500} required/>:<input name={f.key} type={f.kind||'text'} maxLength={280} required defaultValue={f.key==='clients'?d.names.join(' et '):undefined}/>}</label>)}</div>
+       <label className="pc-confirm-contract"><input type="checkbox" name="confirmed" required/> Je confirme avoir repris les données du devis approuvé et des CGV applicables.</label>
+       <button className="pc-primary" disabled={busy}>Générer le PDF à signer</button>
+      </form>
      </Card>}
      {tab==='review'&&<Card title="Validation du roadbook">
       <p>{d.status==='confirmed'?'La version a été validée par Le Cercle le '+when(d.goAt!)+'.':d.linkedEventId?'Le dossier est lié à une prestation déjà au planning. Ses réponses ne la modifient pas avant le GO.':'Le dossier est en préparation. Le planning voit une option, pas une prestation confirmée.'}</p>

@@ -2,6 +2,7 @@ import {env} from 'cloudflare:workers';
 import {currentUser,hasRole} from '../../../lib/auth';
 import {initialState,normalizeState} from '../../../lib/model';
 import {Actor,PortalError,actorFromDigest,applyPortal,digestKey,randomKey,view,type PortalState} from '../../../lib/portal';
+import {renderContract} from '../../../lib/contrat';
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 function send(x:unknown,status=200){return Response.json(x,{status,headers})}
 
@@ -22,7 +23,17 @@ async function load(req:Request){
  return user?{row,state,user}:undefined;
 }
 export async function GET(req:Request){
- try{const x=await load(req);if(!x)return send({error:'Connexion requise ou lien expiré.'},401);return send(view(x.state,x.user))}
+ try{
+  const x=await load(req);if(!x)return send({error:'Connexion requise ou lien expiré.'},401);
+  const contractId=new URL(req.url).searchParams.get('contrat');
+  if(contractId){
+   if(!x.user.admin)return send({error:'Réservé aux Responsables.'},403);
+   const item=(x.state.catering??[]).filter(d=>d.status==='confirmed').flatMap(d=>d.contracts??[]).find(c=>c.id===contractId&&c.version===1);
+   if(!item)return send({error:'Contrat introuvable.'},404);
+   return new Response(renderContract(item),{headers:{...headers,'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="Le-Cercle-Contrat-'+item.id.slice(0,8)+'-v'+item.serial+'.pdf"'}});
+  }
+  return send(view(x.state,x.user))
+ }
  catch{return send({error:'Le portail est temporairement indisponible.'},503)}
 }
 export async function POST(req:Request){
