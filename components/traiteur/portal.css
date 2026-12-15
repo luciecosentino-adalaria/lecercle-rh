@@ -37,3 +37,4 @@
 .pc-bites legend{padding:0 6px;color:var(--pc-gold);font-weight:600}
 .pc-bites .pc-checks label{align-items:flex-start}
 .pc-bites .pc-checks input{flex:0 0 auto;margin-top:3px}
+.pc-confirm-contract{display:flex;align-items:flex-start;gap:8px;margin:10px 0}.pc-confirm-contract input{width:auto;margin:4px 0 0;accent-color:var(--pc-gold)}

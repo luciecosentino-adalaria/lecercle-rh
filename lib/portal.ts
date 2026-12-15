@@ -1,10 +1,11 @@
 import {transition,type State} from './model';
 import {allFields,formulas} from './portal-fields';
+import {createContract,type Contract} from './contrat.ts';
 export type Actor={key:string;label:string;admin:boolean;staff:boolean;caseId?:string;slot?:'a'|'b'};
 type Key={digest:string;expires:string};
 type Entry={id:string;at:string;by:string;text:string};
 type Suggestion={id:string;at:string;by:string;field:string;value:string;status:'open'|'accepted'|'rejected'};
-export type Dossier={id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';linkedEventId?:string;eventId?:string;goAt?:string;keys:Partial<Record<'a'|'b',Key>>;events:Entry[];proposals:Suggestion[];accord:Partial<Record<'a'|'b',string>>};
+export type Dossier={id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';linkedEventId?:string;eventId?:string;goAt?:string;keys:Partial<Record<'a'|'b',Key>>;events:Entry[];proposals:Suggestion[];accord:Partial<Record<'a'|'b',string>>;contracts?:Contract[]};
 export type PortalState=State&{catering?:Dossier[];portalOptions?:{id:string;date:string;name:string}[]};
 
 export class PortalError extends Error{constructor(message:string,public status=400){super(message)}}
@@ -34,8 +35,8 @@ export function publicTeamState(s:PortalState){const {catering:_,portalOptions:_
 export function view(s:PortalState,a:Actor){
  const ds=(s.catering??[]).filter(d=>a.admin||a.caseId===d.id||(a.staff&&d.status==='confirmed'));
  return {teamEvents:a.admin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{
-   const {keys,events,proposals,...rest}=d;
-   return {...rest,events:a.admin?events:[],proposals:a.admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:a.admin?{a:keys.a?.expires,b:keys.b?.expires}:undefined};
+   const {keys,events,proposals,contracts,...rest}=d;
+   return {...rest,contracts:a.admin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:a.admin?events:[],proposals:a.admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:a.admin?{a:keys.a?.expires,b:keys.b?.expires}:undefined};
  })};
 }
 export function actorFromDigest(s:PortalState,digest:string,at=now()):Actor|undefined{
@@ -74,6 +75,13 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   if(action.type==='issue'){requirePortal(issued,'Impossible de préparer le lien.');d.keys[slot]=issued;}
   else delete d.keys[slot];
   add(d,actor,(action.type==='issue'?'Lien créé ou renouvelé : ':'Lien révoqué : ')+d.names[slot==='a'?0:1]);
+ }else if(action.type==='contract'){
+  requirePortal(actor.admin,'Accès administrateur requis.',403);
+  requirePortal(d.status==='confirmed','Valider le roadbook avant de générer un contrat.',409);
+  const old=d.contracts??(d.contracts=[]);
+  requirePortal(old.length<12,'Trop de versions de contrat pour ce dossier.');
+  try{const c=createContract(d.values,action.details,actor.label,old.length+1);old.push(c);add(d,actor,'PDF contractuel préparé · version '+c.serial);}
+  catch(e){throw new PortalError(e instanceof Error?e.message:'Contrat incomplet.',400);}
  }else if(action.type==='accord'){
   requirePortal(actor.slot&&d.status==='confirmed','Accord indisponible.',403);
   if(!d.accord[actor.slot]){d.accord[actor.slot]=now();add(d,actor,'Accord de lecture, sans signature contractuelle');}
