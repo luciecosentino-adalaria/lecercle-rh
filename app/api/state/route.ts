@@ -1,7 +1,7 @@
 import {env} from 'cloudflare:workers';
 import {emptyProductionState,transition,normalizeState,serializeState} from '../../../lib/model';
 import {currentUser,hasRole,canEditWorkshop,type AuthUser} from '../../../lib/auth';
-import {publicTeamState} from '../../../lib/portal';
+import {eventPlanningStage,publicTeamState} from '../../../lib/portal';
 import {activeDisplayNames} from '../../../lib/roster';
 
 function ownerRoles(a:any,state:any):string[]|'any'{
@@ -32,6 +32,10 @@ function authorize(user:AuthUser,a:any,state:any):string|null{
     if(!w&&hasRole(user,'Responsable'))return null;
     return 'Vous ne pouvez modifier que vos propres ateliers.';
   }
+  const eventId=a?.event||(a?.mission?state.missions.find((m:any)=>m.id===a.mission)?.event:undefined);
+  const stage=eventId?eventPlanningStage(state,eventId):undefined;
+  if(stage==='signature'&&['mission','join','confirm'].includes(a?.type))return 'Enregistrer la signature avant de constituer l’équipe.';
+  if(stage&&stage!=='ready'&&a?.type==='production')return 'Valider l’ordonnancement avant de lancer une production.';
   const need=ownerRoles(a,state);
   if(need==='any')return null;
   if(hasRole(user,...need))return null;

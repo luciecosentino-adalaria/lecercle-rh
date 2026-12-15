@@ -9,7 +9,7 @@ function send(x:unknown,status=200){return Response.json(x,{status,headers})}
 async function resolve(req:Request,state:PortalState):Promise<Actor|undefined>{
  const t=req.headers.get('authorization');
  // A visitor link is scoped to one dossier and one spouse; it never inherits the team's rights.
- if(t){const m=t.match(/^Bearer ([0-9a-f]{64})$/);return m?actorFromDigest(state,await digestKey(m[1])):undefined}
+ if(t){const m=t.match(/^Bearer ([0-9a-f]{64}|[A-Za-z0-9_-]{22})$/);return m?actorFromDigest(state,await digestKey(m[1])):undefined}
  const u=await currentUser(req);
  if(!u||!hasRole(u,'Responsable','Leader expérience','Logistique','Chef leader','Chef'))return;
  return {key:u.id,label:u.displayName,admin:hasRole(u,'Responsable'),staff:true};
@@ -28,7 +28,7 @@ export async function GET(req:Request){
   const contractId=new URL(req.url).searchParams.get('contrat');
   if(contractId){
    if(!x.user.admin)return send({error:'Réservé aux Responsables.'},403);
-   const item=(x.state.catering??[]).filter(d=>d.status==='confirmed').flatMap(d=>d.contracts??[]).find(c=>c.id===contractId&&c.version===1);
+   const item=(x.state.catering??[]).filter(d=>d.status!=='archived').flatMap(d=>d.contracts??[]).find(c=>c.id===contractId&&c.version===1);
    if(!item)return send({error:'Contrat introuvable.'},404);
    return new Response(renderContract(item),{headers:{...headers,'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="Le-Cercle-Contrat-'+item.id.slice(0,8)+'-v'+item.serial+'.pdf"'}});
   }
@@ -63,7 +63,7 @@ export async function POST(req:Request){
    ? await env.DB.prepare('UPDATE demo_state SET revision=revision+1,payload=? WHERE id=1 AND revision=?').bind(payload,x.row.revision).run()
    : await env.DB.prepare('INSERT OR IGNORE INTO demo_state(id,revision,payload) VALUES(1,1,?)').bind(payload).run();
   if(!db.meta.changes)return send({error:'Une autre modification vient d’être enregistrée. Recharge puis réessaie.'},409);
-  return send({...view(changed.state,x.user),id:changed.id,invite:token?('/client-traiteur#'+token):undefined});
+  return send({...view(changed.state,x.user),id:changed.id,invite:token?('/m#'+token):undefined});
  }catch(e){if(e instanceof PortalError)return send({error:e.message},e.status);
   if(e instanceof Error&&e.message.startsWith('Conflit labo'))return send({error:'Un atelier est déjà prévu au Labo entre J−3 et J+2. Le mariage reste en option.'},409);
   return send({error:'Enregistrement impossible. Aucune action n’a été confirmée.'},503)}
