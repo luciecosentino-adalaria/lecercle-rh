@@ -5,7 +5,7 @@ export type Actor={key:string;label:string;admin:boolean;staff:boolean;caseId?:s
 type Key={digest:string;expires:string};
 type Entry={id:string;at:string;by:string;text:string};
 type Suggestion={id:string;at:string;by:string;field:string;value:string;status:'open'|'accepted'|'rejected'};
-export type Dossier={id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';linkedEventId?:string;eventId?:string;goAt?:string;signedAt?:string;staffingNeeds?:StaffingNeeds;productionPlan?:{label:string;unit:string;quantity:number;plannedDate?:string}[];keys:Partial<Record<'a'|'b',Key>>;events:Entry[];proposals:Suggestion[];accord:Partial<Record<'a'|'b',string>>;contracts?:Contract[];planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string}};
+export type Dossier={id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';linkedEventId?:string;eventId?:string;goAt?:string;signedAt?:string;missionsOpenedAt?:string;staffingNeeds?:StaffingNeeds;productionPlan?:{label:string;unit:string;quantity:number;plannedDate?:string}[];keys:Partial<Record<'a'|'b',Key>>;events:Entry[];proposals:Suggestion[];accord:Partial<Record<'a'|'b',string>>;contracts?:Contract[];planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string}};
 export type PortalState=State&{catering?:Dossier[];portalOptions?:State['portalOptions']};
 
 export class PortalError extends Error{constructor(message:string,public status=400){super(message)}}
@@ -20,6 +20,24 @@ export function planningStage(d:Dossier):PlanningStage{ return d.status==='confi
 export function eventPlanningStage(s:PortalState,id:string):PlanningStage|undefined{
  const d=(s.catering??[]).find(d=>d.status!=='archived'&&(d.eventId===id||d.linkedEventId===id));return d?planningStage(d):undefined;
 }
+const todayParis=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+export function openStaffingMissions(s:PortalState,d:Dossier,a:Actor){
+ const ev=s.events.find(e=>e.id===(d.eventId||d.linkedEventId));requirePortal(ev,'Prestation introuvable.',404);
+ const t=d.staffingNeeds??staffingTargets(count(d.values,d)||ev.guests);
+ const roles=[{key:'chef',role:'Chef leader',capacity:t.chefs,matches:['chef leader','chef']},{key:'service',role:'Service',capacity:t.serveurs,matches:['service','serveur','serveuse']},{key:'mh',role:'Maître d’hôtel',capacity:t.maitreHotel,matches:['maitre d’hotel','maitre d\'hotel']}];
+ const dates=eventDates(ev).filter(date=>date>=todayParis());let opened=0;
+ for(const date of dates)for(const r of roles){
+  if(r.capacity===null||r.capacity<=0)continue;
+  const planned=s.missions.filter(m=>m.event===ev.id&&m.date===date&&r.matches.includes(fold(m.role)));
+  const remaining=r.capacity-planned.reduce((n,m)=>n+m.capacity,0);if(remaining<=0)continue;
+  const auto=planned.find(m=>m.autoStaffing&&!m.start&&!m.end);
+  if(auto)auto.capacity+=remaining;
+  else s.missions.push({id:'traiteur-mission-'+d.id+'-'+date+'-'+r.key,event:ev.id,role:r.role,date,start:'',end:'',capacity:remaining,people:[],autoStaffing:true});
+  opened++;
+ }
+ if(!d.missionsOpenedAt||opened){d.missionsOpenedAt=now();add(d,a,'Missions ouvertes sans horaire sur les dates de prestation');}
+ return opened;
+}
 function signDossier(s:PortalState,d:Dossier,a:Actor){
  requirePortal(d.status==='draft'&&!d.signedAt,'Ce dossier n’est plus en cours de signature.',409);
  let ev=s.events.find(e=>e.id===(d.linkedEventId||d.eventId));
@@ -33,6 +51,7 @@ function signDossier(s:PortalState,d:Dossier,a:Actor){
  }
  d.signedAt=now();d.linkedEventId=ev.id;d.eventId=ev.id;d.staffingNeeds=staffingTargets(count(d.values,d)||ev.guests);
  add(d,a,'Signature enregistrée ; équipe à constituer, sans production');
+ openStaffingMissions(s,d,a);
 }
 const names=(d:Dossier)=>d.names.join(' et ');
 const name=(d:Dossier)=>d.planningSource?.title||'Mariage de '+names(d);
@@ -59,8 +78,8 @@ export function publicTeamState(s:PortalState){const {catering,portalOptions:__,
 export function view(s:PortalState,a:Actor){
  const ds=(s.catering??[]).filter(d=>a.admin||a.caseId===d.id||(a.staff&&d.status==='confirmed'));
  return {teamEvents:a.admin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{
-   const {keys,events,proposals,contracts,planningSource,productionPlan,staffingNeeds,...rest}=d;
-   return {...rest,stage:planningStage(d),staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:a.admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.admin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:a.admin?events:[],proposals:a.admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:a.admin?{a:keys.a?.expires,b:keys.b?.expires}:undefined};
+   const {keys,events,proposals,contracts,planningSource,productionPlan,staffingNeeds,missionsOpenedAt,...rest}=d;
+   return {...rest,stage:planningStage(d),missionsOpenedAt:a.admin?missionsOpenedAt:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:a.admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.admin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:a.admin?events:[],proposals:a.admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:a.admin?{a:keys.a?.expires,b:keys.b?.expires}:undefined};
  })};
 }
 export function actorFromDigest(s:PortalState,digest:string,at=now()):Actor|undefined{
@@ -78,6 +97,13 @@ export function randomKey(){
 export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:Key){
  let s=structuredClone(input);
  const ds=s.catering??(s.catering=[]);
+ if(action.type==='open-import-staffing'){
+  requirePortal(actor.admin,'Accès administrateur requis.',403);
+  const items=ds.filter(d=>d.status!=='archived'&&d.planningSource);
+  requirePortal(items.length===53&&new Set(items.map(d=>d.planningSource!.reference)).size===53&&items.every(d=>planningStage(d)!=='signature'&&s.events.some(e=>e.id===(d.linkedEventId||d.eventId)&&e.catalogSource===d.planningSource!.reference)),'Les 53 dossiers signés n’ont pas été retrouvés à l’identique. Aucun changement.',409);
+  for(const d of items){const old=d.missionsOpenedAt;if(openStaffingMissions(s,d,actor)||!old)d.rev++;}
+  return {state:s,id:undefined};
+ }
  if(action.type==='record-import-signatures'){
   requirePortal(actor.admin,'Accès administrateur requis.',403);
   const items=ds.filter(d=>d.status!=='archived'&&d.planningSource);
@@ -212,7 +238,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    return {state:s,id:d.id};
   }else throw new PortalError('Action inconnue.');
  }
- if(d.signedAt&&action.type==='edit'&&['adults','children','providers'].some(k=>Object.hasOwn(action.fields,k)))d.staffingNeeds=staffingTargets(count(d.values,d)||s.events.find(e=>e.id===(d.eventId||d.linkedEventId))?.guests);
+ if(d.signedAt&&action.type==='edit'&&['adults','children','providers'].some(k=>Object.hasOwn(action.fields,k))){d.staffingNeeds=staffingTargets(count(d.values,d)||s.events.find(e=>e.id===(d.eventId||d.linkedEventId))?.guests);openStaffingMissions(s,d,actor);}
  d.rev++;return {state:s,id:d.id};
 }
 
