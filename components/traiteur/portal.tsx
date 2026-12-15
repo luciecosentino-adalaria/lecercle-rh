@@ -1,0 +1,143 @@
+'use client';
+import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
+import {allFields,road,culinary,formulas,osmoseBites,suggestions,type Field} from '../../lib/portal-fields';
+import './portal.css';
+type Screen='team'|'admin'|'client';
+type D={id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;
+ events:{id:string;at:string;by:string;text:string}[];proposals:{id:string;at:string;field:string;value:string;status:string;by:string}[];access?:{a?:string;b?:string};accord:{a?:string;b?:string}};
+type Data={dossiers:D[];mode:Screen;actor:string;slot?:'a'|'b';invite?:string;id?:string;teamEvents?:{id:string;name:string;date:string;place:string}[]};
+
+const df=(d:string)=>d?new Intl.DateTimeFormat('fr-FR',{dateStyle:'long',timeZone:'UTC'}).format(new Date(d.slice(0,10)+'T12:00:00Z')):'À préciser';
+const when=(d:string)=>new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Paris'}).format(new Date(d));
+const label=(key:string)=>allFields.find(x=>x.id===key)?.label??key;
+const split=(x:string)=>x.split('\n').map(s=>s.trim()).filter(Boolean);
+const stringValue=(x:string)=>x||'';
+function Card({title,children}:{title:string;children:ReactNode}){return <section className="pc-card"><h2>{title}</h2>{children}</section>}
+function Status({status}:{status:D['status']}){return <span className={'pc-status '+status}>{status==='confirmed'?'Validé':status==='archived'?'Archivé':'Réservation en cours'}</span>}
+
+export default function Portal({screen}:{screen:Screen}){
+ const access=useRef<string|null>(null);
+ const [data,setData]=useState<Data|null>(null),[status,setStatus]=useState<'load'|'ok'|'closed'>('load'),[error,setError]=useState(''),[note,setNote]=useState(''),[busy,setBusy]=useState(false);
+ const [active,setActive]=useState(''),[tab,setTab]=useState<'road'|'culinary'|'review'|'links'>('road'),[proposal,setProposal]=useState<string|null>(null),[invite,setInvite]=useState(''),[pending,setPending]=useState(false);
+ const [linkEvent,setLinkEvent]=useState('');
+ const [changed,setChanged]=useState<Record<string,string>>({});
+ const d=data?.dossiers.find(x=>x.id===active)??(screen==='client'?data?.dossiers[0]:undefined);
+ const administrator=screen==='admin'&&data?.mode==='admin';
+ const writeAllowed=(screen==='client'&&data?.mode==='client')||administrator;
+ async function call(a?:object){
+   if(screen==='client'&&!access.current)throw Error('Ouvre le lien privé que Le Cercle t’a remis.');
+   const headers:Record<string,string>={};
+   if(access.current)headers.Authorization='Bearer '+access.current;
+   if(a)headers['Content-Type']='application/json';
+   const r=await fetch('/api/traiteur',{cache:'no-store',credentials:screen==='client'?'omit':'same-origin',headers,method:a?'POST':'GET',body:a?JSON.stringify(a):undefined});
+   const j=await r.json() as Data & {error?:string};if(!r.ok)throw Error(j.error||'Le portail est temporairement indisponible.');
+   if((screen==='admin'&&j.mode!=='admin')||(screen==='client'&&j.mode!=='client')||(screen==='team'&&j.mode==='client'))throw Error('Ce compte ne peut pas ouvrir cet espace.');
+   return j as Data;
+ }
+ async function refresh(){
+  setError('');setNote('');try{const j=await call();setData(j);setStatus('ok');setChanged({});setPending(false);}
+  catch(e){setError(e instanceof Error?e.message:'Chargement impossible.');setStatus('closed');}
+ }
+ useEffect(()=>{
+  if(screen==='client'){
+   const f=window.location.hash.slice(1);
+   if(/^[0-9a-f]{64}$/.test(f)){access.current=f;try{sessionStorage.setItem('cercle-access',f)}catch{};window.history.replaceState(null,'',window.location.pathname)}
+   else {try{access.current=sessionStorage.getItem('cercle-access')}catch{}}
+  }
+  void refresh();
+ },[screen]);
+ async function mutate(a:Record<string,unknown>,message='Enregistré.'){
+  if(busy)return false;setBusy(true);setError('');setNote('');
+  try{
+   const j=await call(d?{id:d.id,rev:d.rev,...a}:a);
+   setData(j);if(a.type==='create'&&j.id){setActive(j.id);setTab('road');setLinkEvent('')}
+   setInvite(j.invite?window.location.origin+j.invite:'');setProposal(null);
+   if(a.type==='edit'||a.type==='create'){setChanged({});setPending(false)}
+   setNote(message);return true;
+  }catch(e){setError(e instanceof Error?e.message:'Enregistrement impossible.');return false}finally{setBusy(false)}
+ }
+ function set(k:string,v:string){setPending(true);setChanged(c=>({...c,[k]:v}));}
+ function nav(to:typeof tab){if(pending&&!confirm('Des modifications ne sont pas enregistrées. Changer d’onglet ?'))return;setTab(to);setChanged({});setPending(false);setProposal(null);setInvite('');setError('');setNote('')}
+ function open(id:string){if(pending&&!confirm('Des modifications ne sont pas enregistrées. Changer de dossier ?'))return;setActive(id);setTab('road');setChanged({});setPending(false);setProposal(null);setInvite('');setError('');setNote('')}
+ function field(f:Field){
+  if(!d)return null;
+  const current=changed[f.id]??d.values[f.id]??'';
+  const locked=d.locks.includes(f.id);
+  const fixed=Boolean(d.linkedEventId&&['date','place'].includes(f.id));
+  const inactive=fixed||d.status!=='draft'||!writeAllowed||(locked&&!administrator);
+  return <div key={f.id} className={'pc-field '+(['long','checklist'].includes(f.kind)?'full':'')}>
+   <label htmlFor={'f-'+f.id}>{f.label}{locked&&<span className="pc-lock">Verrouillé</span>}</label>
+   {f.kind==='long'?<textarea id={'f-'+f.id} disabled={inactive} rows={3} maxLength={1400} value={current} onChange={e=>set(f.id,e.target.value)}/>
+   :f.kind==='menu'?<select id={'f-'+f.id} disabled={inactive} value={current||'À définir'} onChange={e=>set(f.id,e.target.value)}>{formulas.map(s=><option key={s}>{s}</option>)}</select>
+   :f.kind==='checklist'?<><textarea id={'f-'+f.id} disabled={inactive} rows={3} maxLength={1400} value={current} onChange={e=>set(f.id,e.target.value)} placeholder="Une pièce par ligne"/>
+     {d.values.formula==='Osmose'&&<div className="pc-checks">{osmoseBites.map(b=><label key={b}><input type="checkbox" disabled={inactive} checked={split(current).includes(b)} onChange={e=>set(f.id,(e.target.checked?[...split(current),b]:split(current).filter(x=>x!==b)).join('\n'))}/>{b}</label>)}</div>}</>
+   :<><input id={'f-'+f.id} type={f.kind} min={f.kind==='number'?0:undefined} max={f.kind==='number'?2000:undefined} disabled={inactive} value={current} required={f.required&&!inactive} maxLength={230}
+      list={d.values.formula==='Osmose'&&suggestions[f.id]?'options-'+f.id:undefined} onChange={e=>set(f.id,e.target.value)}/>
+      {d.values.formula==='Osmose'&&suggestions[f.id]&&<datalist id={'options-'+f.id}>{suggestions[f.id].map(x=><option key={x} value={x}/>)}</datalist>}</>}
+   {administrator&&!fixed&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
+   {screen==='client'&&!fixed&&locked&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>setProposal(proposal===f.id?null:f.id)}>Proposer une modification</button>}
+  </div>
+ }
+ function save(e:FormEvent){e.preventDefault();if(Object.keys(changed).length)void mutate({type:'edit',fields:changed},'Les modifications sont enregistrées dans le roadbook partagé.')}
+ const hero=screen==='admin'?'Administration Traiteur':screen==='team'?'Espace Traiteur':'Votre réception';
+ return <main className={"pc "+(screen==='client'?'pc-client':'pc-staff')}>
+  <div className="pc-banner"><div className="pc-brand"><img src="/traiteur-marque/le-cercle.png" alt="" width="44" height="44"/>LE CERCLE <span>PROJECT</span></div>{screen!=='client'&&<nav aria-label="Espaces du Cercle"><a href="/">Équipe</a><a href="/traiteur">Traiteur</a>{data?.mode==='admin'&&<a href="/geoffroy">Administration</a>}</nav>}</div>
+  <div className="pc-container">
+   <div className="pc-hero"><p>LE CERCLE · RÉCEPTION &amp; GASTRONOMIE</p><h1>{hero}</h1><p>{screen==='client'?'Complétez votre roadbook à deux. Vos réponses sont enregistrées dans le même dossier.':screen==='admin'?'Préparez les dossiers, gérez les deux accès et validez les prestations.':'Consultez les choix validés pour préparer le service.'}</p></div>
+   {status==='load'&&<p role="status">Ouverture de l’espace…</p>}
+   {status==='closed'&&<Card title="Accès privé"><p role="alert">{error}</p>{screen!=='client'&&<a href="/">Se connecter à l’espace Équipe</a>}{screen==='client'&&<p>Si le lien a été renouvelé ou a expiré, demande un nouveau lien à ton interlocuteur au Cercle.</p>}</Card>}
+   {status==='ok'&&data&&<>
+    {screen!=='client'&&<div className="pc-grid-top">
+     <Card title={administrator?'Dossiers traiteur':'Prestations validées'}>
+      {!data.dossiers.length&&<p>Aucun dossier pour le moment.</p>}
+      <div className="pc-list">{data.dossiers.filter(x=>x.status!=='archived').map(x=><button type="button" key={x.id} onClick={()=>open(x.id)} aria-pressed={x.id===d?.id}><div><strong>{x.names.join(' & ')}</strong><small>{df(x.values.date)} · {x.values.place}</small></div><Status status={x.status}/></button>)}</div>
+     </Card>
+     {administrator&&<Card title="Créer un dossier"><form className="pc-create" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'create',a:f.get('a'),b:f.get('b'),date:f.get('date'),place:f.get('place'),eventId:linkEvent},linkEvent?'Le dossier est lié à la prestation existante.':'Le dossier est créé. L’option apparaît en gris dans le planning.')}}>
+      <label>Prénom 1<input name="a" required maxLength={80}/></label><label>Prénom 2<input name="b" required maxLength={80}/></label>
+      {!!data.teamEvents?.length&&<label className="pc-wide">Lier à une prestation déjà planifiée (facultatif)<select value={linkEvent} onChange={e=>setLinkEvent(e.target.value)}><option value="">Nouvelle prestation</option>{data.teamEvents.map(x=><option key={x.id} value={x.id}>{df(x.date)} · {x.name}</option>)}</select></label>}
+      {!linkEvent&&<><label>Date<input name="date" type="date" required/></label><label>Lieu<input name="place" required maxLength={230}/></label></>}
+      <button className="pc-primary" disabled={busy||pending}>Créer le brouillon</button>
+     </form></Card>}
+    </div>}
+    {error&&<p className="pc-alert" role="alert">{error} <button type="button" disabled={busy} onClick={()=>{if(!pending||confirm('Recharger sans les modifications en cours ?'))void refresh()}}>Recharger</button></p>}
+    {note&&<p className="pc-note" role="status">{note}</p>}
+    {d&&<>
+     <div className="pc-head"><div><h2>{d.names.join(' & ')}</h2><p>{df(d.values.date)} · {d.values.place}</p></div><Status status={d.status}/></div>
+     <nav className="pc-tabs" aria-label="Dossier">
+       <button aria-pressed={tab==='road'} onClick={()=>nav('road')}>Roadbook</button>
+       <button aria-pressed={tab==='culinary'} onClick={()=>nav('culinary')}>Expérience culinaire</button>
+       <button aria-pressed={tab==='review'} onClick={()=>nav('review')}>{administrator?'Validation et historique':'Récapitulatif'}</button>
+       {administrator&&<button aria-pressed={tab==='links'} onClick={()=>nav('links')}>Liens des mariés</button>}
+     </nav>
+     {(tab==='road'||tab==='culinary')&&<Card title={tab==='road'?'Roadbook':'Expérience culinaire'}>
+      {tab==='culinary'&&<p>Indiquez les choix du devis. Les quantités, options et tarifs définitifs sont à confirmer avec Le Cercle.</p>}
+      <form onSubmit={save}><div className="pc-grid">{(tab==='road'?road:culinary).map(field)}</div>
+       {writeAllowed&&d.status==='draft'&&<button className="pc-primary" disabled={busy||!pending}>Enregistrer les modifications</button>}
+      </form>
+      {proposal&&screen==='client'&&<form className="pc-proposal" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'propose',field:proposal,value:f.get('value')},'Proposition enregistrée pour Le Cercle.')}}><label>Proposition : {label(proposal)}<input name="value" required maxLength={230} defaultValue={d.values[proposal]||''}/></label><button className="pc-primary" disabled={busy}>Envoyer la proposition</button></form>}
+     </Card>}
+     {tab==='links'&&administrator&&<Card title="Deux accès privés">
+      <p>Un lien par personne, pour ce seul dossier. Transmets-les séparément. Renouveler un lien coupe l’accès précédent ; aucun mail ne part de cet écran.</p>
+      {(['a','b'] as const).map((slot,i)=><div className="pc-linkrow" key={slot}><div><strong>{d.names[i]}</strong><small>{d.access?.[slot]?'Lien valable jusqu’au '+df(d.access[slot]!):'Aucun lien actif'}</small></div>
+       <button disabled={busy} onClick={()=>{if(!d.access?.[slot]||confirm('Le lien précédent sera désactivé. Continuer ?'))void mutate({type:'issue',slot},'Lien prêt. Copie-le avant de quitter cet écran.')}}>{d.access?.[slot]?'Renouveler':'Créer le lien'}</button>
+       {d.access?.[slot]&&<button disabled={busy} onClick={()=>{if(confirm('Révoquer ce lien ?'))void mutate({type:'revoke',slot},'Accès révoqué.')}}>Révoquer</button>}</div>)}
+      {invite&&<div className="pc-invite"><label>Lien privé<input readOnly value={invite} onClick={e=>e.currentTarget.select()}/></label><button type="button" onClick={()=>void navigator.clipboard.writeText(invite).then(()=>setNote('Lien copié.'),()=>setNote('Sélectionne le lien et copie-le.'))}>Copier</button></div>}
+     </Card>}
+     {tab==='review'&&<Card title="Validation du roadbook">
+      <p>{d.status==='confirmed'?'La version a été validée par Le Cercle le '+when(d.goAt!)+'.':d.linkedEventId?'Le dossier est lié à une prestation déjà au planning. Ses réponses ne la modifient pas avant le GO.':'Le dossier est en préparation. Le planning voit une option, pas une prestation confirmée.'}</p>
+      {administrator&&d.status==='draft'&&<div className="pc-actions"><button className="pc-primary" disabled={busy||d.proposals.some(p=>p.status==='open')} onClick={()=>{if(confirm('Valider la prestation et l’ajouter au planning Équipe ? Les champs seront figés.'))void mutate({type:'go'},'Prestation et roadbook ajoutés au planning.')}}>Donner le GO</button>
+       <button disabled={busy} onClick={()=>{if(confirm('Archiver le dossier, retirer l’option et couper les liens ?'))void mutate({type:'archive'},'Dossier archivé.')}}>Archiver le brouillon</button></div>}
+      {d.status==='confirmed'&&<div className="pc-actions"><button onClick={()=>window.print()}>Imprimer / enregistrer en PDF</button>
+       {screen==='client'&&data.slot&&!d.accord[data.slot]&&<button className="pc-primary" disabled={busy} onClick={()=>void mutate({type:'accord'},'Accord de lecture enregistré.')}>Confirmer que j’ai lu</button>}</div>}
+      {d.status==='confirmed'&&<p>Lecture confirmée : {d.names.map((n,i)=>n+' : '+(d.accord[i===0?'a':'b']?'oui':'en attente')).join(' · ')}. Cette confirmation n’est pas une signature contractuelle.</p>}
+      {!!d.proposals.length&&<><h3>Propositions</h3><div className="pc-history">{d.proposals.map(p=><article key={p.id}><div><strong>{label(p.field)}</strong><p>{p.value} · {p.status==='open'?'en attente':p.status==='accepted'?'acceptée':'refusée'}</p></div>
+       {administrator&&p.status==='open'&&d.status==='draft'&&<div className="pc-actions"><button disabled={busy} onClick={()=>void mutate({type:'resolve',proposal:p.id,accept:true})}>Accepter</button><button disabled={busy} onClick={()=>void mutate({type:'resolve',proposal:p.id,accept:false})}>Refuser</button></div>}</article>)}</div></>}
+      {administrator&&!!d.events.length&&<><h3>Historique</h3><ol className="pc-history">{d.events.map(h=><li key={h.id}><strong>{h.text}</strong><small>{h.by} · {when(h.at)}</small></li>)}</ol></>}
+     </Card>}
+    </>}
+   </>}
+  </div>
+  {d?.status==='confirmed'&&<div className="pc-print"><h1>Le Cercle Project</h1><p>{d.names.join(' et ')} · {df(d.values.date)} · validé le {when(d.goAt!)}</p>
+    {[['Roadbook',road],['Expérience culinaire',culinary]].map(([title,fields])=><section key={String(title)}><h2>{String(title)}</h2><dl>{(fields as Field[]).filter(f=>d.values[f.id]).map(f=><div key={f.id}><dt>{f.label}</dt><dd>{d.values[f.id]}</dd></div>)}</dl></section>)}</div>}
+ </main>
+}

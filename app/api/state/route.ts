@@ -1,6 +1,7 @@
 import {env} from 'cloudflare:workers';
 import {initialState,transition,normalizeState} from '../../../lib/model';
 import {currentUser,hasRole,canEditWorkshop,type AuthUser} from '../../../lib/auth';
+import {publicTeamState} from '../../../lib/portal';
 import {activeDisplayNames} from '../../../lib/roster';
 
 function ownerRoles(a:any,state:any):string[]|'any'{
@@ -51,7 +52,7 @@ export async function GET(req:Request){
       const result=await env.DB.prepare('UPDATE demo_state SET payload=?,revision=revision+1 WHERE id=1 AND revision=?').bind(migrated,revision).run();
       if(result.meta.changes)revision=revision+1;
     }
-    return Response.json({revision,state},{headers:{'Cache-Control':'no-store'}});
+    return Response.json({revision,state:publicTeamState(state)},{headers:{'Cache-Control':'no-store'}});
   }catch{return Response.json({error:'La sauvegarde est temporairement indisponible.'},{status:503})}
 }
 
@@ -81,6 +82,6 @@ export async function POST(req:Request){
     const result=await env.DB.prepare('UPDATE demo_state SET payload=?,revision=revision+1 WHERE id=1 AND revision=?').bind(JSON.stringify(state),revision).run();
     if(!result.meta.changes)return Response.json({error:'Modification simultanée : rechargez les données.'},{status:409});
     if(removedKeys.length)await Promise.all(removedKeys.map(k=>env.MEDIA.delete(k).catch(()=>{})));
-    return Response.json({state,revision:revision+1});
+    return Response.json({state:publicTeamState(state),revision:revision+1},{headers:{'Cache-Control':'no-store'}});
   }catch(e){return Response.json({error:e instanceof Error?e.message:'Enregistrement impossible.'},{status:400})}
 }
