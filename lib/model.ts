@@ -1,4 +1,4 @@
-export type Event={id:string;name:string;date:string;place:string;guests:number;budget:number;lat:number|null;lng:number|null};
+export type Event={id:string;name:string;date:string;place:string;guests:number;budget:number;lat:number|null;lng:number|null;dates?:string[];formula?:string;guestLabel?:string;serviceHours?:string;catalogSource?:string};
 export type Expense={id:string;person:string;label:string;amount:number;date:string;event:string;photo:string;reimbursed:boolean};
 export type Mission={id:string;event:string;role:string;date:string;start:string;end:string;capacity:number;people:{person:string;status:string}[]};
 export type ChecklistItem={id:string;event:string;family:string;product:string;needed:boolean;qtyNeeded:string;prepared:boolean;qtyPrepared:string;comment:string;loaded:boolean};
@@ -24,7 +24,9 @@ export function addDays(date:string,n:number){const d=new Date(date+'T12:00:00Z'
 export const LABO_BUFFER = { before: 3, after: 2 } as const;
 export function laboWindow(date:string){return {from:addDays(date,-LABO_BUFFER.before),through:addDays(date,LABO_BUFFER.after)}}
 function dateInLaboWindow(day:string,eventDate:string){const w=laboWindow(eventDate);return day>=w.from&&day<=w.through}
-export function laboEvents(s:State,date:string){return s.events.filter(e=>dateInLaboWindow(date,e.date))}
+export function eventDates(e:Event){return e.dates?.length?e.dates:[e.date]}
+export function laboEvents(s:State,date:string){return s.events.filter(e=>eventDates(e).some(d=>dateInLaboWindow(date,d)))}
+export function emptyProductionState():State{const s=initialState();return {...s,events:[],missions:[],workshops:[],availability:[],clocks:[],trips:[],production:[],checklists:[],roadbooks:[],workshopChecklists:[],expenses:[]}}
 export function distanceMeters(lat1:number,lng1:number,lat2:number,lng2:number){const R=6371000,toRad=(d:number)=>d*Math.PI/180,dLat=toRad(lat2-lat1),dLng=toRad(lng2-lng1);const a=Math.sin(dLat/2)**2+Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLng/2)**2;return 2*R*Math.asin(Math.sqrt(a))}
 export function refGeo(s:State,m:Mission):{lat:number,lng:number}|null{if(m.role==='Mise en place')return s.laboLat!=null&&s.laboLng!=null?{lat:s.laboLat,lng:s.laboLng}:null;const ev=s.events.find(e=>e.id===m.event);return ev&&ev.lat!=null&&ev.lng!=null?{lat:ev.lat,lng:ev.lng}:null}
 export function duration(m:Mission){const a=Number(m.start.slice(0,2))*60+Number(m.start.slice(3));let b=Number(m.end.slice(0,2))*60+Number(m.end.slice(3));if(b<=a)b+=1440;return b-a}

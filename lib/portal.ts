@@ -30,7 +30,7 @@ function fieldValue(key:string,val:unknown){
 const add=(d:Dossier,a:Actor,text:string,at=now())=>{d.events.unshift({id:crypto.randomUUID(),at,by:a.label,text});d.events=d.events.slice(0,250)};
 function update(d:Dossier,key:string,val:string,a:Actor){if(d.values[key]===val)return;requirePortal(!d.linkedEventId||!['date','place'].includes(key),'Pour une prestation liée, le lieu et la date restent ceux du planning.',409);d.values[key]=val;add(d,a,'Champ modifié : '+fieldMap.get(key)!.label)}
 export function accessOptions(s:PortalState){return (s.catering??[]).filter(d=>d.status==='draft'&&!d.linkedEventId).map(d=>({id:d.id,date:d.values.date,name:name(d)}))}
-export function publicTeamState(s:PortalState){const {catering:_,portalOptions:__,...state}=s;return {...state,portalOptions:accessOptions(s)}}
+export function publicTeamState(s:PortalState){const {catering:_,portalOptions:__,seedArchive:___,...state}=s as PortalState&{seedArchive?:unknown};return {...state,portalOptions:accessOptions(s)}}
 export function view(s:PortalState,a:Actor){
  const ds=(s.catering??[]).filter(d=>a.admin||a.caseId===d.id||(a.staff&&d.status==='confirmed'));
  return {teamEvents:a.admin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{

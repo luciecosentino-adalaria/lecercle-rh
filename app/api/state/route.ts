@@ -1,5 +1,5 @@
 import {env} from 'cloudflare:workers';
-import {initialState,transition,normalizeState} from '../../../lib/model';
+import {emptyProductionState,transition,normalizeState} from '../../../lib/model';
 import {currentUser,hasRole,canEditWorkshop,type AuthUser} from '../../../lib/auth';
 import {publicTeamState} from '../../../lib/portal';
 import {activeDisplayNames} from '../../../lib/roster';
@@ -42,7 +42,7 @@ export async function GET(req:Request){
   try{
     const user=await currentUser(req);
     if(!user)return Response.json({error:'Connexion requise.'},{status:401});
-    await env.DB.prepare('INSERT OR IGNORE INTO demo_state (id,revision,payload) VALUES (1,0,?)').bind(JSON.stringify(initialState())).run();
+    await env.DB.prepare('INSERT OR IGNORE INTO demo_state (id,revision,payload) VALUES (1,0,?)').bind(JSON.stringify(emptyProductionState())).run();
     const row=await env.DB.prepare('SELECT revision,payload FROM demo_state WHERE id=1').first<{revision:number,payload:string}>();
     const original=row!.payload;
     const state=normalizeState(JSON.parse(original));

@@ -1,6 +1,6 @@
 import {env} from 'cloudflare:workers';
 import {currentUser,hasRole} from '../../../lib/auth';
-import {initialState,normalizeState} from '../../../lib/model';
+import {emptyProductionState,normalizeState} from '../../../lib/model';
 import {Actor,PortalError,actorFromDigest,applyPortal,digestKey,randomKey,view,type PortalState} from '../../../lib/portal';
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 function send(x:unknown,status=200){return Response.json(x,{status,headers})}
@@ -17,7 +17,7 @@ async function load(req:Request){
  // Reject unauthenticated traffic before any payload read, including the public entry page.
  if(!req.headers.get('authorization')&&!/(?:^|; )session=[^;]+/.test(req.headers.get('cookie')||''))return;
  const row=await env.DB.prepare('SELECT revision,payload FROM demo_state WHERE id=1').first<{revision:number;payload:string}>();
- const state=normalizeState(row?JSON.parse(row.payload):initialState()) as PortalState;
+ const state=normalizeState(row?JSON.parse(row.payload):emptyProductionState()) as PortalState;
  const user=await resolve(req,state);
  return user?{row,state,user}:undefined;
 }
