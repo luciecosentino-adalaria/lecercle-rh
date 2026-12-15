@@ -13,10 +13,11 @@ export default function PlanningMonth({state,person}:{state:State;person:string}
  const [month,setMonth]=useState(parisMonth);const [agenda,setAgenda]=useState(false);
  const byDay=new Map<string,Entry[]>();
  const add=(date:string,entry:Entry)=>{if(!date.startsWith(month+'-'))return;const rows=byDay.get(date)??[];rows.push(entry);byDay.set(date,rows);};
+ const waiting=new Map((state.portalOptions??[]).filter(o=>o.eventId).map(o=>[o.eventId,o]));
  const eventNames=new Map(state.events.map(e=>[e.id,e.name]));
- state.events.forEach(e=>eventDates(e).forEach(d=>add(d,{id:'event-'+e.id,kind:'event',title:e.name,detail:['Prestation', e.place, e.formula, e.guestLabel|| (e.guests? e.guests+' convives':''), e.serviceHours].filter(Boolean).join(' · ')})));
+ state.events.forEach(e=>eventDates(e).forEach(d=>add(d,{id:'event-'+e.id,kind:waiting.has(e.id)?'option':'event',title:e.name,detail:[waiting.has(e.id)?'Ordonnancement à valider · Labo déjà réservé':'Prestation', e.place, e.formula, e.guestLabel|| (e.guests? e.guests+' convives':''), e.serviceHours].filter(Boolean).join(' · ')})));
  state.workshops.forEach(w=>add(w.date,{id:'workshop-'+w.id,kind:'workshop',title:w.name,detail:'Atelier · '+w.start+'–'+w.end+(w.place?' · '+w.place:'')}));
- (state.portalOptions??[]).forEach(o=>add(o.date,{id:'option-'+o.id,kind:'option',title:o.name,detail:'Réservation en cours · Labo non bloqué'}));
+ (state.portalOptions??[]).filter(o=>!o.eventId).forEach(o=>add(o.date,{id:'option-'+o.id,kind:'option',title:o.name,detail:'Réservation en cours · Labo non bloqué'}));
  state.missions.filter(m=>m.people.some(p=>p.person===person&&p.status==='confirmed')).forEach(m=>add(m.date,{id:'shift-'+m.id,kind:'shift',title:m.role+(eventNames.get(m.event)?' · '+eventNames.get(m.event):''),detail:'Ma mission confirmée · '+m.start+'–'+m.end+(m.end<=m.start?' (+1 j)':'')}));
  const days=monthDays(month);
  const activeDays=days.filter((d):d is Date=>d!==null&&byDay.has(iso(d)));
