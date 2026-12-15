@@ -1,6 +1,6 @@
 'use client';
 import {useState} from 'react';
-import {eventDates,type State} from '../lib/model';
+import {eventDates,missionHoursLabel,type State} from '../lib/model';
 const monthFmt=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric',timeZone:'UTC'});
 const dayFmt=new Intl.DateTimeFormat('fr-FR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
 const labels=['Lun.','Mar.','Mer.','Jeu.','Ven.','Sam.','Dim.'];
@@ -18,7 +18,7 @@ export default function PlanningMonth({state,person}:{state:State;person:string}
  state.events.forEach(e=>eventDates(e).forEach(d=>add(d,{id:'event-'+e.id,kind:waiting.has(e.id)?'option':'event',title:e.name,detail:[waiting.has(e.id)?'En cours de signature · pour information':state.portalStages?.[e.id]==='signed'?'Signé · équipe à constituer':state.portalStages?.[e.id]==='ready'?'Ordonnancement OK':'Prestation', e.place, e.formula, e.guestLabel|| (e.guests? e.guests+' convives':''), e.serviceHours].filter(Boolean).join(' · ')})));
  state.workshops.forEach(w=>add(w.date,{id:'workshop-'+w.id,kind:'workshop',title:w.name,detail:'Atelier · '+w.start+'–'+w.end+(w.place?' · '+w.place:'')}));
  (state.portalOptions??[]).filter(o=>!o.eventId).forEach(o=>add(o.date,{id:'option-'+o.id,kind:'option',title:o.name,detail:'En cours de signature · pour information'}));
- state.missions.filter(m=>m.people.some(p=>p.person===person&&p.status==='confirmed')).forEach(m=>add(m.date,{id:'shift-'+m.id,kind:'shift',title:m.role+(eventNames.get(m.event)?' · '+eventNames.get(m.event):''),detail:'Ma mission confirmée · '+m.start+'–'+m.end+(m.end<=m.start?' (+1 j)':'')}));
+ state.missions.filter(m=>m.people.some(p=>p.person===person&&p.status==='confirmed')).forEach(m=>add(m.date,{id:'shift-'+m.id,kind:'shift',title:m.role+(eventNames.get(m.event)?' · '+eventNames.get(m.event):''),detail:'Ma mission confirmée · '+missionHoursLabel(m)}));
  const days=monthDays(month);
  const activeDays=days.filter((d):d is Date=>d!==null&&byDay.has(iso(d)));
  const list=(d:Date)=><ul>{(byDay.get(iso(d))??[]).map(x=><li className={'pm-entry '+x.kind} key={x.id}><strong>{x.title}</strong><small>{x.detail}</small></li>)}</ul>;
