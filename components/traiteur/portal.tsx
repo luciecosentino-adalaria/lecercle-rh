@@ -47,7 +47,7 @@ export default function Portal({screen}:{screen:Screen}){
  useEffect(()=>{
   if(screen==='client'){
    const f=window.location.hash.slice(1);
-   if(/^[0-9a-f]{64}$/.test(f)){access.current=f;try{sessionStorage.setItem('cercle-access',f)}catch{};window.history.replaceState(null,'',window.location.pathname)}
+   if(/^(?:[0-9a-f]{64}|[A-Za-z0-9_-]{22})$/.test(f)){access.current=f;try{sessionStorage.setItem('cercle-access',f)}catch{};window.history.replaceState(null,'',window.location.pathname)}
    else {try{access.current=sessionStorage.getItem('cercle-access')}catch{}}
   }
   void refresh();
