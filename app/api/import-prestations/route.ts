@@ -17,7 +17,11 @@ export async function POST(req:Request){
   const raw=await req.text();if(raw.length>160_000)return reply({error:'Fichier trop volumineux.'},413);
   let input;try{input=JSON.parse(raw)}catch{return reply({error:'Ce fichier n’est pas un JSON valide.'},400)}
   if(!input||!['preview','apply'].includes(input.mode)||typeof input.clean!=='boolean')return reply({error:'Import invalide.'},400);
-  const items=rowsFrom(input.rows);
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date());
+  const all=rowsFrom(input.rows);
+  const items=all.map(r=>({...r,dates:r.dates.filter(d=>d>=today)})).filter(r=>r.dates.length);
+  const historical=all.length-items.length;
+  if(!items.length)return reply({error:'Ce fichier ne contient aucune prestation à venir.'},400);
   const row=await env.DB.prepare('SELECT revision,payload FROM demo_state WHERE id=1').first<{revision:number;payload:string}>();
   const state=normalizeState(row?JSON.parse(row.payload):emptyProductionState()) as ImportState;
   const stamp=await digestKey(JSON.stringify([row?.revision??null,input.clean,items]));
@@ -30,6 +34,6 @@ export async function POST(req:Request){
     await env.DB.prepare('INSERT OR IGNORE INTO demo_state(id,revision,payload) VALUES(1,1,?)').bind(payload).run();
    if(!result.meta.changes)return reply({error:'Le planning a changé pendant l’import. Aucune modification faite.'},409);
   }
-  return reply({stamp,decisions,candidates,kept,applied:input.mode==='apply'});
+  return reply({stamp,decisions,candidates,kept,historical,applied:input.mode==='apply'});
  }catch(e){if(e instanceof PortalError)return reply({error:e.message},e.status);return reply({error:'Import indisponible. Aucune modification n’a été confirmée.'},503)}
 }

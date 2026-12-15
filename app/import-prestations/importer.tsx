@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 type Row={source:string;name:string;date:string;change:'add'|'same'|'enrich'|'review';note?:string};
-type Result={stamp:string;decisions:Row[];candidates:string[];kept:string[];applied:boolean;error?:string};
+type Result={stamp:string;decisions:Row[];candidates:string[];kept:string[];historical:number;applied:boolean;error?:string};
 const names={add:'À ajouter',same:'Déjà présente',enrich:'À compléter',review:'À vérifier'};
 export default function Importer(){
  const [isReady,ready]=useState(false),[busy,working]=useState(false),[items,rows]=useState<unknown>(null),[res,result]=useState<Result|null>(null),[error,fail]=useState(''),[clean,setClean]=useState(true);
@@ -16,7 +16,7 @@ export default function Importer(){
  };
  return <main className="content" style={{margin:'0 auto',maxWidth:1040,width:'100%'}}>
   <a href="/">← Retour au site Équipe</a><h1 style={{marginTop:16}}>Importer les prestations</h1>
-  <p>Les données restent dans le site Équipe. Aucun atelier, compte ou billet n’est modifié.</p>
+  <p>Seules les prestations à venir sont importées, à la date de Paris. Aucun atelier, compte ou billet n’est modifié.</p>
   {error&&<p role="alert" className="notice">{error}</p>}
   {isReady&&<section className="panel">
    <label className="field">Fichier JSON privé préparé à partir du calendrier<input type="file" accept=".json,application/json" disabled={busy} onChange={async e=>{
@@ -30,7 +30,7 @@ export default function Importer(){
   {res&&<section className="panel" style={{marginTop:20}}>
    <h2>{res.applied?'Import appliqué':'Aperçu de l’import'}</h2>
    <p>{Object.entries(names).map(([k,label])=>label+' : '+res.decisions.filter(a=>a.change===k).length).join(' · ')}</p>
-   <p>{res.candidates.length} prestation(s) de démo {res.applied?'archivée(s)':'à archiver'}. {res.kept.length?res.kept.length+' exemple(s) ont des données modifiées et sont préservés.':''}</p>
+   <p>{res.historical?res.historical+' ligne(s) historique(s) non importée(s). ':''}{res.candidates.length} prestation(s) de démo {res.applied?'archivée(s)':'à archiver'}. {res.kept.length?res.kept.length+' exemple(s) ont des données modifiées et sont préservés.':''}</p>
    <ul>{res.candidates.map(x=><li key={x}>{x}</li>)}</ul>
    <div className="scroll"><table><thead><tr><th>Date</th><th>Prestation</th><th>Décision</th><th>Référence source</th></tr></thead><tbody>
     {res.decisions.filter(x=>x.change!=='same').map(x=><tr key={x.source}><td>{x.date}</td><td>{x.name}</td><td>{names[x.change]}{x.note?' · '+x.note:''}</td><td>{x.source}</td></tr>)}
