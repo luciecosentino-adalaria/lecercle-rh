@@ -1,10 +1,11 @@
 'use client';
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {allFields,road,culinary,formulas,cocktailFor,suggestions,type Field} from '../../lib/portal-fields';
+import {staffingTargets} from '../../lib/model';
 import {contractFields} from '../../lib/contrat';
 import './portal.css';
 type Screen='team'|'admin'|'client';
-type D={id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string};
+type D={staffingNeeds?:{chefs:number;serveurs:number|null;maitreHotel:number};stage:'signature'|'signed'|'ready';guestSource?:{total?:number;label?:string};productionPlan?:{label:string;unit:string;quantity:number;plannedDate?:string}[];id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string};
  events:{id:string;at:string;by:string;text:string}[];proposals:{id:string;at:string;field:string;value:string;status:string;by:string}[];access?:{a?:string;b?:string};accord:{a?:string;b?:string};contracts?:{id:string;serial:number;createdAt:string}[]};
 type Data={adoption?:{stamp:string;count:number;reused:number;missing:number};dossiers:D[];mode:Screen;actor:string;slot?:'a'|'b';invite?:string;id?:string;teamEvents?:{id:string;name:string;date:string;place:string}[]};
 
@@ -14,18 +15,20 @@ const label=(key:string)=>allFields.find(x=>x.id===key)?.label??key;
 const split=(x:string)=>x.split('\n').map(s=>s.trim()).filter(Boolean);
 const stringValue=(x:string)=>x||'';
 function Card({title,children}:{title:string;children:ReactNode}){return <section className="pc-card"><h2>{title}</h2>{children}</section>}
-function Status({status}:{status:D['status']}){return <span className={'pc-status '+status}>{status==='confirmed'?'Validé':status==='archived'?'Archivé':'Réservation en cours'}</span>}
+function Status({status}:{status:D['stage']}){return <span className={'pc-status '+status}>{status==='ready'?'Ordonnancement OK':status==='signed'?'Signé':'En cours de signature'}</span>}
 
 export default function Portal({screen}:{screen:Screen}){
  const access=useRef<string|null>(null);
  const [data,setData]=useState<Data|null>(null),[status,setStatus]=useState<'load'|'ok'|'closed'>('load'),[error,setError]=useState(''),[note,setNote]=useState(''),[busy,setBusy]=useState(false);
  const [active,setActive]=useState(''),[tab,setTab]=useState<'road'|'culinary'|'review'|'links'|'contract'>('road'),[proposal,setProposal]=useState<string|null>(null),[invite,setInvite]=useState(''),[pending,setPending]=useState(false);
  const [linkEvent,setLinkEvent]=useState('');
+ const [prodRows,setProdRows]=useState(3),[prodDirty,setProdDirty]=useState(false);
  const dossierPane=useRef<HTMLElement|null>(null);
  const dossiersRail=useRef<HTMLElement|null>(null);
  const [changed,setChanged]=useState<Record<string,string>>({});
  const d=data?.dossiers.find(x=>x.id===active)??(screen==='client'?data?.dossiers[0]:undefined);
  const administrator=screen==='admin'&&data?.mode==='admin';
+ const signaturesRestantes=administrator?data?.dossiers.filter(x=>x.planningSource&&x.stage==='signature'&&x.status!=='archived').length:0;
  const writeAllowed=(screen==='client'&&data?.mode==='client')||administrator;
  async function call(a?:object){
    if(screen==='client'&&!access.current)throw Error('Ouvre le lien privé que Le Cercle t’a remis.');
@@ -61,8 +64,8 @@ export default function Portal({screen}:{screen:Screen}){
   }catch(e){setError(e instanceof Error?e.message:'Enregistrement impossible.');return false}finally{setBusy(false)}
  }
  function set(k:string,v:string){setPending(true);setChanged(c=>({...c,[k]:v}));}
- function nav(to:typeof tab){if(pending&&!confirm('Des modifications ne sont pas enregistrées. Changer d’onglet ?'))return;setTab(to);setChanged({});setPending(false);setProposal(null);setInvite('');setError('');setNote('')}
- function open(id:string){if(pending&&!confirm('Des modifications ne sont pas enregistrées. Changer de dossier ?'))return;setActive(id);setTab('road');setChanged({});setPending(false);setProposal(null);setInvite('');setError('');setNote('')}
+ function nav(to:typeof tab){if((pending||prodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer d’onglet ?'))return;setTab(to);setProdDirty(false);setChanged({});setPending(false);setProposal(null);setInvite('');setError('');setNote('')}
+ function open(id:string){if((pending||prodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer de dossier ?'))return;setActive(id);setProdRows(3);setProdDirty(false);setTab('road');setChanged({});setPending(false);setProposal(null);setInvite('');setError('');setNote('')}
  function field(f:Field){
   if(!d)return null;
   const current=changed[f.id]??d.values[f.id]??'';
@@ -111,7 +114,7 @@ export default function Portal({screen}:{screen:Screen}){
     {screen!=='client'&&<aside className="pc-dossiers-rail" ref={dossiersRail} aria-label="Liste des prestations">
      <Card title={administrator?'Dossiers traiteur':'Prestations validées'}>
       {!data.dossiers.length&&<p>Aucun dossier pour le moment.</p>}
-      <div className="pc-list pc-dossiers-list">{data.dossiers.filter(x=>x.status!=='archived').map(x=><button type="button" key={x.id} onClick={()=>open(x.id)} aria-controls="pc-dossier-pane" aria-pressed={x.id===d?.id}><div><strong>{x.planningSource?.title||x.names.join(' & ')}</strong><small>{df(x.values.date)} · {x.values.place}</small></div><Status status={x.status}/></button>)}</div>
+      <div className="pc-list pc-dossiers-list">{data.dossiers.filter(x=>x.status!=='archived').map(x=><button type="button" key={x.id} onClick={()=>open(x.id)} aria-controls="pc-dossier-pane" aria-pressed={x.id===d?.id}><div><strong>{x.planningSource?.title||x.names.join(' & ')}</strong><small>{df(x.values.date)} · {x.values.place}</small></div><Status status={x.stage}/></button>)}</div>
      </Card>
      {administrator&&<details className="pc-create-pane"><summary>Créer un dossier</summary><Card title="Nouveau dossier"><form className="pc-create" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'create',a:f.get('a'),b:f.get('b'),date:f.get('date'),place:f.get('place'),eventId:linkEvent},linkEvent?'Le dossier est lié à la prestation existante.':'Le dossier est créé. L’option apparaît en gris dans le planning.')}}>
       <label>Prénom 1<input name="a" required maxLength={80}/></label><label>Prénom 2<input name="b" required maxLength={80}/></label>
@@ -126,11 +129,12 @@ export default function Portal({screen}:{screen:Screen}){
     </aside>}
     <section className="pc-dossier-pane" id="pc-dossier-pane" ref={dossierPane} aria-label="Fiche de prestation">
     {screen!=='client'&&d&&<button type="button" className="pc-back-list" onClick={()=>dossiersRail.current?.scrollIntoView({block:'start'})}>Revenir à la liste</button>}
+    {administrator&&!!signaturesRestantes&&<div className="pc-note"><button type="button" disabled={busy||pending} onClick={()=>{if(confirm('Enregistrer les signatures déjà confirmées pour les 53 dossiers repris ? Aucune production ni invitation ne partira.'))void mutate({type:'record-import-signatures'},'Signatures enregistrées : les équipes peuvent être constituées.')}}>Marquer les 53 dossiers repris comme signés</button></div>}
     {!d&&screen!=='client'&&<Card title="Fiche de prestation"><p>Sélectionnez une prestation dans la liste pour ouvrir sa fiche.</p></Card>}
     {error&&<p className="pc-alert" role="alert">{error} <button type="button" disabled={busy} onClick={()=>{if(!pending||confirm('Recharger sans les modifications en cours ?'))void refresh()}}>Recharger</button></p>}
     {note&&<p className="pc-note" role="status">{note}</p>}
     {d&&<>
-     <div className="pc-head"><div><h2>{d.planningSource?.title||d.names.join(' & ')}</h2><p>{df(d.values.date)} · {d.values.place}</p></div><Status status={d.status}/></div>
+     <div className="pc-head"><div><h2>{d.planningSource?.title||d.names.join(' & ')}</h2><p>{df(d.values.date)} · {d.values.place}</p></div><Status status={d.stage}/></div>
      {d.planningSource&&<p className="pc-note">Calendrier : {d.planningSource.dates.map(df).join(', ')} · {d.planningSource.formula||'Formule à préciser'} · {d.planningSource.guestLabel||d.planningSource.guests||'Effectif à préciser'} · {d.planningSource.hours||'Horaires à confirmer'}</p>}
      {administrator&&d.planningSource&&d.status==='draft'&&!d.access?.a&&!d.access?.b&&<form className="pc-create" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'set-planning-names',a:f.get('a'),b:f.get('b')});}}><label>Prénom 1<input name="a" defaultValue={d.names[0]} key={d.id+'a'} required maxLength={80}/></label><label>Prénom 2<input name="b" defaultValue={d.names[1]} key={d.id+'b'} required maxLength={80}/></label><button disabled={busy||pending}>Enregistrer les prénoms</button></form>}
      <nav className="pc-tabs" aria-label="Dossier">
@@ -138,10 +142,11 @@ export default function Portal({screen}:{screen:Screen}){
        <button aria-pressed={tab==='culinary'} onClick={()=>nav('culinary')}>Expérience culinaire</button>
        <button aria-pressed={tab==='review'} onClick={()=>nav('review')}>{administrator?'Validation et historique':'Récapitulatif'}</button>
        {administrator&&<button aria-pressed={tab==='links'} onClick={()=>nav('links')}>Liens des mariés</button>}
-       {administrator&&d.status==='confirmed'&&<button aria-pressed={tab==='contract'} onClick={()=>nav('contract')}>Contrat PDF</button>}
+       {administrator&&<button aria-pressed={tab==='contract'} onClick={()=>nav('contract')}>Contrat PDF</button>}
      </nav>
      {(tab==='road'||tab==='culinary')&&<Card title={tab==='road'?'Roadbook':'Expérience culinaire'}>
       {tab==='culinary'&&<p>Indiquez les choix du devis. Les quantités, options et tarifs définitifs sont à confirmer avec Le Cercle.</p>}
+      {tab==='road'&&d.guestSource&&<p className="pc-note"><strong>Convives prévus (tableau des prestations) : </strong>{d.guestSource.total??'À confirmer'}{d.guestSource.label&&d.guestSource.label!==String(d.guestSource.total??'')?' · '+d.guestSource.label:''}</p>}
       <form onSubmit={save}><div className="pc-grid">{(tab==='road'?road:culinary).map(field)}</div>
        {writeAllowed&&d.status==='draft'&&<button className="pc-primary" disabled={busy||!pending}>Enregistrer les modifications</button>}
       </form>
@@ -154,7 +159,7 @@ export default function Portal({screen}:{screen:Screen}){
        {d.access?.[slot]&&<button disabled={busy} onClick={()=>{if(confirm('Révoquer ce lien ?'))void mutate({type:'revoke',slot},'Accès révoqué.')}}>Révoquer</button>}</div>)}
       {invite&&<div className="pc-invite"><label>Lien privé<input readOnly value={invite} onClick={e=>e.currentTarget.select()}/></label><button type="button" onClick={()=>void navigator.clipboard.writeText(invite).then(()=>setNote('Lien copié.'),()=>setNote('Sélectionne le lien et copie-le.'))}>Copier</button></div>}
      </Card>}
-     {tab==='contract'&&administrator&&d.status==='confirmed'&&<Card title="Contrat de prestation à signer">
+     {tab==='contract'&&administrator&&<Card title="Contrat de prestation à signer">
       <p>Recopie les éléments du devis approuvé. Le montant n’est pas calculé à partir des cases cochées. Joins le devis et les CGV référencés lors de l’envoi : le PDF ne part pas automatiquement et ne signe rien.</p>
       {!!d.contracts?.length&&<div className="pc-list">{[...d.contracts].reverse().map(c=><p key={c.id}><a href={'/api/traiteur?contrat='+c.id}>Télécharger la version {c.serial}</a> · {when(c.createdAt)}</p>)}</div>}
       <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const details={...Object.fromEntries(f),confirmed:f.get('confirmed')=== 'on'};void mutate({type:'contract',details},'PDF contractuel généré. Il reste à faire signer.')}}>
@@ -165,9 +170,18 @@ export default function Portal({screen}:{screen:Screen}){
       </form>
      </Card>}
      {tab==='review'&&<Card title="Validation du roadbook">
-      <p>{d.status==='confirmed'?'La version a été validée par Le Cercle le '+when(d.goAt!)+'.':d.linkedEventId?'Le dossier est lié à une prestation déjà au planning. Ses réponses ne la modifient pas avant le GO.':'Le dossier est en préparation. Le planning voit une option, pas une prestation confirmée.'}</p>
-      {administrator&&d.status==='draft'&&<div className="pc-actions"><button className="pc-primary" disabled={busy||d.proposals.some(p=>p.status==='open')} onClick={()=>{if(confirm('Valider la prestation et l’ajouter au planning Équipe ? Les champs seront figés.'))void mutate({type:'go'},'Prestation et roadbook ajoutés au planning.')}}>Donner le GO</button>
+      <p>{d.stage==='ready'?'Ordonnancement validé le '+when(d.goAt!)+'.':d.stage==='signed'?'Contrat signé : l’équipe peut être constituée. La production n’est pas encore lancée.':'En cours de signature : événement visible pour information, sans déclenchement d’équipe ni de production.'}</p>
+      {administrator&&d.stage==='signature'&&<div className="pc-actions"><button type="button" className="pc-primary" disabled={busy||pending} onClick={()=>{if(confirm('Confirmer que le contrat est déjà signé ? Cela ouvre la constitution de l’équipe, sans lancer la production.'))void mutate({type:'record-signature',confirmed:true},'Signature enregistrée. Équipe à constituer.')}}>Marquer comme signé</button>
        <button disabled={busy} onClick={()=>{if(confirm('Archiver le dossier, retirer l’option et couper les liens ?'))void mutate({type:'archive'},'Dossier archivé.')}}>Archiver le brouillon</button></div>}
+      {administrator&&d.stage==='signed'&&<>
+       {(()=>{const values=d.values;const entered=Number(values.adults||0)+Number(values.children||0)+Number(values.providers||0);const t=d.staffingNeeds??staffingTargets(entered||d.guestSource?.total);return <p className="pc-note"><strong>Équipe à prévoir : </strong>{t.serveurs===null?'au moins 1 chef · serveurs à calculer · 1 maître d’hôtel':t.serveurs===0?'1 chef · 1 maître d’hôtel pouvant assurer le service':t.chefs+' chef'+(t.chefs>1?'s':'')+' · '+t.serveurs+' serveur'+(t.serveurs>1?'s':'')+' · 1 maître d’hôtel'}</p>})()}
+       <h3>Lignes prévues au Labo</h3><p>Renseigne uniquement les quantités vérifiées. Enregistrer ce tableau ne lance pas la production.</p>
+       <form key={d.id+'-production-'+d.rev} onChange={()=>setProdDirty(true)} onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const lines=Array.from({length:Math.min(40,Math.max(prodRows,(d.productionPlan?.length??0)+1))},(_,i)=>({label:String(f.get('label'+i)||'').trim(),unit:String(f.get('unit'+i)||'').trim(),quantity:Number(f.get('qty'+i)||0),plannedDate:String(f.get('date'+i)||'')})).filter(r=>r.label||r.unit||r.quantity||r.plannedDate);if(await mutate({type:'save-production-plan',lines},'Lignes prévues enregistrées, pas encore envoyées au Labo.'))setProdDirty(false);}}>
+        {Array.from({length:Math.min(40,Math.max(prodRows,(d.productionPlan?.length??0)+1))},(_,i)=><div className="pc-grid pc-prod-row" key={i}><label>Produit {i+1}<input name={'label'+i} maxLength={160} defaultValue={d.productionPlan?.[i]?.label}/></label><label>Quantité<input name={'qty'+i} type="number" min="0.001" max="99999" step="any" defaultValue={d.productionPlan?.[i]?.quantity}/></label><label>Unité<input name={'unit'+i} maxLength={32} placeholder="pièces, kg…" defaultValue={d.productionPlan?.[i]?.unit}/></label><label>Date de production (facultative)<input name={'date'+i} type="date" defaultValue={d.productionPlan?.[i]?.plannedDate}/></label></div>)}
+        <div className="pc-actions"><button type="button" disabled={Math.max(prodRows,(d.productionPlan?.length??0)+1)>=40} onClick={()=>setProdRows(n=>Math.max(n,(d.productionPlan?.length??0)+1)+1)}>Ajouter une ligne</button><button type="submit" disabled={busy}>Enregistrer les lignes prévues</button></div>
+       </form>
+       <button type="button" className="pc-primary" disabled={busy||pending||prodDirty||d.proposals.some(p=>p.status==='open')} onClick={()=>{const has=!!d.productionPlan?.length;if(confirm(has?'Valider l’ordonnancement et transmettre les lignes enregistrées au Labo ?':'Confirmer que cette prestation n’a pas de production au Labo et valider l’ordonnancement ?'))void mutate({type:'go',noProduction:!has},'Ordonnancement OK. Le planning et la production sont à jour.')}}>Valider l’ordonnancement</button>
+      </>}
       {d.status==='confirmed'&&<div className="pc-actions"><button onClick={()=>window.print()}>Imprimer / enregistrer en PDF</button>
        {screen==='client'&&data.slot&&!d.accord[data.slot]&&<button className="pc-primary" disabled={busy} onClick={()=>void mutate({type:'accord'},'Accord de lecture enregistré.')}>Confirmer que j’ai lu</button>}</div>}
       {d.status==='confirmed'&&<p>Lecture confirmée : {d.names.map((n,i)=>n+' : '+(d.accord[i===0?'a':'b']?'oui':'en attente')).join(' · ')}. Cette confirmation n’est pas une signature contractuelle.</p>}
