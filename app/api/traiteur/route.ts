@@ -1,7 +1,7 @@
 import {env} from 'cloudflare:workers';
 import {currentUser,hasRole} from '../../../lib/auth';
-import {emptyProductionState,normalizeState} from '../../../lib/model';
-import {Actor,PortalError,actorFromDigest,applyPortal,digestKey,randomKey,view,type PortalState} from '../../../lib/portal';
+import {emptyProductionState,normalizeState,serializeState} from '../../../lib/model';
+import {Actor,PortalError,actorFromDigest,applyPortal,digestKey,randomKey,view,planCateringAdoption,type PortalState} from '../../../lib/portal';
 import {renderContract} from '../../../lib/contrat';
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 function send(x:unknown,status=200){return Response.json(x,{status,headers})}
@@ -49,8 +49,15 @@ export async function POST(req:Request){
     token=randomKey();
     issued={digest:await digestKey(token),expires:new Date(Date.now()+90*86400000).toISOString()};
   }
+  if(a.type==='prepare-planning'||a.type==='adopt-planning'){
+   if(!x.user.admin)return send({error:'Réservé aux Responsables.'},403);
+   const preview=planCateringAdoption(x.state);
+   const stamp=await digestKey(JSON.stringify([x.row?.revision,preview.map(x=>[x.event.id,x.dossier?.id])]));
+   if(a.type==='prepare-planning')return send({...view(x.state,x.user),adoption:{stamp,count:preview.length,reused:preview.filter(x=>x.dossier).length,missing:preview.filter(x=>!x.event.place||!x.event.guests||!x.event.formula||!x.event.serviceHours).length}});
+   if(a.stamp!==stamp)return send({error:'Le planning a changé depuis l’aperçu. Recommence la prévisualisation.'},409);
+  }
   const changed=applyPortal(x.state,a,x.user,issued);
-  const payload=JSON.stringify(changed.state);
+  const payload=serializeState(changed.state);
   if(new TextEncoder().encode(payload).length>1_800_000)return send({error:'Capacité de stockage atteinte. Préviens Le Cercle.'},507);
   const db=x.row
    ? await env.DB.prepare('UPDATE demo_state SET revision=revision+1,payload=? WHERE id=1 AND revision=?').bind(payload,x.row.revision).run()
