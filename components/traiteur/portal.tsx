@@ -21,6 +21,8 @@ export default function Portal({screen}:{screen:Screen}){
  const [data,setData]=useState<Data|null>(null),[status,setStatus]=useState<'load'|'ok'|'closed'>('load'),[error,setError]=useState(''),[note,setNote]=useState(''),[busy,setBusy]=useState(false);
  const [active,setActive]=useState(''),[tab,setTab]=useState<'road'|'culinary'|'review'|'links'|'contract'>('road'),[proposal,setProposal]=useState<string|null>(null),[invite,setInvite]=useState(''),[pending,setPending]=useState(false);
  const [linkEvent,setLinkEvent]=useState('');
+ const dossierPane=useRef<HTMLElement|null>(null);
+ const dossiersRail=useRef<HTMLElement|null>(null);
  const [changed,setChanged]=useState<Record<string,string>>({});
  const d=data?.dossiers.find(x=>x.id===active)??(screen==='client'?data?.dossiers[0]:undefined);
  const administrator=screen==='admin'&&data?.mode==='admin';
@@ -47,6 +49,7 @@ export default function Portal({screen}:{screen:Screen}){
   }
   void refresh();
  },[screen]);
+ useEffect(()=>{if(active&&screen!=='client'&&window.matchMedia('(max-width: 760px)').matches)dossierPane.current?.scrollIntoView({block:'start'});},[active,screen]);
  async function mutate(a:Record<string,unknown>,message='Enregistré.'){
   if(busy)return false;setBusy(true);setError('');setNote('');
   try{
@@ -104,13 +107,13 @@ export default function Portal({screen}:{screen:Screen}){
    <div className="pc-hero"><p className={screen==='client'?'pc-script':undefined}>{screen==='client'?'Votre espace mariage':<>LE CERCLE-PROJECT · TRAITEUR</>}</p><h1>{hero}</h1><p>{screen==='client'?'Complétez votre roadbook à deux. Vos réponses sont enregistrées dans le même dossier.':screen==='admin'?'Préparez les dossiers, gérez les deux accès et validez les prestations.':'Consultez les choix validés pour préparer le service.'}</p></div>
    {status==='load'&&<p role="status">Ouverture de l’espace…</p>}
    {status==='closed'&&<Card title="Accès privé"><p role="alert">{error}</p>{screen!=='client'&&<a href="/">Se connecter à l’espace Équipe</a>}{screen==='client'&&<p>Si le lien a été renouvelé ou a expiré, demande un nouveau lien à ton interlocuteur au Cercle.</p>}</Card>}
-   {status==='ok'&&data&&<>
-    {screen!=='client'&&<div className="pc-grid-top">
+   {status==='ok'&&data&&<div className={screen==='client'?'pc-client-dossier':'pc-workspace'}>
+    {screen!=='client'&&<aside className="pc-dossiers-rail" ref={dossiersRail} aria-label="Liste des prestations">
      <Card title={administrator?'Dossiers traiteur':'Prestations validées'}>
       {!data.dossiers.length&&<p>Aucun dossier pour le moment.</p>}
-      <div className="pc-list">{data.dossiers.filter(x=>x.status!=='archived').map(x=><button type="button" key={x.id} onClick={()=>open(x.id)} aria-pressed={x.id===d?.id}><div><strong>{x.planningSource?.title||x.names.join(' & ')}</strong><small>{df(x.values.date)} · {x.values.place}</small></div><Status status={x.status}/></button>)}</div>
+      <div className="pc-list pc-dossiers-list">{data.dossiers.filter(x=>x.status!=='archived').map(x=><button type="button" key={x.id} onClick={()=>open(x.id)} aria-controls="pc-dossier-pane" aria-pressed={x.id===d?.id}><div><strong>{x.planningSource?.title||x.names.join(' & ')}</strong><small>{df(x.values.date)} · {x.values.place}</small></div><Status status={x.status}/></button>)}</div>
      </Card>
-     {administrator&&<Card title="Créer un dossier"><form className="pc-create" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'create',a:f.get('a'),b:f.get('b'),date:f.get('date'),place:f.get('place'),eventId:linkEvent},linkEvent?'Le dossier est lié à la prestation existante.':'Le dossier est créé. L’option apparaît en gris dans le planning.')}}>
+     {administrator&&<details className="pc-create-pane"><summary>Créer un dossier</summary><Card title="Nouveau dossier"><form className="pc-create" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'create',a:f.get('a'),b:f.get('b'),date:f.get('date'),place:f.get('place'),eventId:linkEvent},linkEvent?'Le dossier est lié à la prestation existante.':'Le dossier est créé. L’option apparaît en gris dans le planning.')}}>
       <label>Prénom 1<input name="a" required maxLength={80}/></label><label>Prénom 2<input name="b" required maxLength={80}/></label>
       {!!data.teamEvents?.length&&<label className="pc-wide">Lier à une prestation déjà planifiée (facultatif)<select value={linkEvent} onChange={e=>setLinkEvent(e.target.value)}><option value="">Nouvelle prestation</option>{data.teamEvents.map(x=><option key={x.id} value={x.id}>{df(x.date)} · {x.name}</option>)}</select></label>}
       {!linkEvent&&<><label>Date<input name="date" type="date" required/></label><label>Lieu<input name="place" required maxLength={230}/></label></>}
@@ -119,8 +122,11 @@ export default function Portal({screen}:{screen:Screen}){
      <button type="button" disabled={busy||pending} onClick={()=>void mutate({type:'prepare-planning'},'Aperçu prêt. Aucun changement enregistré.')}>Prévisualiser la reprise</button>
      {data.adoption&&<p>{data.adoption.count} dossiers à reprendre, dont {data.adoption.reused} à rattacher et {data.adoption.missing} avec des informations manquantes.</p>}
      {!!data.adoption?.count&&<button type="button" disabled={busy||pending} onClick={()=>{if(confirm('Créer les dossiers non validés sans envoyer de message et sans perdre les données Équipe ?'))void mutate({type:'adopt-planning',stamp:data.adoption?.stamp},'Les dossiers sont dans Traiteur, en attente de validation.') }}>Créer les dossiers Traiteur</button>}
-     </Card>}
-    </div>}
+     </Card></details>}
+    </aside>}
+    <section className="pc-dossier-pane" id="pc-dossier-pane" ref={dossierPane} aria-label="Fiche de prestation">
+    {screen!=='client'&&d&&<button type="button" className="pc-back-list" onClick={()=>dossiersRail.current?.scrollIntoView({block:'start'})}>Revenir à la liste</button>}
+    {!d&&screen!=='client'&&<Card title="Fiche de prestation"><p>Sélectionnez une prestation dans la liste pour ouvrir sa fiche.</p></Card>}
     {error&&<p className="pc-alert" role="alert">{error} <button type="button" disabled={busy} onClick={()=>{if(!pending||confirm('Recharger sans les modifications en cours ?'))void refresh()}}>Recharger</button></p>}
     {note&&<p className="pc-note" role="status">{note}</p>}
     {d&&<>
@@ -170,7 +176,7 @@ export default function Portal({screen}:{screen:Screen}){
       {administrator&&!!d.events.length&&<><h3>Historique</h3><ol className="pc-history">{d.events.map(h=><li key={h.id}><strong>{h.text}</strong><small>{h.by} · {when(h.at)}</small></li>)}</ol></>}
      </Card>}
     </>}
-   </>}
+   </section></div>}
   </div>
   {d?.status==='confirmed'&&<div className="pc-print"><h1>Le Cercle Project</h1><p>{d.names.join(' et ')} · {df(d.values.date)} · validé le {when(d.goAt!)}</p>
     {[['Roadbook',road],['Expérience culinaire',culinary]].map(([title,fields])=><section key={String(title)}><h2>{String(title)}</h2><dl>{(fields as Field[]).filter(f=>d.values[f.id]).map(f=><div key={f.id}><dt>{f.label}</dt><dd>{d.values[f.id]}</dd></div>)}</dl></section>)}</div>}
