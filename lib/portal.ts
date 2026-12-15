@@ -72,7 +72,9 @@ export async function digestKey(key:string){
  const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key));
  return Array.from(new Uint8Array(buf),b=>b.toString(16).padStart(2,'0')).join('');
 }
-export function randomKey(){return Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('')}
+export function randomKey(){
+ return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
 export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:Key){
  let s=structuredClone(input);
  const ds=s.catering??(s.catering=[]);
