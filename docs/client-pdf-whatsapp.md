@@ -1,0 +1,4 @@
+# Partager le PDF client sur WhatsApp
+Depuis le Roadbook ou Expérience culinaire, enregistrer les changements, puis ouvrir **Partager sur WhatsApp**. Vérifier le fichier récapitulatif affiché. Si l’appareil propose le partage de fichiers, choisir **Ouvrir le menu de partage**, puis sélectionner WhatsApp et la conversation. Le bouton ne déclenche pas d’envoi automatique et n’indique pas de statut de livraison.
+
+Si WhatsApp ne figure pas dans le menu, télécharger le PDF, ouvrir WhatsApp avec le message générique prérempli et joindre le document manuellement. Aucun numéro n’est sélectionné par le site et le document n’est jamais publié sous un lien. La sauvegarde interne, les photos privées et les notes de service sont exclues. Le bouton s’appuie sur le même contrôle d’accès et de version que l’export du PDF client.
