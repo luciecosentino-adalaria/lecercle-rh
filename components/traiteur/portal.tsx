@@ -106,7 +106,7 @@ export default function Portal({screen}:{screen:Screen}){
  function downloadBackup(snapshot:D,local:boolean){
   const at=new Date();
   const url=URL.createObjectURL(new Blob([renderRoadbookBackup(snapshot,{at,local})],{type:'application/pdf'}));
-  const link=document.createElement('a');link.href=url;link.download=backupFileName(at,local);
+  const link=document.createElement('a');link.href=url;link.download=backupFileName(snapshot,at,local);
   document.body.appendChild(link);
   try{link.click()}finally{link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),60_000)}
  }

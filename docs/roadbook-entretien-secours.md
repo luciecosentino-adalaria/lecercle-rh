@@ -6,3 +6,5 @@ Dans le dossier Traiteur, **Roadbook** ou **Expérience culinaire → Sauvegarde
 - Si les droits d’accès ont été refusés par le serveur, le portail ne propose pas de copie locale.
 - Conserver les PDF dans un emplacement privé autorisé et supprimer les copies lorsqu’elles ne sont plus utiles.
 La sauvegarde n’ouvre pas d’accès client et ne modifie pas en elle-même le statut, le GO ou l’ordonnancement. Les modifications du dossier prennent effet comme lors d’un enregistrement ordinaire.
+
+- Nom du fichier : `Héloïse et André - prestation 2027-01-19 - sauvegarde 2026-12-16_09-00-00.pdf` (heure de Paris). La copie locale conserve le suffixe `non-enregistree`.
