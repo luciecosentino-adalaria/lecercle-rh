@@ -1,0 +1,27 @@
+.presta-split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px;align-items:start}
+.presta-split>*{min-width:0}
+.presta-cal{min-width:0}
+.presta-cal-controls{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.presta-cal-controls h3{margin:0;text-transform:capitalize}
+.presta-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.presta-cal-weekday{text-align:center;font-size:.75rem;font-weight:600}
+.presta-cal-day{min-width:0;min-height:78px;border:1px solid #dcd7ca;border-radius:6px;padding:3px;background:#fff}
+.presta-cal-day.is-today{border-color:#9c803a}
+.presta-cal-day>time{display:block;font-size:.75rem;margin-bottom:4px}
+.presta-cal .presta-cal-entry{width:100%;min-width:0;display:block;text-align:left;padding:4px;margin:0 0 3px;border-radius:5px;border:1px solid #d5c596;background:#faf5e8;color:#352a16;font-size:.77rem;line-height:1.2;overflow-wrap:anywhere;white-space:normal}
+.presta-cal .presta-cal-entry.is-option{border-color:#cdd3d7;background:#eff1f2;color:#43535c}
+.presta-cal .presta-cal-entry[aria-pressed=true]{border-color:#765b20;box-shadow:inset 0 0 0 1px #765b20;background:#f1e4bf;color:#352a16}
+.presta-cal-entry span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.presta-cal-agenda,.presta-cal-back{display:none}
+.presta-cal-agenda section{margin-bottom:10px}
+.presta-cal-agenda h4{margin:0 0 5px;text-transform:capitalize}
+.presta-cal-agenda .presta-cal-entry{font-size:.875rem;padding:9px}
+.presta-cal-agenda .presta-cal-entry span{display:block}
+@media(max-width:1100px){
+ .presta-cal-grid{display:none}
+ .presta-cal-agenda{display:block}
+}
+@media(max-width:760px){
+ .presta-split{grid-template-columns:minmax(0,1fr)}
+ .presta-cal-back{display:inline-flex;margin-bottom:10px}
+}

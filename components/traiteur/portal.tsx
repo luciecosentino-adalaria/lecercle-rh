@@ -1,12 +1,13 @@
 'use client';
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
-import {allFields,parts,pieceLinks,offers,occasions,brochures,templateText,dossierFields,cocktailFor,suggestions,type Field} from '../../lib/portal-fields';
+import {allFields,parts,pieceLinks,offers,occasions,brochures,templateText,dossierFields,cocktailFor,suggestions,starterPlanned,type Field} from '../../lib/portal-fields';
 import {staffingTargets} from '../../lib/model';
 import {contractFields} from '../../lib/contrat';
 import {backupFileName,confirmedBackup,mayBackup,renderRoadbookBackup} from '../../lib/roadbook-backup';
+import PrestationCalendar from '../prestation-calendar';
 import './portal.css';
 type Screen='team'|'admin'|'client';
-type D={laboBirthday?:boolean;tasting?:boolean;ownerId?:string;leaderLabel?:string;planToReview?:boolean;canGo?:boolean;approvedAt?:string;approvedBy?:string;reopened?:boolean;ratios?:{kitchen:number;service:number;hosts:number;drivers:number};editable?:boolean;occasion?:string;title?:string;brochure?:string;custom?:boolean;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:{chauffeurs?:number;chefs:number;serveurs:number|null;maitreHotel:number};stage:'signature'|'signed'|'ready';guestSource?:{total?:number;label?:string};productionPlan?:{recipe?:string;catalogVersion?:number;label:string;unit:string;quantity:number;plannedDate?:string}[];id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string};
+type D={starterIncluded?:boolean;laboBirthday?:boolean;tasting?:boolean;ownerId?:string;leaderLabel?:string;planToReview?:boolean;canGo?:boolean;approvedAt?:string;approvedBy?:string;reopened?:boolean;ratios?:{kitchen:number;service:number;hosts:number;drivers:number};editable?:boolean;occasion?:string;title?:string;displayTitle?:string;brochure?:string;custom?:boolean;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:{chauffeurs?:number;chefs:number;serveurs:number|null;maitreHotel:number};stage:'signature'|'signed'|'ready';guestSource?:{total?:number;label?:string};productionPlan?:{recipe?:string;catalogVersion?:number;label:string;unit:string;quantity:number;plannedDate?:string}[];id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string};
  events:{id:string;at:string;by:string;text:string}[];proposals:{id:string;at:string;field:string;value:string;status:string;by:string}[];access?:{a?:string;b?:string};accord:{a?:string;b?:string};contracts?:{id:string;serial:number;createdAt:string}[]};
 type Data={canReassign?:boolean;leaders?:{id:string;label:string}[];leader?:boolean;laboPrep?:{missing:number;blocked:number};logisticsMissing?:number;adoption?:{stamp:string;count:number;reused:number;missing:number};dossiers:D[];mode:Screen;actor:string;slot?:'a'|'b';invite?:string;id?:string;teamEvents?:{id:string;name:string;date:string;place:string}[]};
 
@@ -14,6 +15,7 @@ const df=(d:string)=>d?new Intl.DateTimeFormat('fr-FR',{dateStyle:'long',timeZon
 const when=(d:string)=>new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Paris'}).format(new Date(d));
 const label=(key:string)=>allFields.find(x=>x.id===key)?.label??key;
 const split=(x:string)=>x.split('\n').map(s=>s.trim()).filter(Boolean);
+const dossierTitle=(d:D)=>d.displayTitle||d.title||d.planningSource?.title||d.names.filter(Boolean).join(' & ');
 const stringValue=(x:string)=>x||'';
 function Card({title,children}:{title:string;children:ReactNode}){return <section className="pc-card"><h2>{title}</h2>{children}</section>}
 function Status({status,tasting,client}:{status:D['stage'];tasting?:boolean;client?:boolean}){return <span className={'pc-status '+status}>{tasting?(status==='ready'?'Dégustation planifiée':'Dégustation à planifier'):status==='ready'?(client?'Dossier finalisé':'Ordonnancement OK'):status==='signed'?(client?'Dossier en préparation':'Signé'):'En cours de signature'}</span>}
@@ -40,7 +42,10 @@ export default function Portal({screen}:{screen:Screen}){
  const d=data?.dossiers.find(x=>x.id===active)??(screen==='client'?data?.dossiers[0]:undefined);
  const [kind,setKind]=useState('Mariage'),[choice,setChoice]=useState(''),[mode,setMode]=useState('standard'),[formula,setFormula]=useState('À définir');
  const brochure=kind==='Dégustation'?'Traiteur':brochures[occasions.indexOf(kind)]??choice;
- const {road,culinary}=dossierFields(!d?.title,!!d?.custom);
+ const {road:roadFields,culinary}=dossierFields(!d?.title,!!d?.custom);
+ const menuValues={...d?.values,...changed};
+ const showStarterTime=!!d&&!d.tasting&&(screen==='client'&&d.starterIncluded||starterPlanned(menuValues,d.planningSource?.formula));
+ const road=roadFields.filter(f=>f.id!=='starterTime'||showStarterTime);
  const responsible=screen!=='client'&&!!data?.canReassign;
  const canCreate=responsible||(screen==='team'&&data?.leader);
  const administrator=screen!=='client'&&!!d?.editable;
@@ -52,6 +57,7 @@ export default function Portal({screen}:{screen:Screen}){
    if(panel){panel.open=true;panel.scrollIntoView({block:'start'});history.replaceState(null,'',location.pathname)}
   }
  },[canCreate]);
+ const [dossierView,setDossierView]=useState<'calendar'|'list'>('calendar');
  const [filter,setFilter]=useState('Tous'),[query,setQuery]=useState('');
  const [catalog,setCatalog]=useState<{version:number;items:{id:string;title:string}[]}>({version:0,items:[]});
  useEffect(()=>{if(canCreate)fetch('/api/fiches-equipe').then(r=>r.json() as Promise<typeof catalog>).then((x:typeof catalog)=>{if(x.items)setCatalog(x)}).catch(()=>setError('Catalogue indisponible.'))},[canCreate]);
@@ -59,6 +65,7 @@ export default function Portal({screen}:{screen:Screen}){
  const separate=override===null?parts.some(p=>d?.values[p.id]):override===d?.id;
  const queue=(x:D)=>x.laboBirthday?'Ateliers':x.tasting?(x.stage==='ready'?'Transmis':'Dégustations'):x.reopened?'En révision':x.stage==='ready'?'Transmis':x.proposals.some(p=>p.status==='open')?'À arbitrer':x.stage==='signature'?'À signer':x.approvedAt?'Prêts au GO':'Accord attendu';
  const cases=(data?.dossiers??[]).filter(x=>x.status!=='archived').sort((a,b)=>a.values.date.localeCompare(b.values.date));
+ const filteredCases=cases.filter(x=>(filter==='Tous'||queue(x)===filter)&&[x.displayTitle,x.title,x.planningSource?.title,...x.names,x.values.date,x.values.place,df(x.values.date)].join(' ').toLowerCase().includes(query.toLowerCase()));
  const selections=d?['bites','starter','main','sides','dessert','soft','wine','station','brunch'].flatMap(k=>split(d.values[k]||'')).filter(Boolean):[];
  const defaults=selections.map(label=>({label,recipe:Object.hasOwn(pieceLinks,label)?pieceLinks[label]:'',unit:split(d?.values.bites||'').includes(label)?'pièces':'',quantity:undefined,plannedDate:undefined}));
  const plan=d?.productionPlan??defaults;
@@ -141,6 +148,10 @@ export default function Portal({screen}:{screen:Screen}){
   const locked=d.locks.includes(f.id);
   const fixed=Boolean(d.linkedEventId&&['date','place'].includes(f.id)&&!(f.id==='place'&&administrator&&d.planningSource&&!d.values.place));
   const inactive=busy||fixed||d.status!=='draft'||!writeAllowed||(locked&&!administrator);
+  if(f.kind==='checkbox')return <div key={f.id} className="pc-field full">
+   <label className="pc-confirm-contract"><input type="checkbox" checked={current==='Oui'} disabled={inactive} onChange={e=>set(f.id,e.target.checked?'Oui':'')}/> {f.label}{locked&&<span className="pc-lock">Verrouillé</span>}</label>
+   {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
+  </div>;
   if(f.kind==='checklist'){
    const catalog=cocktailFor(changed.formula??d.values.formula??'');
    const selected=[...new Set(split(current))];
@@ -179,13 +190,14 @@ export default function Portal({screen}:{screen:Screen}){
    <div className="pc-hero"><p className={screen==='client'?'pc-script':undefined}>{screen==='client'?'Votre espace privé':<>LE CERCLE-PROJECT · TRAITEUR</>}</p><h1>{hero}</h1><p>{screen==='client'?'Préparez votre réception avec Le Cercle. Retrouvez ici le déroulé et vos choix culinaires.':screen==='admin'?'Supervisez tous les dossiers et gérez les contrats, les accès clients et les actions en lot.':canCreate?'Consultez tous les dossiers, puis pilotez les prestations qui vous sont attribuées.':'Consultez les prestations, le déroulé et les choix culinaires en lecture seule.'}</p></div>
    {status==='load'&&<p role="status">Ouverture de l’espace…</p>}
    {status==='closed'&&<Card title="Accès privé"><p role="alert">{error}</p>{screen!=='client'&&<a href="/">Se connecter à l’espace Équipe</a>}{screen==='client'&&<p>Si le lien a été renouvelé ou a expiré, demande un nouveau lien à ton interlocuteur au Cercle.</p>}</Card>}
-   {status==='ok'&&data&&<div className={screen==='client'?'pc-client-dossier':'pc-workspace'}>
+   {status==='ok'&&data&&<div className={screen==='client'?'pc-client-dossier':'pc-workspace'+(dossierView==='calendar'?' pc-calendar-workspace':'')}>
     {canCreate&&<section className="pc-dashboard" aria-label="Suivi des dossiers">{['Tous','À signer','À arbitrer','Accord attendu','Prêts au GO','Ateliers','Dégustations','En révision','Transmis'].map(k=><button key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}><strong>{cases.filter(x=>k==='Tous'||queue(x)===k).length}</strong>{k}</button>)}</section>}
-    {screen!=='client'&&<aside className="pc-dossiers-rail" ref={dossiersRail} aria-label="Liste des prestations">
+    {screen!=='client'&&<aside className="pc-dossiers-rail" ref={dossiersRail} aria-label="Choisir une prestation">
      <Card title="Dossiers traiteur">
       {!data.dossiers.length&&<p>Aucun dossier pour le moment.</p>}
       <input type="search" aria-label="Rechercher un dossier" placeholder="Nom, lieu, date…" value={query} onChange={e=>setQuery(e.target.value)}/>
-      <div className="pc-list pc-dossiers-list">{cases.filter(x=>(filter==='Tous'||queue(x)===filter)&&[x.title,x.planningSource?.title,...x.names,x.values.date,x.values.place,df(x.values.date)].join(' ').toLowerCase().includes(query.toLowerCase())).map(x=><button type="button" key={x.id} onClick={()=>open(x.id)} aria-controls="pc-dossier-pane" aria-pressed={x.id===d?.id}><div><strong>{x.title||x.planningSource?.title||x.names.join(' & ')}</strong><small>{df(x.values.date)} · {x.values.place}</small></div>{canCreate?<small>{queue(x)}{x.staffingAlerts?.length?' · Équipe à vérifier':''}</small>:x.laboBirthday?<span className="pc-status">Atelier anniversaire</span>:<Status status={x.stage} tasting={x.tasting}/>}</button>)}</div>
+      <div className="presta-cal-controls" aria-label="Affichage des dossiers"><button type="button" aria-pressed={dossierView==='calendar'} onClick={()=>setDossierView('calendar')}>Calendrier</button><button type="button" aria-pressed={dossierView==='list'} onClick={()=>setDossierView('list')}>Liste</button></div>
+      {dossierView==='calendar'?<PrestationCalendar entries={filteredCases.map(x=>({id:x.id,title:dossierTitle(x),dates:x.planningSource?.dates?.length?x.planningSource.dates:[x.values.date],option:x.stage==='signature'}))} selected={d?.id} controls="pc-dossier-pane" onSelect={open}/>:<div className="pc-list pc-dossiers-list">{filteredCases.map(x=><button type="button" key={x.id} onClick={()=>open(x.id)} aria-controls="pc-dossier-pane" aria-pressed={x.id===d?.id}><div><strong>{dossierTitle(x)}</strong><small>{df(x.values.date)} · {x.values.place}</small></div>{canCreate?<small>{queue(x)}{x.staffingAlerts?.length?' · Équipe à vérifier':''}</small>:x.laboBirthday?<span className="pc-status">Atelier anniversaire</span>:<Status status={x.stage} tasting={x.tasting}/>}</button>)}</div>}
      </Card>
      {canCreate&&<details className="pc-create-pane"><summary>Créer un dossier</summary><Card title="Nouveau dossier"><form className="pc-create" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const form=e.currentTarget;void mutate({...Object.fromEntries(f),type:'create',kind,brochure,mode,formula,eventId:linkEvent},linkEvent?'Le dossier est lié à la prestation existante.':'Le dossier est créé. L’option apparaît en gris dans le planning.').then(ok=>{if(ok){form.reset();setMode('standard');setFormula('À définir');setChoice('');setKind('Mariage');form.closest('details')?.removeAttribute('open')}})}}>
       <label>Type d’événement<select value={kind} onChange={e=>{setKind(e.target.value);setChoice('');setFormula('À définir');setMode('standard')}}>{occasions.map(k=><option key={k}>{k}</option>)}</select></label>
@@ -211,7 +223,7 @@ export default function Portal({screen}:{screen:Screen}){
      </>}</Card></details>}
     </aside>}
     <section className="pc-dossier-pane" id="pc-dossier-pane" ref={dossierPane} aria-label="Fiche de prestation">
-    {screen!=='client'&&d&&<button type="button" className="pc-back-list" onClick={()=>dossiersRail.current?.scrollIntoView({block:'start'})}>Revenir à la liste</button>}
+    {screen!=='client'&&d&&<button type="button" className="pc-back-list" onClick={()=>dossiersRail.current?.scrollIntoView({block:'start'})}>{dossierView==='calendar'?'Revenir au calendrier':'Revenir à la liste'}</button>}
     {responsible&&!!signaturesRestantes&&<div className="pc-note"><button type="button" disabled={busy||pending} onClick={()=>{if(confirm('Enregistrer les signatures déjà confirmées pour les 53 dossiers repris ? Aucune production ni invitation ne partira.'))void mutate({type:'record-import-signatures'},'Signatures enregistrées : les équipes peuvent être constituées.')}}>Marquer les 53 dossiers repris comme signés</button></div>}
     {responsible&&data?.laboPrep&&<div className="pc-note">
      <strong>Mise en place au Labo</strong> · {data.laboPrep.missing} mission(s) à ouvrir
@@ -220,13 +232,19 @@ export default function Portal({screen}:{screen:Screen}){
     </div>}
     {responsible&&!!data.logisticsMissing&&<div className="pc-note"><strong>Logistique :</strong> {data.logisticsMissing} mission(s) à ouvrir <button type="button" disabled={busy||pending} onClick={()=>{if(confirm('Ouvrir les missions logistiques manquantes des prestations signées ?'))void mutate({type:'open-logistics'},'Les missions logistiques manquantes sont ouvertes.')}}>Ouvrir les missions de logistique</button></div>}
     {responsible&&!!missionsRestantes&&<div className="pc-note"><button type="button" disabled={busy||pending} onClick={()=>{if(confirm('Ouvrir les missions des dossiers signés repris, sur la date de chaque prestation et sans horaires ?'))void mutate({type:'open-import-staffing'},'Les missions des dossiers signés sont ouvertes sans horaires.')}}>Ouvrir les missions des 53 dossiers signés</button></div>}
-    {!d&&screen!=='client'&&<Card title="Fiche de prestation"><p>Sélectionnez une prestation dans la liste pour ouvrir sa fiche.</p></Card>}
+    {!d&&screen!=='client'&&<Card title="Fiche de prestation"><p>Sélectionnez une prestation {dossierView==='calendar'?'dans le calendrier':'dans la liste'} pour ouvrir sa fiche.</p></Card>}
     {error&&<p className="pc-alert" role="alert">{error} <button type="button" disabled={busy} onClick={()=>{if(!pending||confirm('Recharger sans les modifications en cours ?'))void refresh()}}>Recharger</button></p>}
     {note&&<p className="pc-note" role="status">{note}</p>}
     {d&&<>
-     <div className="pc-head"><div><h2>{d.title||d.planningSource?.title||d.names.join(' & ')}</h2><p>{df(d.values.date)} · {d.values.place}</p></div>{d.laboBirthday?<span className="pc-status">Atelier anniversaire</span>:<Status status={d.stage} tasting={d.tasting} client={screen==='client'}/>}</div>
+     <div className="pc-head"><div><h2>{dossierTitle(d)}</h2><p>{df(d.values.date)} · {d.values.place}</p></div>{d.laboBirthday?<span className="pc-status">Atelier anniversaire</span>:<Status status={d.stage} tasting={d.tasting} client={screen==='client'}/>}</div>
      {screen==='client'&&d.stage==='ready'&&!d.tasting&&(!d.occasion||d.occasion==='Mariage')&&!d.title&&<WeddingCountdown date={d.values.date}/>}
      {screen!=='client'&&<p className="pc-context">{administrator?'Modification autorisée':'Lecture seule'} · {d.leaderLabel??'Leader expérience non attribué'}</p>}
+     {administrator&&d.status==='draft'&&!d.laboBirthday&&<details className="pc-rename" key={'rename:'+d.id+':'+(d.displayTitle??'')}><summary>Renommer le dossier</summary>
+      <form className="pc-create" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'rename',title:f.get('title')},'Nom du dossier enregistré.')}}>
+       <label>Nouveau nom du dossier<input name="title" defaultValue={dossierTitle(d)} maxLength={120} required/></label>
+       <button type="submit" disabled={busy||pending||prodDirty}>Enregistrer le nom</button>
+      </form><small>Ce nom est utilisé dans l’espace Traiteur, pas dans l’espace des mariés.</small>
+     </details>}
      {responsible&&<form className="pc-create" key={d.id+':'+(d.ownerId??'')} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'assign-leader',leaderId:f.get('leaderId')},'Leader expérience attribué.')}}>
       <label>Leader expérience<select required name="leaderId" defaultValue={data.leaders?.some(x=>x.id===d.ownerId)?d.ownerId:''}>
        <option value="">Choisir un Leader actif</option>{data.leaders?.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}
@@ -241,11 +259,12 @@ export default function Portal({screen}:{screen:Screen}){
        <button aria-pressed={tab==='review'} onClick={()=>nav('review')}>{administrator?'Validation et historique':'Récapitulatif'}</button>
        {administrator&&<button aria-pressed={tab==='links'} onClick={()=>nav('links')}>Accès clients</button>}
        {responsible&&!d.tasting&&!d.laboBirthday&&<button aria-pressed={tab==='contract'} onClick={()=>nav('contract')}>Contrat PDF</button>}
+       {(tab==='road'||tab==='culinary')&&writeAllowed&&d.status==='draft'&&<button type="submit" form="pc-roadbook-edit" className="pc-primary pc-save-top" disabled={busy||!pending}>Enregistrer</button>}
      </nav>
      {(tab==='road'||tab==='culinary')&&<Card title={tab==='road'?'Roadbook':'Expérience culinaire'}>
       {tab==='culinary'&&<p>Indiquez les choix du devis. Les quantités, options et tarifs définitifs sont à confirmer avec Le Cercle.</p>}
       {tab==='road'&&d.guestSource&&<p className="pc-note"><strong>Convives prévus (tableau des prestations) : </strong>{d.guestSource.total??'À confirmer'}{d.guestSource.label&&d.guestSource.label!==String(d.guestSource.total??'')?' · '+d.guestSource.label:''}</p>}
-      <form onSubmit={save}><div className="pc-grid">{(tab==='road'?road.filter(f=>!f.id.startsWith('part')):culinary).map(field)}
+      <form id="pc-roadbook-edit" onSubmit={save}><div className="pc-grid">{(tab==='road'?road.filter(f=>!f.id.startsWith('part')):culinary).map(field)}
        {tab==='road'&&<><label className="pc-confirm-contract pc-wide"><input type="checkbox" checked={separate} disabled={busy||!writeAllowed||d.status!=='draft'} onChange={e=>{setOverride(e.target.checked?d.id:'');if(!e.target.checked)for(const p of parts)if((changed[p.id]??d.values[p.id])&&!d.locks.includes(p.id))set(p.id,'')}}/>Effectif différent selon les temps forts</label>
        {separate&&<><small className="pc-wide">Renseignez les parties concernées. L’équipe est calculée sur le plus grand effectif précisé. Sans précision, le total du dossier s’applique.</small>{parts.map(field)}</>}</>}</div>
        <div className="pc-actions">
