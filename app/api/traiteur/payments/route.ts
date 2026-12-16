@@ -1,0 +1,73 @@
+import {env} from 'cloudflare:workers';
+import {accountCanAdminCatering} from '../../../../lib/account-roles';
+import {currentUser} from '../../../../lib/auth';
+import {hasPaymentTracking,type PortalState} from '../../../../lib/portal';
+import {changePayment,dateParis,type PaymentState} from '../../../../lib/dossier-payments';
+
+const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Vary':'Cookie','Referrer-Policy':'no-referrer'};
+const respond=(body:unknown,status=200)=>Response.json(body,{status,headers});
+const noAccess=()=>respond({error:'Suivi des paiements réservé à l’administration traiteur.'},403);
+const unavailable=()=>respond({error:'Suivi des paiements temporairement indisponible.'},503);
+const conflict=()=>respond({error:'Le dossier ou les paiements ont changé. Recharge avant de continuer.'},409);
+async function access(req:Request){
+ if(req.headers.has('authorization'))return null;
+ const user=await currentUser(req);
+ if(!user||!accountCanAdminCatering(user.username,user.roles))return null;
+ const id=new URL(req.url).searchParams.get('dossier');
+ if(!id||!/^[a-zA-Z0-9._:-]{1,128}$/.test(id))return null;
+ const row=await env.DB.prepare('SELECT revision,payload FROM demo_state WHERE id=1').first<{revision:number;payload:string}>();
+ if(!row)return null;
+ const state=JSON.parse(row.payload) as PortalState, dossier=state.catering?.find(d=>d.id===id);
+ if(!dossier||!hasPaymentTracking(state,dossier))return null;
+ const linked=state.events.find(e=>e.id===(dossier.eventId||dossier.linkedEventId));
+ const eventDate=linked?.date||dossier.values.date||dossier.planningSource?.dates[0]||'';
+ return {id,revision:row.revision,eventDate,hasSignature:!!dossier.signedAt};
+}
+async function ensureTable(){
+ await env.DB.prepare('CREATE TABLE IF NOT EXISTS dossier_payments (dossier_id TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL, payload TEXT NOT NULL)').run();
+}
+async function fetchRow(id:string,revision:number){
+ return await env.DB.prepare('SELECT p.version,p.payload FROM demo_state s LEFT JOIN dossier_payments p ON p.dossier_id=? WHERE s.id=1 AND s.revision=?')
+  .bind(id,revision).first<{version:number|null;payload:string|null}>();
+}
+export async function GET(req:Request){
+ try{
+  const x=await access(req);if(!x)return noAccess();
+  await ensureTable();
+  const row=await fetchRow(x.id,x.revision);if(!row)return conflict();
+  return respond({version:row.version??0,payments:row.payload?JSON.parse(row.payload):{received:{}},eventDate:x.eventDate,hasSignature:x.hasSignature,today:dateParis()});
+ }catch{return unavailable()}
+}
+export async function POST(req:Request){
+ try{
+  if(req.headers.get('origin')!==new URL(req.url).origin)return noAccess();
+  const x=await access(req);if(!x)return noAccess();
+  if(req.headers.get('content-type')?.split(';')[0]!=='application/json')return respond({error:'Format non autorisé.'},415);
+  const bodyReader=req.body?.getReader();
+  if(!bodyReader)return respond({error:'Action invalide.'},400);
+  const chunks:Uint8Array[]=[];let size=0;
+  while(true){
+   const {done,value}=await bodyReader.read();if(done)break;
+   size+=value.length;if(size>512){await bodyReader.cancel();return respond({error:'Action trop longue.'},413)}
+   chunks.push(value);
+  }
+  const bytes=new Uint8Array(size);let offset=0;
+  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
+  let body:unknown;
+  try{body=JSON.parse(new TextDecoder().decode(bytes))}catch{return respond({error:'Action invalide.'},400)}
+  if(!body||typeof body!=='object'||Array.isArray(body))return respond({error:'Action invalide.'},400);
+  const {version,action,...extra}=body as Record<string,unknown>;
+  if(typeof version!=='number'||!Number.isSafeInteger(version)||version<0||Object.keys(extra).length)return respond({error:'Action invalide.'},400);
+  await ensureTable();
+  const row=await fetchRow(x.id,x.revision);
+  if(!row||(row.version??0)!==version)return conflict();
+  const before:PaymentState=row.payload?JSON.parse(row.payload):{received:{}};
+  const today=dateParis(),payments=changePayment(before,action,today,x.hasSignature);
+  if(!payments)return respond({error:'Action invalide ou date ultérieure à aujourd’hui.'},400);
+  const result=version===0
+   ?await env.DB.prepare('INSERT OR IGNORE INTO dossier_payments(dossier_id,version,payload) SELECT ?,1,? WHERE EXISTS(SELECT 1 FROM demo_state WHERE id=1 AND revision=?)').bind(x.id,JSON.stringify(payments),x.revision).run()
+   :await env.DB.prepare('UPDATE dossier_payments SET version=version+1,payload=? WHERE dossier_id=? AND version=? AND EXISTS(SELECT 1 FROM demo_state WHERE id=1 AND revision=?)').bind(JSON.stringify(payments),x.id,version,x.revision).run();
+  if(!result.meta.changes)return conflict();
+  return respond({version:version+1,payments,eventDate:x.eventDate,hasSignature:x.hasSignature,today});
+ }catch{return unavailable()}
+}
