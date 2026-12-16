@@ -1,3 +1,4 @@
+import {missingLogistics} from './logistics.ts';
 import {transition,eventDates,addDays,LABO_BUFFER,dateInLaboWindow,isLaboBirthday,importedLaboBirthdays,laboConflictForPrestation,teamWithoutPlanningDemos,blankRoadbook,staffingTargets,type State,type Event,type PlanningStage,type StaffingNeeds} from './model';
 import {allFields,formulas,offers,parts,occasions,brochures,dossierFields} from './portal-fields';
 import {createContract,type Contract} from './contrat.ts';
@@ -64,6 +65,23 @@ function laboPrepSummary(s:PortalState){
  for(const d of s.catering??[])for(const x of laboPrepCandidates(s,d,today))planned.set(x.eventId+':'+x.date,x.blocked);
  return {missing:[...planned.values()].filter(x=>!x).length,blocked:[...planned.values()].filter(Boolean).length};
 }
+function logisticsCandidates(s:PortalState,d:Dossier,today:string){
+ if(isTasting(d)||birthdayDossier(s,d)||!d.signedAt||d.status==='archived')return [];
+ const event=s.events.find(e=>e.id===(d.eventId||d.linkedEventId));
+ return event?missingLogistics(event,s.missions,today).map(x=>({...x,eventId:event.id})):[];
+}
+function syncLogistics(s:PortalState,d:Dossier,a:Actor,today:string){
+ const missing=logisticsCandidates(s,d,today);
+ for(const {date,eventId} of missing)s.missions.push({
+  id:'traiteur-log-'+crypto.randomUUID(),event:eventId,role:'Logistique',date,start:'',end:'',capacity:1,people:[]
+ });
+ if(missing.length)add(d,a,'Logistique · '+missing.length+' mission(s) ouverte(s) sans horaire');
+ return missing.length;
+}
+function logisticsSummary(s:PortalState){
+ const today=todayParis();
+ return new Set((s.catering??[]).flatMap(d=>logisticsCandidates(s,d,today).map(x=>x.eventId+':'+x.date))).size;
+}
 export function openStaffingMissions(s:PortalState,d:Dossier,a:Actor){
  if(isTasting(d)||birthdayDossier(s,d))return 0;
  const ev=s.events.find(e=>e.id===(d.eventId||d.linkedEventId));requirePortal(ev,'Prestation introuvable.',404);
@@ -94,7 +112,7 @@ export function openStaffingMissions(s:PortalState,d:Dossier,a:Actor){
  }
  if(JSON.stringify(d.staffingAlerts??[])!==JSON.stringify(alerts)){d.staffingAlerts=alerts;changed++;}
  if(!d.missionsOpenedAt||changed){d.missionsOpenedAt=now();add(d,a,alerts.length?'Missions ajustées ; postes préservés à arbitrer':'Missions ouvertes ou ajustées sans horaire aux dates de prestation');}
- return changed+syncLaboPrep(s,d,a,today);
+ return changed+syncLaboPrep(s,d,a,today)+syncLogistics(s,d,a,today);
 }
 function signDossier(s:PortalState,d:Dossier,a:Actor){
  requirePortal(!isTasting(d),'Une dégustation offerte ne nécessite pas de signature.',409);
@@ -145,7 +163,7 @@ const managesDossier=(a:Actor,d:Dossier)=>!!(a.siteAdmin||(a.staff&&a.leader&&d.
 const teamPrivateFields=new Set(['planner','access','external','notes','diet']);
 export function view(s:PortalState,a:Actor,leaders:LeaderRef[]=[]){
  const ds=(s.catering??[]).filter(d=>d.status!=='archived'&&(a.staff||a.caseId===d.id));
- return {leader:!!a.leader,canReassign:!!a.siteAdmin,leaders:a.siteAdmin?leaders:undefined,laboPrep:a.siteAdmin?laboPrepSummary(s):undefined,teamEvents:a.siteAdmin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{
+ return {leader:!!a.leader,canReassign:!!a.siteAdmin,leaders:a.siteAdmin?leaders:undefined,laboPrep:a.siteAdmin?laboPrepSummary(s):undefined,logisticsMissing:a.siteAdmin?logisticsSummary(s):undefined,teamEvents:a.siteAdmin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{
    const admin=managesDossier(a,d),teamReadOnly=a.staff&&!admin;
    const {ratios,ownerId,keys,events,proposals,contracts,planningSource,productionPlan,staffingNeeds,missionsOpenedAt,staffingAlerts,approvedBy,...rest}=d;
    return {...rest,goAt:a.staff?d.goAt:undefined,tasting:isTasting(d),laboBirthday:birthdayDossier(s,d),values:teamReadOnly?Object.fromEntries(Object.entries(d.values).filter(([k])=>!teamPrivateFields.has(k))):d.values,approvedBy:teamReadOnly?undefined:approvedBy,ownerId:a.siteAdmin?ownerId:undefined,leaderLabel:a.staff&&ownerId?(leaders.find(x=>x.id===ownerId)?.label??'Leader désigné'):undefined,canGo:admin,ratios:admin?ratios:undefined,editable:admin,stage:planningStage(d),missionsOpenedAt:admin?missionsOpenedAt:undefined,staffingAlerts:admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.siteAdmin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:admin?events:[],proposals:admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:admin?{a:keys.a?.expires,b:keys.b?.expires}:undefined};
@@ -170,6 +188,12 @@ function notifyKitchen(s:PortalState,d:Dossier,text:string){
 export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:Key, nextLeader?:LeaderRef){
  let s=structuredClone(input);
  const ds=s.catering??(s.catering=[]);
+ if(action.type==='open-logistics'){
+  requirePortal(actor.siteAdmin,'Accès administrateur requis.',403);
+  const today=todayParis();
+  for(const d of ds)if(syncLogistics(s,d,actor,today))d.rev++;
+  return {state:s,id:undefined};
+ }
  if(action.type==='open-labo-prep'){
   requirePortal(actor.siteAdmin,'Accès administrateur requis.',403);
   const today=todayParis();
