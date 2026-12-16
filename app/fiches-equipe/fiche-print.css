@@ -1,0 +1,22 @@
+.fiche-paper-brand{display:none}
+.fiche-ownership{border-top:1px solid #aa8f46;padding-top:.65rem;margin-top:1rem;font-size:.85rem}
+.fiche-catalog fieldset{min-width:0}
+.fiche-catalog .field textarea{width:100%;padding:.55rem;border:1px solid #d5cfbf;border-radius:4px;background:white;color:#1f1f1f}
+@page fiche-technique{size:A4;margin:13mm}
+@media print{
+ .fiche-catalog{page:fiche-technique;margin:0!important;max-width:none!important;padding:0!important;background:white!important;color:#111!important}
+ body:has(.fiche-catalog){background:white!important}
+ .fiche-catalog > :not(.fiche-paper),.fiche-catalog .fiche-no-print{display:none!important}
+ .fiche-catalog .fiche-paper{padding:0!important;margin:0!important;border:0!important;box-shadow:none!important;background:white!important;color:#111!important}
+ .fiche-catalog .fiche-paper-brand{display:flex;align-items:center;gap:4mm;color:#222;border-bottom:.7pt solid #aa8f46;padding-bottom:2mm;margin-bottom:5mm;letter-spacing:.16em;font-size:9pt;break-after:avoid}
+ .fiche-paper-brand img{display:block;width:19mm;height:19mm;object-fit:contain}
+ .fiche-ownership{color:#222;font-size:8pt;break-inside:avoid}
+ .fiche-catalog .fiche-paper h2,.fiche-catalog .fiche-paper h3{color:#111;break-after:avoid}
+ .fiche-catalog .fiche-paper table{width:100%;border-collapse:collapse;font-size:10pt}
+ .fiche-catalog .fiche-paper td,.fiche-catalog .fiche-paper th{color:#111;background:white!important;border-bottom:.4pt solid #ccc;padding:2mm}
+ .fiche-catalog .fiche-paper thead{display:table-header-group}
+ .fiche-catalog .fiche-paper tr,.fiche-catalog .fiche-paper li{break-inside:avoid}
+ .fiche-catalog .fiche-paper .scroll{overflow:visible}
+ .fiche-catalog .fiche-paper .notice{border:1px solid #aa8f46;background:white;color:#111}
+ .fiche-catalog .fiche-paper a{color:#111;text-decoration:none}
+}
