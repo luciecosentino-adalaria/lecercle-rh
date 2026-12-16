@@ -8,6 +8,7 @@ import {backupFormula,backupTemplateKey,type BackupKind} from '../../lib/backup-
 import {clientExtraGuests} from '../../lib/client-roadbook-recap';
 import {upcomingDossierCounts} from '../../lib/traiteur-dashboard-counts';
 import ClientRecap from './client-recap';
+import DossierClientPhoto from './dossier-client-photo';
 import PrestationCalendar from '../prestation-calendar';
 import './portal.css';
 type Screen='team'|'admin'|'client';
@@ -354,6 +355,7 @@ export default function Portal({screen}:{screen:Screen}){
       </form>
       {proposal&&screen==='client'&&<form className="pc-proposal" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'propose',field:proposal,value:f.get('value')},'Proposition enregistrée pour Le Cercle.')}}><label>Proposition : {label(proposal)}<input name="value" required maxLength={230} defaultValue={d.values[proposal]||''}/></label><button className="pc-primary" disabled={busy}>Envoyer la proposition</button></form>}
      </Card>}
+     {tab==='road'&&administrator&&<DossierClientPhoto key={d.id} dossierId={d.id}/>}
      {tab==='road'&&screen!=='client'&&<Card title="Note de service interne">
       <p>Pour les équipes du Cercle uniquement. Cette note n’est pas visible par les mariés.</p>
       {administrator?<form onSubmit={e=>{e.preventDefault();if(serviceDirty)void mutate({type:'save-service-note',note:serviceValue},'Note de service enregistrée.').then(ok=>{if(ok)setServiceDraft(null)})}}>
