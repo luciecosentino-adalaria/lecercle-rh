@@ -169,6 +169,22 @@ export default function Portal({screen}:{screen:Screen}){
   downloadBytes(bytes,backupFileName(snapshot,at,local,kind==='culinary'));
   return {standard,photoNotice};
  }
+ async function exportClientInterview(){
+  if(!d||!mayBackup(d,screen)||d.tasting||d.laboBirthday||busy||backupInFlight.current||pending)return;
+  backupInFlight.current=true;setBusy(true);setError('');setNote('');
+  try{
+   const fresh=await call();
+   const saved=fresh.dossiers.find(x=>x.id===d.id);
+   if(!saved||!mayBackup(saved,fresh.mode)||saved.tasting||saved.laboBirthday)throw Error('Ce compte ne peut plus exporter ce dossier.');
+   if(saved.rev!==d.rev)throw Error('Le dossier a changé depuis son ouverture. Recharge la fiche et vérifie le récapitulatif avant de l’exporter.');
+   const {buildClientInterview,renderClientInterview,clientInterviewFilename}=await import('../../lib/client-interview-pdf');
+   const model=buildClientInterview(saved);
+   const bytes=await renderClientInterview(model,new Date());
+   downloadBytes(Uint8Array.from(bytes).buffer,clientInterviewFilename(model));
+   setNote('Le récapitulatif client a été téléchargé. Aucun message n’a été envoyé.');
+  }catch(e){setError(e instanceof Error?e.message:'Export du récapitulatif client impossible.')}
+  finally{backupInFlight.current=false;setBusy(false)}
+ }
  async function downloadBlankCulinary(){
   if(!d||!mayBackup(d,screen)||busy||backupInFlight.current)return;
   setBusy(true);setError('');setNote('');
@@ -362,9 +378,11 @@ export default function Portal({screen}:{screen:Screen}){
        <div className="pc-actions">
         {writeAllowed&&d.status==='draft'&&<button className="pc-primary" disabled={busy||!pending}>Enregistrer les modifications</button>}
         {mayBackup(d,screen)&&<button type="button" disabled={busy} onClick={()=>void saveBackup()}>Sauvegarder l’entretien</button>}
+        {mayBackup(d,screen)&&!d.tasting&&!d.laboBirthday&&<button type="button" disabled={busy||pending} onClick={()=>void exportClientInterview()}>Exporter l’entretien en PDF pour le client</button>}
         {tab==='culinary'&&mayBackup(d,screen)&&<button type="button" disabled={busy||pending} onClick={()=>void downloadBlankCulinary()}>Télécharger le modèle modifiable</button>}
         {mayBackup(d,screen)&&backupFailed&&pending&&<button type="button" disabled={busy} onClick={saveLocalBackup}>Télécharger le PDF local non enregistré</button>}
        </div>
+       {mayBackup(d,screen)&&!d.tasting&&!d.laboBirthday&&pending&&<small>Enregistre les modifications avant d’exporter le récapitulatif client.</small>}
        {mayBackup(d,screen)&&<p className="pc-note">{backupFailed&&pending?'Les saisies sont encore à l’écran. Télécharge la copie locale avant de recharger ou de quitter le dossier.':'Enregistre les modifications en cours, puis télécharge un PDF de secours confidentiel.'}</p>}
       </form>
       {proposal&&screen==='client'&&<form className="pc-proposal" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'propose',field:proposal,value:f.get('value')},'Proposition enregistrée pour Le Cercle.')}}><label>Proposition : {label(proposal)}<input name="value" required maxLength={230} defaultValue={d.values[proposal]||''}/></label><button className="pc-primary" disabled={busy}>Envoyer la proposition</button></form>}
