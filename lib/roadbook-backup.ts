@@ -1,3 +1,4 @@
+import {clientExtraGuests} from './client-roadbook-recap';
 import {allFields,starterPlanned} from './portal-fields';
 
 type DossierSnapshot = {
@@ -78,6 +79,11 @@ export function renderRoadbookBackup(d:DossierSnapshot,{at,local=false}:{at:Date
  body(d.title||d.names.filter(Boolean).join(' & ')||'Prestation');
  body(local?'Copie locale des saisies visibles. La sauvegarde en ligne n’a pas été confirmée. Vérifier la dernière version du site avant toute ressaisie.':'Copie datée des informations enregistrées. Ne se met pas à jour avec le dossier.');
  body('Document de travail : ne vaut ni devis, ni contrat, ni accord client, ni GO.');
+ const guestExtras=clientExtraGuests(d.values,d.guestSource?.total);
+ if(guestExtras.length){
+  section('Convives supplémentaires');
+  body(guestExtras.map(e=>e.label+' +'+e.extra).join(' · '));
+ }
  const attendance=new Set(['adults','children','providers',...allFields.filter(f=>f.id.startsWith('part')).map(f=>f.id)]);
  section('Date, lieu et déroulé');
  for(const f of allFields.filter(f=>!attendance.has(f.id)&&!menu.has(f.id)&&(f.id!=='starterTime'||d.starterIncluded||starterPlanned(d.values))))field(f.label,f.kind==='date'?fmtDate(d.values[f.id]||''):d.values[f.id]);

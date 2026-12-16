@@ -1,5 +1,6 @@
 import {PDFDocument,PDFCheckBox,PDFName,PDFString,PDFHexString,PDFTextField,StandardFonts,rgb,type PDFFont} from 'pdf-lib';
 import {backupFormula,backupTemplateKey,type BackupKind} from './backup-template-key';
+import {clientExtraGuests} from './client-roadbook-recap';
 import {culinaryBackupFields,type CulinaryWidget} from './culinary-backup-fields';
 import {guestTotal,partyName,roadbookModelFields,type ModelSnapshot} from './roadbook-model-fields';
 
@@ -95,6 +96,27 @@ export async function renderBackupModel(template:ArrayBuffer|undefined,d:ModelSn
   }
  }
  form.updateFieldAppearances(font);
+ const extras=clientExtraGuests(d.values,d.guestSource?.total);
+ if(extras.length){
+  const first=doc.getPage(0);
+  // Reserved whitespace in the three layouts: Roadbook v3, the landscape
+  // formula sheets, and the neutral portrait culinary sheet.
+  const layout=kind==='roadbook'?{x:42,y:672,w:511,h:25,rows:2}
+   :template?{x:245,y:425,w:479,h:42,rows:3}:{x:42,y:646,w:511,h:25,rows:2};
+  const items=extras.map(e=>e.label+' +'+e.extra).join(' · ');
+  const full=(size:number)=>wrap(font,asciiVisible(font,items),size,layout.w-16);
+  const size=[9,8,7.5].find(n=>full(n).length<=layout.rows)??7.5;
+  let lines=full(size);
+  if(lines.length>layout.rows){
+   lines=[...lines.slice(0,layout.rows-1),'Suite dans les compléments de sauvegarde.'];
+   extra.push(['Convives supplémentaires',extras.map(e=>e.label+' : +'+e.extra+' ('+e.total+' au total)').join('\n')]);
+  }
+  first.drawRectangle({x:layout.x,y:layout.y,width:layout.w,height:layout.h,color:fill,borderColor:gold,borderWidth:.55});
+  const titleY=layout.y+layout.h-(lines.length===1&&layout.rows===3?15:8);
+  const firstLineY=titleY-(lines.length===1?10:8);
+  first.drawText('Convives supplémentaires',{x:layout.x+8,y:titleY,size:8,font,color:gold});
+  lines.forEach((line,i)=>first.drawText(line,{x:layout.x+8,y:firstLineY-i*8,size,font,color:cream}));
+ }
  const atParis=new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'medium',timeZone:'Europe/Paris'}).format(at);
  // All copies remain editable offline but do not validate or alter the website.
  for(const p of doc.getPages()){
