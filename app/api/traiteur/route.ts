@@ -12,7 +12,7 @@ async function resolve(req:Request,state:PortalState):Promise<Actor|undefined>{
  if(t){const m=t.match(/^Bearer ([0-9a-f]{64}|[A-Za-z0-9_-]{22})$/);return m?actorFromDigest(state,await digestKey(m[1])):undefined}
  const u=await currentUser(req);
  if(!u||!hasRole(u,'Responsable','Leader expérience','Logistique','Chef leader','Chef'))return;
- return {key:u.id,label:u.displayName,admin:hasRole(u,'Responsable'),staff:true};
+ return {leader:hasRole(u,'Leader expérience'),key:u.id,label:u.displayName,admin:hasRole(u,'Responsable'),staff:true};
 }
 async function load(req:Request){
  // Reject unauthenticated traffic before any payload read, including the public entry page.
@@ -45,7 +45,7 @@ export async function POST(req:Request){
   let a;try{a=JSON.parse(raw)}catch{return send({error:'Requête invalide.'},400)}
   if(!a||typeof a.type!=='string')return send({error:'Action invalide.'},400);
   let token:string|undefined,issued;
-  if(a.type==='issue'&&x.user.admin){
+  if(a.type==='issue'&&(x.user.admin||x.user.leader)){
     token=randomKey();
     issued={digest:await digestKey(token),expires:new Date(Date.now()+90*86400000).toISOString()};
   }
@@ -65,6 +65,6 @@ export async function POST(req:Request){
   if(!db.meta.changes)return send({error:'Une autre modification vient d’être enregistrée. Recharge puis réessaie.'},409);
   return send({...view(changed.state,x.user),id:changed.id,invite:token?('/m#'+token):undefined});
  }catch(e){if(e instanceof PortalError)return send({error:e.message},e.status);
-  if(e instanceof Error&&e.message.startsWith('Conflit labo'))return send({error:'Un atelier est déjà prévu au Labo entre J−3 et J+2. Le mariage reste en option.'},409);
+  if(e instanceof Error&&e.message.startsWith('Conflit labo'))return send({error:'Un atelier est déjà prévu au Labo entre J−3 et J+2. La prestation reste en option.'},409);
   return send({error:'Enregistrement impossible. Aucune action n’a été confirmée.'},503)}
 }

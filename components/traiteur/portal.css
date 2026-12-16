@@ -61,3 +61,51 @@
 @media(max-width:760px){.pc-staff .pc-workspace{grid-template-columns:minmax(0,1fr)}.pc-staff .pc-dossiers-rail{position:static}.pc-staff .pc-dossiers-list{max-height:42vh}.pc-staff button.pc-back-list{display:inline-flex;margin-bottom:12px}}
 
 .pc-status.signature{background:#edf0f2;color:#43535c}.pc-status.signed{background:#f5efd9;color:#51421c}.pc-status.ready{background:#e5efdd;color:#36532e}.pc-prod-row{margin:8px 0}.pc-prod-row input{min-width:0}
+
+.pc{font-family:var(--texte);--pc-brand:var(--or);--pc-line:#dbd3bc;--pc-gold:#675a27;overflow-wrap:anywhere}
+.pc-staff{background:var(--ivoire)}
+.pc-client{background:var(--ink)}
+.pc .pc-banner,.pc .pc-hero{background:var(--ink);border-radius:0;border-color:var(--or);color:var(--ivoire)}
+.pc .pc-banner{flex-wrap:wrap;padding-block:12px}
+.pc .pc-brand>span,.pc .pc-hero p:first-child{color:var(--or);font:600 12px/1.5 var(--texte);letter-spacing:.18em;text-transform:uppercase}
+.pc .pc-hero{text-align:center;border:1px solid var(--or);outline:1px solid #b4a86d66;outline-offset:-8px;padding:clamp(25px,4vw,42px)}
+.pc .pc-hero h1,.pc h2{font-family:var(--display);font-weight:600}
+.pc .pc-hero h1{color:var(--ivoire);font-size:clamp(29px,4.2vw,52px);font-style:italic;line-height:1.16}
+.pc .pc-hero p:last-child{font:450 14px/1.6 var(--texte);margin:auto;color:var(--ivoire)}
+.pc .pc-hero p:first-child{margin:0 0 10px}
+.pc .pc-banner nav{margin:0;overflow:visible}
+.pc .pc-banner nav a{background:transparent;color:var(--ivoire);border:1px solid transparent;font-size:13px;border-radius:0}
+.pc .pc-banner nav a:is(:hover,[aria-current=page]){border-color:var(--or);color:#e6db9f;background:transparent}
+.pc .pc-card,.pc button,.pc :is(input,textarea,select){border-radius:3px}
+.pc .pc-primary{background:var(--ink);color:white;border-color:var(--or)}
+.pc .pc-primary:hover{background:#4f441e}
+.pc .pc-create-pane form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.pc .pc-custom{display:grid;gap:10px;border-left:2px solid var(--or);padding-left:12px}
+.pc .pc-context{color:#655828;font-weight:600}
+.pc-client .pc-context{color:#dbd3a7}
+.pc :is(label,button,form,fieldset,article,.pc-linkrow>div,.pc-head>div,.pc-brand,.pc-tabs,.pc-banner nav){max-width:100%;min-width:0}
+.pc button{white-space:normal;min-height:44px}
+.pc .pc-create-pane[open]{position:relative}
+.pc-staff .pc-dossiers-rail:has(details[open]){position:static}
+.pc-staff .pc-dossiers-list button{flex-wrap:wrap}
+.pc-staff .pc-dossiers-list button .pc-status{margin:0}
+@media(max-width:960px){
+ .pc :is(input,textarea,select){font-size:16px}
+ .pc .pc-grid,.pc .pc-checks{grid-template-columns:minmax(0,1fr)}
+ .pc .pc-banner{justify-content:center}
+ .pc .pc-banner nav{justify-content:center;gap:3px}
+ .pc .pc-banner nav a{min-height:44px;padding:6px 9px}
+ .pc .pc-head{flex-wrap:wrap}
+}
+@media(max-width:600px){
+ .pc .pc-banner{padding:10px 12px}
+ .pc .pc-brand img{width:44px;height:44px;flex-basis:44px}
+ .pc .pc-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;overflow:visible}
+ .pc .pc-tabs button{font-size:13px;padding:8px 5px}
+ .pc .pc-card{padding:14px}
+ .pc .pc-actions button,.pc .pc-primary{width:100%}
+}
+
+.pc-staff .pc-tabs button{color:var(--ink);border:1px solid var(--pc-line);background:#fff}
+.pc-staff .pc-tabs button:is(:hover,[aria-pressed=true]){background:var(--ink);color:#fff;border-color:var(--or)}
+.pc .pc-tabs{margin-top:12px}

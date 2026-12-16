@@ -2,7 +2,7 @@ import {allFields} from './portal-fields';
 export type ContractInput={provider:string;siret:string;providerAddress:string;providerContact:string;clients:string;clientAddress:string;clientEmail:string;quoteRef:string;quoteDate:string;termsRef:string;price:string;payments:string;conditions:string;confirmed:boolean};
 export const contractFields:{key:Exclude<keyof ContractInput,'confirmed'>;label:string; kind?:'long'|'date'|'email'}[]=[
  {key:'provider',label:'Nom légal du prestataire'},{key:'siret',label:'SIRET'},{key:'providerAddress',label:'Adresse du prestataire'},{key:'providerContact',label:'Contact du prestataire'},
- {key:'clients',label:'Nom et prénom des clients (deux titulaires)'},{key:'clientAddress',label:'Adresse des clients'},{key:'clientEmail',label:'E-mail des clients',kind:'email'},
+ {key:'clients',label:'Client, titulaires ou raison sociale'},{key:'clientAddress',label:'Adresse des clients'},{key:'clientEmail',label:'E-mail des clients',kind:'email'},
  {key:'quoteRef',label:'Référence exacte du devis approuvé'},{key:'quoteDate',label:'Date du devis',kind:'date'},{key:'termsRef',label:'Référence ou date des CGV applicables'},
  {key:'price',label:'Total TTC du devis (€)'},{key:'payments',label:'Échéancier et moyens de paiement du devis',kind:'long'},{key:'conditions',label:'Conditions particulières convenues',kind:'long'},
 ];

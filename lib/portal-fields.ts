@@ -12,6 +12,8 @@ export const road:Field[]=[
  {id:'notes',label:'Autres détails du déroulé',kind:'long'},
 ];
 export const culinary:Field[]=[
+ {id:'customTitle',label:'Nom de la prestation personnalisée',kind:'text'},
+ {id:'customDetails',label:'Contenu de la prestation personnalisée',kind:'long'},
  {id:'formula',label:'Formule du devis',kind:'menu'},
  {id:'bites',label:'Pièces cocktail',kind:'checklist'},{id:'wine',label:'Boissons / cocktail de vin',kind:'text'},{id:'soft',label:'Boissons sans alcool',kind:'text'},
  {id:'station',label:'Animation culinaire',kind:'text'},{id:'starter',label:'Entrée',kind:'text'},{id:'main',label:'Plat',kind:'text'},{id:'sides',label:'Accompagnements',kind:'text'},
@@ -45,3 +47,40 @@ export function cocktailFor(formula:string):Cocktail{
 }
 
 export const suggestions:Record<string,string[]>={station:['Plancha terre / mer','Bar à pâtes dans la meule','Bar à sushis','Bar à œuf parfait','Bar à burgers','Bar à mezzés'],main:['Pad thaï au poulet','Pad thaï aux crevettes','Croustillant de saumon et riz sauvage','Filet de dorade, sauce vierge','Filet mignon de porc en croûte de tapenade','Effiloché de canard, sauce vanille'],starter:['Pissaladière','Tartare de truite, citron caviar','Tarte tatin de légumes de saison','Carpaccio de tomate et burrata, pesto et pignons'],wine:['Vin blanc, sureau et mûres','Vin rosé, hibiscus','Sangria maison'],soft:['Citronnade','Pamplemoussade','Thé glacé pêche','Thé glacé citron','Thé glacé pastèque-passion']};
+
+export const occasions=['Mariage','Séminaire','Cheffe privée','Autre événement'];
+export const brochures=['Traiteur','Entreprise','Cheffe privée'];
+export const business:Record<string,string>={
+ 'Petit-déjeuner Gourmand':'Viennoiseries, confitures, fruits frais, mignardises et boissons.',
+ 'Petit-déjeuner Vitalité':'Petit-déjeuner Vitalité, jus et boissons chaudes.',
+ 'Collation':'Pause de 10 h ou 16 h, boissons chaudes et mignardises.',
+ 'Buffet Raffiné & Créatif':'Buffet à partager, menu mixte et desserts.',
+ 'Buffet Énergie Gourmande':'Buffet de saison, entrée, plat et dessert.',
+ 'Menu Vitalité':'Entrée, plat et dessert.',
+ 'Cocktail apéritif':'Bouchées salées et boissons avec et sans alcool.',
+ 'Soirée d’excellence':'Bouchées prestige, bar à boissons, entrée, plat et dessert.',
+ 'Brunch':'Viennoiseries, pains, œufs, salades, fruits, jus et boissons chaudes.',
+ 'Plateaux repas':'Livraison individuelle avec entrée, plat, dessert et boisson.',
+ 'Atelier team building':'Préparation et dégustation du repas avec une cheffe.',
+ 'Concours culinaire':'Challenge culinaire en équipe avec une cheffe.',
+ 'Show culinaire':'Animation culinaire à préciser.'
+};
+export function offers(brochure='Traiteur'){
+ return brochure==='Traiteur'?formulas:['À définir',...(brochure==='Entreprise'?Object.keys(business):['Murmure','Ivresse','Éclipse','Le Cercle']),'Sur mesure'];
+}
+const privateMenus:Record<string,string[]>={
+ Murmure:['Gaspacho de saison ou carpaccio de concombre','Filet mignon en croûte de tapenade ou pad thaï au poulet','Tartelette aux fruits ou chou craquelin vanille'],
+ Ivresse:['Cheesecake salé ou tartare de truite','Dorade sauce vierge ou risotto de volaille et cèpes','Tiramisu citron ou tarte praliné'],
+ Éclipse:['Maki de concombre ou œuf parfait à la truffe','Truite mi-cuite ou Saint-Jacques au safran','Macaron vanille framboise ou entremets chocolat'],
+};
+export function templateText(formula:string){
+ if(Object.hasOwn(business,formula))return business[formula];
+ if(Object.hasOwn(privateMenus,formula))return [...privateMenus[formula],'Thé glacé ou eau infusée'].join('\n');
+ if(formula==='Le Cercle')return 'Menu à domicile entièrement personnalisé avec la cheffe.';
+ const cocktail=cocktailFor(formula);
+ return formula+(cocktail.mode==='catalog'?' · '+cocktail.groups.map(g=>g.title+' × '+g.included).join(', '):' · Composition, quantités et options à préciser selon le devis.');
+}
+export function dossierFields(wedding:boolean,custom:boolean){
+ return {road:wedding?road:road.filter(f=>!['mairie','ceremony','dance'].includes(f.id)).map(f=>f.id==='planner'?{...f,label:'Organisation / contact sur place'}:f.id==='welcome'?{...f,label:'Début de prestation ou livraison'}:f),
+ culinary:culinary.filter(f=>custom?f.id!=='formula':!f.id.startsWith('custom'))};
+}
