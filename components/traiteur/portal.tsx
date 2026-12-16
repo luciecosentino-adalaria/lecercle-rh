@@ -11,6 +11,8 @@ import {upcomingDossierCounts} from '../../lib/traiteur-dashboard-counts';
 import ClientRecap from './client-recap';
 import DossierClientPhoto from './dossier-client-photo';
 import PrestationCalendar from '../prestation-calendar';
+import {parisDay} from '../../lib/prestation-calendar';
+import {dossierSearchTerms,matchesDossierSearch,dossierCalendarDates,dossierCalendarMonth} from '../../lib/prestation-search';
 import './portal.css';
 type Screen='team'|'admin'|'client';
 type D={serviceNote?:string;starterIncluded?:boolean;laboBirthday?:boolean;tasting?:boolean;ownerId?:string;leaderLabel?:string;planToReview?:boolean;canGo?:boolean;approvedAt?:string;approvedBy?:string;reopened?:boolean;ratios?:{kitchen:number;service:number;hosts:number;drivers:number};editable?:boolean;occasion?:string;title?:string;displayTitle?:string;brochure?:string;custom?:boolean;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:{chauffeurs?:number;chefs:number;serveurs:number|null;maitreHotel:number};stage:'signature'|'signed'|'ready';guestSource?:{total?:number;label?:string};productionPlan?:{recipe?:string;catalogVersion?:number;label:string;unit:string;quantity:number;plannedDate?:string}[];id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string};
@@ -70,6 +72,7 @@ export default function Portal({screen}:{screen:Screen}){
  },[canCreate]);
  const [dossierView,setDossierView]=useState<'calendar'|'list'>('calendar');
  const [calendarCollapsed,setCalendarCollapsed]=useState(false);
+ const [calendarMonth,setCalendarMonth]=useState(()=>parisDay().slice(0,7));
  const collapsed=dossierView==='calendar'&&calendarCollapsed&&!!d;
  function showDossiers(){
   setCalendarCollapsed(false);
@@ -83,7 +86,10 @@ export default function Portal({screen}:{screen:Screen}){
  const queue=(x:D)=>x.laboBirthday?'Ateliers':x.tasting?(x.stage==='ready'?'Transmis':'Dégustations'):x.reopened?'En révision':x.stage==='ready'?'Transmis':x.proposals.some(p=>p.status==='open')?'À arbitrer':x.stage==='signature'?'À signer':x.approvedAt?'Prêts au GO':'Accord attendu';
  const cases=(data?.dossiers??[]).filter(x=>x.status!=='archived').sort((a,b)=>a.values.date.localeCompare(b.values.date));
  const upcomingCounts=upcomingDossierCounts(cases,parisToday());
- const filteredCases=cases.filter(x=>(filter==='Tous'||queue(x)===filter)&&[x.displayTitle,x.title,x.planningSource?.title,...x.names,x.values.date,x.values.place,df(x.values.date)].join(' ').toLowerCase().includes(query.toLowerCase()));
+ const terms=dossierSearchTerms(query);
+ const searchingCalendar=dossierView==='calendar'&&terms.length>0;
+ const filteredCases=cases.filter(x=>(searchingCalendar||filter==='Tous'||queue(x)===filter)&&matchesDossierSearch(x,terms,df));
+ const dossierResults=<div className="pc-list pc-dossiers-list">{filteredCases.map(x=><button type="button" key={x.id} onClick={()=>open(x.id,searchingCalendar?dossierCalendarMonth(x):undefined)} aria-controls="pc-dossier-pane" aria-pressed={x.id===d?.id}><div><strong>{dossierTitle(x)}</strong><small>{df(x.values.date)} · {x.values.place}</small></div>{canCreate?<small>{queue(x)}{x.staffingAlerts?.length?' · Équipe à vérifier':''}</small>:x.laboBirthday?<span className="pc-status">Atelier anniversaire</span>:<Status status={x.stage} tasting={x.tasting}/>}</button>)}</div>;
  const selections=d?['bites','starter','main','sides','dessert','soft','wine','station','brunch'].flatMap(k=>split(d.values[k]||'')).filter(Boolean):[];
  const defaults=selections.map(label=>({label,recipe:Object.hasOwn(pieceLinks,label)?pieceLinks[label]:'',unit:split(d?.values.bites||'').includes(label)?'pièces':'',quantity:undefined,plannedDate:undefined}));
  const plan=d?.productionPlan??defaults;
@@ -238,7 +244,7 @@ export default function Portal({screen}:{screen:Screen}){
  }
  function set(k:string,v:string){setPending(true);setChanged(c=>({...c,[k]:v}));}
  function nav(to:typeof tab){if(backupInFlight.current)return;if((pending||prodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer d’onglet ?'))return;setTab(to);setProdDirty(false);setChanged({});setPending(false);setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
- function open(id:string){if(backupInFlight.current||busy)return;if(id===active){if(dossierView==='calendar'){setCalendarCollapsed(true);if(window.matchMedia('(max-width: 760px)').matches)window.requestAnimationFrame(()=>dossierPane.current?.scrollIntoView({block:'start'}))}return}if((pending||prodDirty||serviceDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer de dossier ?'))return;setServiceDraft(null);if(dossierView==='calendar')setCalendarCollapsed(true);setActive(id);setOverride(null);setProdRows(3);setProdDirty(false);setTab('road');setChanged({});setPending(false);setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
+ function open(id:string,month?:string){if(backupInFlight.current||busy)return;if(id===active){if(month)setCalendarMonth(month);if(dossierView==='calendar'){setCalendarCollapsed(true);if(window.matchMedia('(max-width: 760px)').matches)window.requestAnimationFrame(()=>dossierPane.current?.scrollIntoView({block:'start'}))}return}if((pending||prodDirty||serviceDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer de dossier ?'))return;if(month)setCalendarMonth(month);setServiceDraft(null);if(dossierView==='calendar')setCalendarCollapsed(true);setActive(id);setOverride(null);setProdRows(3);setProdDirty(false);setTab('road');setChanged({});setPending(false);setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
  function field(f:Field){
   if(!d)return null;
   const current=changed[f.id]??d.values[f.id]??'';
@@ -301,7 +307,8 @@ export default function Portal({screen}:{screen:Screen}){
       {!data.dossiers.length&&<p>Aucun dossier pour le moment.</p>}
       <input type="search" aria-label="Rechercher un dossier" placeholder="Nom, lieu, date…" value={query} onChange={e=>setQuery(e.target.value)}/>
       <div className="presta-cal-controls" aria-label="Affichage des dossiers"><button type="button" aria-pressed={dossierView==='calendar'} onClick={()=>setDossierView('calendar')}>Calendrier</button><button type="button" aria-pressed={dossierView==='list'} onClick={()=>setDossierView('list')}>Liste</button></div>
-      {dossierView==='calendar'?<PrestationCalendar entries={filteredCases.map(x=>({id:x.id,title:dossierTitle(x),dates:x.planningSource?.dates?.length?x.planningSource.dates:[x.values.date],option:x.stage==='signature'}))} selected={d?.id} controls="pc-dossier-pane" onSelect={open}/>:<div className="pc-list pc-dossiers-list">{filteredCases.map(x=><button type="button" key={x.id} onClick={()=>open(x.id)} aria-controls="pc-dossier-pane" aria-pressed={x.id===d?.id}><div><strong>{dossierTitle(x)}</strong><small>{df(x.values.date)} · {x.values.place}</small></div>{canCreate?<small>{queue(x)}{x.staffingAlerts?.length?' · Équipe à vérifier':''}</small>:x.laboBirthday?<span className="pc-status">Atelier anniversaire</span>:<Status status={x.stage} tasting={x.tasting}/>}</button>)}</div>}
+      {searchingCalendar&&<section aria-label="Résultats de recherche dans tous les mois"><p role="status">{filteredCases.length===0?'Aucune prestation trouvée, tous mois et statuts confondus.':filteredCases.length===1?'1 prestation trouvée, tous mois et statuts confondus.':filteredCases.length+' prestations trouvées, tous mois et statuts confondus.'}</p>{dossierResults}</section>}
+      {dossierView==='calendar'?<PrestationCalendar entries={filteredCases.map(x=>({id:x.id,title:dossierTitle(x),dates:dossierCalendarDates(x),option:x.stage==='signature'}))} selected={d?.id} controls="pc-dossier-pane" onSelect={open} visibleMonth={calendarMonth} onMonthChange={setCalendarMonth}/>:dossierResults}
      </Card>
      {canCreate&&<details className="pc-create-pane"><summary>Créer un dossier</summary><Card title="Nouveau dossier"><form className="pc-create" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const form=e.currentTarget;void mutate({...Object.fromEntries(f),type:'create',kind,brochure,mode,formula,eventId:linkEvent},linkEvent?'Le dossier est lié à la prestation existante.':'Le dossier est créé. L’option apparaît en gris dans le planning.').then(ok=>{if(ok){form.reset();setMode('standard');setFormula('À définir');setChoice('');setKind('Mariage');form.closest('details')?.removeAttribute('open')}})}}>
       <label>Type d’événement<select value={kind} onChange={e=>{setKind(e.target.value);setChoice('');setFormula('À définir');setMode('standard')}}>{occasions.map(k=><option key={k}>{k}</option>)}</select></label>
