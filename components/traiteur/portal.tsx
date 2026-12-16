@@ -6,6 +6,7 @@ import {contractFields} from '../../lib/contrat';
 import {backupFileName,confirmedBackup,mayBackup,renderRoadbookBackup} from '../../lib/roadbook-backup';
 import {backupFormula,backupTemplateKey,type BackupKind} from '../../lib/backup-template-key';
 import {clientExtraGuests} from '../../lib/client-roadbook-recap';
+import {upcomingDossierCounts} from '../../lib/traiteur-dashboard-counts';
 import ClientRecap from './client-recap';
 import PrestationCalendar from '../prestation-calendar';
 import './portal.css';
@@ -79,6 +80,7 @@ export default function Portal({screen}:{screen:Screen}){
  const separate=override===null?parts.some(p=>d?.values[p.id]):override===d?.id;
  const queue=(x:D)=>x.laboBirthday?'Ateliers':x.tasting?(x.stage==='ready'?'Transmis':'Dégustations'):x.reopened?'En révision':x.stage==='ready'?'Transmis':x.proposals.some(p=>p.status==='open')?'À arbitrer':x.stage==='signature'?'À signer':x.approvedAt?'Prêts au GO':'Accord attendu';
  const cases=(data?.dossiers??[]).filter(x=>x.status!=='archived').sort((a,b)=>a.values.date.localeCompare(b.values.date));
+ const upcomingCounts=upcomingDossierCounts(cases,parisToday());
  const filteredCases=cases.filter(x=>(filter==='Tous'||queue(x)===filter)&&[x.displayTitle,x.title,x.planningSource?.title,...x.names,x.values.date,x.values.place,df(x.values.date)].join(' ').toLowerCase().includes(query.toLowerCase()));
  const selections=d?['bites','starter','main','sides','dessert','soft','wine','station','brunch'].flatMap(k=>split(d.values[k]||'')).filter(Boolean):[];
  const defaults=selections.map(label=>({label,recipe:Object.hasOwn(pieceLinks,label)?pieceLinks[label]:'',unit:split(d?.values.bites||'').includes(label)?'pièces':'',quantity:undefined,plannedDate:undefined}));
@@ -261,6 +263,7 @@ export default function Portal({screen}:{screen:Screen}){
      <form onSubmit={installTemplates}><label>Pack de modèles vierges (.gz)<input type="file" name="pack" accept=".gz,application/gzip" required/></label>
      <button type="submit" disabled={busy}>Installer le pack privé</button></form>
     </details>}
+    {screen!=='client'&&<section className="pc-presta-totals" aria-label="Dossiers à venir, options incluses"><p>Dossiers à venir · options incluses</p><dl><div><dt>Mariages</dt><dd>{upcomingCounts.weddings}</dd></div><div><dt>Brunchs</dt><dd>{upcomingCounts.brunches}</dd></div></dl></section>}
     {canCreate&&<section className="pc-dashboard" aria-label="Suivi des dossiers">{['Tous','À signer','À arbitrer','Accord attendu','Prêts au GO','Ateliers','Dégustations','En révision','Transmis'].map(k=><button key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}><strong>{cases.filter(x=>k==='Tous'||queue(x)===k).length}</strong>{k}</button>)}</section>}
     {screen!=='client'&&<aside className="pc-dossiers-rail" ref={dossiersRail} aria-label="Choisir une prestation">
      {dossierView==='calendar'&&d&&<button type="button" className="pc-toggle-calendar" aria-controls="pc-dossiers-controls" aria-expanded={!collapsed} onClick={()=>setCalendarCollapsed(!collapsed)}>{collapsed?'Afficher le calendrier':'Replier le calendrier'}</button>}
@@ -324,7 +327,7 @@ export default function Portal({screen}:{screen:Screen}){
       </select></label><button disabled={busy||pending||!data.leaders?.length}>Enregistrer le Leader</button>
      </form>}
      {d.occasion&&<p className="pc-context">{d.occasion} · Plaquette {d.brochure}{d.custom?' · '+d.values.customTitle:''}</p>}
-     {d.planningSource&&<p className="pc-note">Calendrier : {d.planningSource.dates.map(df).join(', ')} · {d.planningSource.formula||'Formule à préciser'} · {d.planningSource.guestLabel||d.planningSource.guests||'Effectif à préciser'} · {d.planningSource.hours||'Horaires à confirmer'}</p>}
+     {d.planningSource&&<p className="pc-note">Calendrier : {d.planningSource.dates.map(df).join(', ')} · {d.values.place?.trim()||'Lieu à préciser'} · {d.planningSource.formula||'Formule à préciser'} · {d.planningSource.guestLabel||d.planningSource.guests||'Effectif à préciser'} · {d.planningSource.hours||'Horaires à confirmer'}</p>}
      {administrator&&d.planningSource&&d.status==='draft'&&!d.access?.a&&!d.access?.b&&<form className="pc-create" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'set-planning-names',a:f.get('a'),b:f.get('b')});}}><label>Prénom 1<input name="a" defaultValue={d.names[0]} key={d.id+'a'} required maxLength={80}/></label><label>Prénom 2<input name="b" defaultValue={d.names[1]} key={d.id+'b'} required maxLength={80}/></label><button disabled={busy||pending}>Enregistrer les prénoms</button></form>}
      <nav className="pc-tabs" aria-label="Dossier">
        <button aria-pressed={tab==='road'} onClick={()=>nav('road')}>Roadbook</button>
@@ -337,7 +340,7 @@ export default function Portal({screen}:{screen:Screen}){
      {(tab==='road'||tab==='culinary')&&<Card title={tab==='road'?'Roadbook':'Expérience culinaire'}>
       {tab==='culinary'&&<p>Indiquez les choix du devis. Les quantités, options et tarifs définitifs sont à confirmer avec Le Cercle.</p>}
       {tab==='road'&&d.guestSource&&<p className="pc-note"><strong>Convives prévus (tableau des prestations) : </strong>{d.guestSource.total??'À confirmer'}{d.guestSource.label&&d.guestSource.label!==String(d.guestSource.total??'')?' · '+d.guestSource.label:''}</p>}
-      {tab==='road'&&roadExtras.length>0&&<aside aria-label="Convives supplémentaires" className="pc-road-extras"><strong>Convives supplémentaires</strong><ul>{roadExtras.map(v=><li key={v.id}>{v.label} <strong>+{v.extra}</strong> <span>({v.total} au total)</span></li>)}</ul></aside>}
+      {tab==='road'&&roadExtras.length>0&&<div role="region" aria-label="Convives supplémentaires" className="pc-road-extras"><strong>Convives supplémentaires</strong><ul>{roadExtras.map(v=><li key={v.id}>{v.label} <strong>+{v.extra}</strong> <span>({v.total} au total)</span></li>)}</ul></div>}
       <form id="pc-roadbook-edit" onSubmit={save}><div className="pc-grid">{(tab==='road'?road.filter(f=>!f.id.startsWith('part')):culinary).map(field)}
        {tab==='road'&&<><label className="pc-confirm-contract pc-wide"><input type="checkbox" checked={separate} disabled={busy||!writeAllowed||d.status!=='draft'} onChange={e=>{setOverride(e.target.checked?d.id:'');if(!e.target.checked)for(const p of parts)if((changed[p.id]??d.values[p.id])&&!d.locks.includes(p.id))set(p.id,'')}}/>Effectif différent selon les temps forts</label>
        {separate&&<><small className="pc-wide">Renseignez les parties concernées.{screen!=='client'&&' L’équipe est calculée sur le plus grand effectif précisé. Sans précision, le total du dossier s’applique.'}</small>{parts.map(field)}</>}</>}</div>
