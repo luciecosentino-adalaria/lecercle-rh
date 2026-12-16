@@ -18,3 +18,5 @@ Un Responsable voit « Retirer cette mise en place » uniquement pour une missio
 ## Gestion des comptes et administration Traiteur
 
 Dans **Équipe → Comptes**, un Responsable ouvre **Ajouter des rôles** sur un compte existant, coche les rôles et les enregistre sans remplacer les rôles déjà attribués. Un changement simultané du compte est refusé pour éviter d'écraser des droits. Le rôle Webmaster est réservé au compte `lucie`, déjà Responsable : il remplace son libellé visible sans effacer le droit Responsable et donne à ce compte les mêmes actions Traiteur réservées à Geoffroy, sans changer l'accès de Geoffroy ni celui des autres Responsables.
+
+**Métiers opérationnels** : Serveur, Maître d’hôtel, Cuisine et Logistique partagent les mêmes accès de base, liés à la connexion et non à un rôle générique. Équipier n’est plus attribuable ou affiché ; un ancien compte qui n’avait que ce rôle garde ses accès et porte la mention Métier à préciser jusqu’à attribution d’un métier. Aucun métier n’est déduit automatiquement.
