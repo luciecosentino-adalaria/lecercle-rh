@@ -6,9 +6,11 @@ import './prestation-calendar.css';
 const monthFmt=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric',timeZone:'UTC'});
 const dayFmt=new Intl.DateTimeFormat('fr-FR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
 const weekdays=['Lun.','Mar.','Mer.','Jeu.','Ven.','Sam.','Dim.'];
-export default function PrestationCalendar({entries,selected,onSelect,controls}:{entries:CalendarEntry[];selected?:string;onSelect:(id:string)=>void;controls:string}){
+export default function PrestationCalendar({entries,selected,onSelect,controls,visibleMonth,onMonthChange}:{entries:CalendarEntry[];selected?:string;onSelect:(id:string)=>void;controls:string;visibleMonth?:string;onMonthChange?:(month:string)=>void}){
  const today=parisDay();
- const [month,setMonth]=useState(()=>parisDay().slice(0,7));
+ const [localMonth,setLocalMonth]=useState(()=>parisDay().slice(0,7));
+ const month=visibleMonth??localMonth;
+ const setMonth=onMonthChange??setLocalMonth;
  const byDay=calendarEntries(entries,month);
  const monthLabel=monthFmt.format(new Date(month+'-01T12:00:00Z'));
  const formatDay=(d:string)=>dayFmt.format(new Date(d+'T12:00:00Z'));
