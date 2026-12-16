@@ -6,3 +6,5 @@
 - Roadbook : photographe et lieu des photos sont des champs séparés, repris dans la fiche Équipe après l’ordonnancement. L’heure de service de l’entrée s’affiche pour les formules avec une entrée distincte ou dès qu’une entrée est renseignée dans le menu.
 - Les deux boutons d’enregistrement de chaque formulaire suivent la même validation et la même révision. Le bouton du haut n’enregistre pas les onglets qui ne présentent pas de formulaire d’édition.
 - Mariages : les lieux de la mairie et de la cérémonie et l’indication d’une cérémonie laïque sur site accompagnent les horaires dans le roadbook et le PDF de secours.
+- Dans Traiteur et Administration Traiteur, ouvrir un dossier replie le calendrier et agrandit la zone de saisie. « Afficher le calendrier » le rouvre sans naviguer ni effacer les valeurs non enregistrées.
+- Les heures de service du plat et du fromage sont facultatives et distinctes du passage à table. Le champ « Autres détails du déroulé » reste inchangé.

@@ -11,7 +11,7 @@ export const road:Field[]=[
  {id:'photo',label:'Heure des photos',kind:'time'},
  {id:'photographer',label:'Photographe',kind:'text'},{id:'photoLocation',label:'Lieu des photos',kind:'text'},
  {id:'welcome',label:'Accueil des invités',kind:'time'},{id:'cocktail',label:'Cocktail',kind:'time'},{id:'stationTime',label:'Animation culinaire',kind:'time'},
- {id:'dinner',label:'Passage à table',kind:'time'},{id:'starterTime',label:'Heure de service de l’entrée',kind:'time'},{id:'cakeTime',label:'Dessert / gâteau',kind:'time'},{id:'dance',label:'Ouverture de bal',kind:'time'},{id:'night',label:'Bar de nuit',kind:'time'},{id:'brunchTime',label:'Brunch',kind:'time'},
+ {id:'dinner',label:'Passage à table',kind:'time'},{id:'starterTime',label:'Heure de service de l’entrée',kind:'time'},{id:'mainTime',label:'Heure de service du plat',kind:'time'},{id:'cheeseTime',label:'Heure de service du fromage',kind:'time'},{id:'cakeTime',label:'Dessert / gâteau',kind:'time'},{id:'dance',label:'Ouverture de bal',kind:'time'},{id:'night',label:'Bar de nuit',kind:'time'},{id:'brunchTime',label:'Brunch',kind:'time'},
  {id:'notes',label:'Autres détails du déroulé',kind:'long'},
 ];
 export const culinary:Field[]=[
