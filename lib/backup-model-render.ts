@@ -99,11 +99,23 @@ export async function renderBackupModel(template:ArrayBuffer|undefined,d:ModelSn
  const extras=clientExtraGuests(d.values,d.guestSource?.total);
  if(extras.length){
   const first=doc.getPage(0);
-  // Reserved whitespace in the three layouts: Roadbook v3, the landscape
-  // formula sheets, and the neutral portrait culinary sheet.
-  const layout=kind==='roadbook'?{x:42,y:672,w:511,h:25,rows:2}
-   :template?{x:245,y:425,w:479,h:42,rows:3}:{x:42,y:646,w:511,h:25,rows:2};
   const items=extras.map(e=>e.label+' +'+e.extra).join(' · ');
+  if(kind==='roadbook'){
+   // Roadbook v3: use the gap below the head-count widgets and above the
+   // « Prestations prévues » label; never move or paint over a widget.
+   const total=form.getTextField('m_total').acroField.getWidgets()[0].getRectangle();
+   const title='Convives supplémentaires : ';
+   const x=42,w=511,h=15,y=total.y-h-2.5;
+   const safe=asciiVisible(font,items);
+   const full=(size:number)=>font.widthOfTextAtSize(title+safe,size)<=w-16;
+   const size=[9,8,7.5].find(full)??7.5;
+   const text=full(size)?safe:'Voir les compléments de sauvegarde.';
+   if(!full(size))extra.push(['Convives supplémentaires',extras.map(e=>e.label+' : +'+e.extra+' ('+e.total+' au total)').join('\n')]);
+   first.drawRectangle({x,y,width:w,height:h,color:fill,borderColor:gold,borderWidth:.55});
+   first.drawText(title,{x:x+8,y:y+4.5,size,font,color:gold});
+   first.drawText(text,{x:x+8+font.widthOfTextAtSize(title,size),y:y+4.5,size,font,color:cream});
+  }else{
+  const layout=template?{x:245,y:425,w:479,h:42,rows:3}:{x:42,y:646,w:511,h:25,rows:2};
   const full=(size:number)=>wrap(font,asciiVisible(font,items),size,layout.w-16);
   const size=[9,8,7.5].find(n=>full(n).length<=layout.rows)??7.5;
   let lines=full(size);
@@ -116,6 +128,7 @@ export async function renderBackupModel(template:ArrayBuffer|undefined,d:ModelSn
   const firstLineY=titleY-(lines.length===1?10:8);
   first.drawText('Convives supplémentaires',{x:layout.x+8,y:titleY,size:8,font,color:gold});
   lines.forEach((line,i)=>first.drawText(line,{x:layout.x+8,y:firstLineY-i*8,size,font,color:cream}));
+  }
  }
  const atParis=new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'medium',timeZone:'Europe/Paris'}).format(at);
  // All copies remain editable offline but do not validate or alter the website.

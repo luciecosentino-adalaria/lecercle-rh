@@ -5,6 +5,7 @@ import {staffingTargets} from '../../lib/model';
 import {contractFields} from '../../lib/contrat';
 import {backupFileName,confirmedBackup,mayBackup,renderRoadbookBackup} from '../../lib/roadbook-backup';
 import {backupFormula,backupTemplateKey,type BackupKind} from '../../lib/backup-template-key';
+import {clientExtraGuests} from '../../lib/client-roadbook-recap';
 import ClientRecap from './client-recap';
 import PrestationCalendar from '../prestation-calendar';
 import './portal.css';
@@ -49,6 +50,7 @@ export default function Portal({screen}:{screen:Screen}){
  const {road:roadFields,culinary}=dossierFields(!d?.title,!!d?.custom);
  const menuValues={...d?.values,...changed};
  const showStarterTime=!!d&&!d.tasting&&(screen==='client'&&d.starterIncluded||starterPlanned(menuValues,d.planningSource?.formula));
+ const roadExtras=screen!=='client'&&d&&!d.tasting&&!d.laboBirthday?clientExtraGuests(menuValues,d.guestSource?.total):[];
  const road=roadFields.filter(f=>f.id!=='starterTime'||showStarterTime);
  const responsible=screen!=='client'&&!!data?.canReassign;
  const canCreate=responsible||(screen==='team'&&data?.leader);
@@ -335,6 +337,7 @@ export default function Portal({screen}:{screen:Screen}){
      {(tab==='road'||tab==='culinary')&&<Card title={tab==='road'?'Roadbook':'Expérience culinaire'}>
       {tab==='culinary'&&<p>Indiquez les choix du devis. Les quantités, options et tarifs définitifs sont à confirmer avec Le Cercle.</p>}
       {tab==='road'&&d.guestSource&&<p className="pc-note"><strong>Convives prévus (tableau des prestations) : </strong>{d.guestSource.total??'À confirmer'}{d.guestSource.label&&d.guestSource.label!==String(d.guestSource.total??'')?' · '+d.guestSource.label:''}</p>}
+      {tab==='road'&&roadExtras.length>0&&<aside aria-label="Convives supplémentaires" className="pc-road-extras"><strong>Convives supplémentaires</strong><ul>{roadExtras.map(v=><li key={v.id}>{v.label} <strong>+{v.extra}</strong> <span>({v.total} au total)</span></li>)}</ul></aside>}
       <form id="pc-roadbook-edit" onSubmit={save}><div className="pc-grid">{(tab==='road'?road.filter(f=>!f.id.startsWith('part')):culinary).map(field)}
        {tab==='road'&&<><label className="pc-confirm-contract pc-wide"><input type="checkbox" checked={separate} disabled={busy||!writeAllowed||d.status!=='draft'} onChange={e=>{setOverride(e.target.checked?d.id:'');if(!e.target.checked)for(const p of parts)if((changed[p.id]??d.values[p.id])&&!d.locks.includes(p.id))set(p.id,'')}}/>Effectif différent selon les temps forts</label>
        {separate&&<><small className="pc-wide">Renseignez les parties concernées.{screen!=='client'&&' L’équipe est calculée sur le plus grand effectif précisé. Sans précision, le total du dossier s’applique.'}</small>{parts.map(field)}</>}</>}</div>
