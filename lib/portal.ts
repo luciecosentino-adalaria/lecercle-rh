@@ -25,8 +25,6 @@ export function eventPlanningStage(s:PortalState,id:string):PlanningStage|undefi
 }
 const todayParis=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 function targets(d:Dossier,n:number|undefined){
- const peak=Math.max(0,...parts.map(p=>Number(d.values[p.id]||0)));
- n=peak||n;
  if(d.ratios){
   const r=d.ratios;
   return {chefs:r.kitchen?(n?Math.ceil(n/r.kitchen):1):0,serveurs:r.service?(n?Math.ceil(n/r.service):null):0,maitreHotel:r.hosts,chauffeurs:r.drivers};
@@ -478,7 +476,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   delete d.approvedAt;delete d.approvedBy;
   if(d.reopened)notifyKitchen(s,d,'En révision · '+changed.map(f=>f.label+' : '+(previous?.values[f.id]||'∅')+' → '+(d.values[f.id]||'∅')).join(' · '));
  }
- if(!isTasting(d)&&d.signedAt&&(action.type==='ratios'||changed.some(f=>['adults','children','providers','formula'].includes(f.id)||f.id.startsWith('part')))){
+ if(!isTasting(d)&&d.signedAt&&(action.type==='ratios'||changed.some(f=>['adults','children','providers','formula'].includes(f.id)))){
   d.staffingNeeds=targets(d,count(d.values,d)||s.events.find(e=>e.id===(d.eventId||d.linkedEventId))?.guests);
   openStaffingMissions(s,d,actor);
  }

@@ -111,7 +111,7 @@ export const pieceLinks:Record<string,string>={
  'Macaron salé au chèvre frais, saumon et ciboulette':'fiche-14-1',
  'Mini lobster roll':'fiche-17-1',
  'Croustillant de tofu':'xlsx-27',
- 'Citronnade':'fiche-2-1','Pamplemoussade':'fiche-3-1','Tarte tatin de légumes de saison':'fiche-25-1','Pissaladière':'xlsx-69',
+ 'Citronnade':'fiche-2-1','Pamplemoussade':'fiche-3-1','Tarte tatin de légumes de saison':'fiche-25-1','Pissaladière':'xlsx-69','Mini pissaladière':'xlsx-69',
  'Filet mignon de porc en croûte de tapenade':'fiche-27-1','Effiloché de canard, sauce vanille':'xlsx-29',
  'Cookies':'xlsx-22','Spritz Limoncello':'xlsx-43','Mini bao végétarien':'xlsx-47','Pancakes':'xlsx-53','Ratatouille':'xlsx-72',
  'Tartelette chocolat et coco':'xlsx-85','Tartelette ganache praliné':'xlsx-85','Tatin de carotte, feta et curcuma':'xlsx-87',

@@ -381,7 +381,7 @@ export default function Portal({screen}:{screen:Screen}){
       {tab==='road'&&administrator&&<DossierClientPhoto key={d.id} dossierId={d.id}/>}
       <form id="pc-roadbook-edit" onSubmit={save}><div className="pc-grid">{(tab==='road'?road.filter(f=>!f.id.startsWith('part')):culinary).map(field)}
        {tab==='road'&&<><label className="pc-confirm-contract pc-wide"><input type="checkbox" checked={separate} disabled={busy||!writeAllowed||d.status!=='draft'} onChange={e=>{setOverride(e.target.checked?d.id:'');if(!e.target.checked)for(const p of parts)if((changed[p.id]??d.values[p.id])&&!d.locks.includes(p.id))set(p.id,'')}}/>Nombre de convives différent selon les temps forts</label>
-       {separate&&<><small className="pc-wide">Renseignez les parties concernées.{screen!=='client'&&' L’équipe est calculée sur le plus grand effectif précisé. Sans précision, le total du dossier s’applique.'}</small>{parts.map(field)}</>}</>}</div>
+       {separate&&<><small className="pc-wide">Renseignez les parties concernées.{screen!=='client'&&' Le dimensionnement de l’équipe utilise le nombre global de convives du dossier.'}</small>{parts.map(field)}</>}</>}</div>
        <div className="pc-actions">
         {writeAllowed&&d.status==='draft'&&<button className="pc-primary" disabled={busy||!pending}>Enregistrer les modifications</button>}
         {mayBackup(d,screen)&&<button type="button" disabled={busy} onClick={()=>void saveBackup()}>Sauvegarder l’entretien</button>}
