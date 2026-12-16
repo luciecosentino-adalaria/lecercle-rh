@@ -66,3 +66,5 @@ body,.equipe-shell{font:450 15px/1.48 var(--texte);background:var(--ivoire);colo
 
 .lc-new{display:flex;flex-wrap:wrap;gap:8px}
 .lc-new a.primary{display:inline-flex;align-items:center;gap:6px;padding:10px 12px;color:white;background:var(--ink);border:1px solid var(--or);text-decoration:none}
+
+.lc-urgent{background:#ffefef;color:#981622;border:2px solid #b91c1c;padding:18px;margin:12px 0;overflow-wrap:anywhere}

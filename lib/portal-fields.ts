@@ -20,6 +20,8 @@ export const culinary:Field[]=[
  {id:'cheese',label:'Fromages',kind:'text'},{id:'dessert',label:'Dessert',kind:'text'},{id:'brunch',label:'Brunch',kind:'text'},{id:'portions',label:'Quantités et options à préciser',kind:'long'},
  {id:'diet',label:'Besoins alimentaires (sans préciser de noms)',kind:'long'}, 
 ];
+export const parts:Field[]=['Accueil','Cocktail','Animation','Repas','Dessert','Bar de nuit','Brunch','Petit-déjeuner','Collation','Déjeuner','Livraison','Autre temps fort'].map((label,i)=>({id:'part'+i,label:'Convives · '+label,kind:'number'}));
+road.push(...parts);
 export const allFields=[...road,...culinary];
 export const formulas=['À définir','Osmose','Symbiose','Fusion','Infini','Flora','Gaïa','Eden','Brasero Starter','Brasero Premium','Brasero Haut de gamme','Welcome Party','Bars à Food','Brunch Banquet','Brunch Party','Brunch Banquet + Party','Plateau Grazing','Sur mesure'];
 const essentials=['Choux fromager','Mini pissaladière','Croissant au saumon','Focaccia tomate et burrata','Mini burger chèvre pané, miel','Mini bagel saumon et cream cheese','Brochettes de crevettes et combawa','Chips de sarrasin, crème de carotte et noisette','Stick de gaufre de patate douce, fromage frais','Gaspacho de légumes de saison'];
@@ -84,3 +86,25 @@ export function dossierFields(wedding:boolean,custom:boolean){
  return {road:wedding?road:road.filter(f=>!['mairie','ceremony','dance'].includes(f.id)).map(f=>f.id==='planner'?{...f,label:'Organisation / contact sur place'}:f.id==='welcome'?{...f,label:'Début de prestation ou livraison'}:f),
  culinary:culinary.filter(f=>custom?f.id!=='formula':!f.id.startsWith('custom'))};
 }
+
+// Correspondances contrôlées dans le catalogue du Cercle. Les variantes restent à choisir manuellement.
+export const pieceLinks:Record<string,string>={
+ 'Choux fromager':'fiche-12-1',
+ 'Croissant au saumon':'xlsx-31',
+ 'Mini bagel saumon et cream cheese':'fiche-15-1',
+ 'Chips de sarrasin, crème de carotte et noisette':'fiche-10-1',
+ 'Gaspacho de légumes de saison':'fiche-13-1',
+ 'Mini croque truffé':'fiche-16-1',
+ 'Fleur de courgette':'fiche-11-1',
+ 'Blinis, crème d’Isigny et saumon fumé':'fiche-7-1',
+ 'Ceviche de dorade, crème de coco et sarrasin':'fiche-9-1',
+ 'Macaron salé au chèvre frais, saumon et ciboulette':'fiche-14-1',
+ 'Mini lobster roll':'fiche-17-1',
+ 'Croustillant de tofu':'xlsx-27',
+ 'Citronnade':'fiche-2-1','Pamplemoussade':'fiche-3-1','Tarte tatin de légumes de saison':'fiche-25-1','Pissaladière':'xlsx-69',
+ 'Filet mignon de porc en croûte de tapenade':'fiche-27-1','Effiloché de canard, sauce vanille':'xlsx-29',
+ 'Cookies':'xlsx-22','Spritz Limoncello':'xlsx-43','Mini bao végétarien':'xlsx-47','Pancakes':'xlsx-53','Ratatouille':'xlsx-72',
+ 'Tartelette chocolat et coco':'xlsx-85','Tartelette ganache praliné':'xlsx-85','Tatin de carotte, feta et curcuma':'xlsx-87',
+ 'Magret de canard':'fiche-30-1','Sauce miel thym':'fiche-31-1','Sauce vierge':'fiche-26-1','Légumes rôtis de saison':'fiche-29-1',
+ 'Tiramisu citron meringuée':'fiche-44-2','Tartare de saumon, mangue et herbes':'fiche-24-1',
+};

@@ -42,7 +42,7 @@ function planRow(s:ImportState,row:ImportedRow):ImportAction{
  const sameName=s.events.some(e=>(e.dates??[e.date]).some(d=>row.dates.includes(d))&&fn(e.name)===name);
  if(sameName)return {row,change:'review',note:'Libellé très proche à la même date. À rapprocher manuellement.'};
  const conflict=s.workshops.some(w=>w.atLabo&&row.dates.some(d=>w.date>=addDays(d,-3)&&w.date<=addDays(d,2)));
- if(conflict&&row.dates.some(d=>d>=new Date().toISOString().slice(0,10)))return {row,change:'review',note:'Un atelier au Labo occupe la période J−3 à J+2.'};
+ if(conflict&&row.dates.some(d=>d>=new Date().toISOString().slice(0,10)))return {row,change:'review',note:'Un atelier au Labo occupe la période J−4 à J+2.'};
  return {row,change:'add'};
 }
 export function purgeSeeds(input:ImportState,apply:boolean,explicit=false){

@@ -1,7 +1,7 @@
 import {env} from 'cloudflare:workers';
 import {currentUser,hasRole,hashPassword} from '../../../lib/auth';
 
-const KNOWN_ROLES=['Équipier','Leader expérience','Logistique',"Responsable d'atelier",'Paie','Responsable'];
+const KNOWN_ROLES=['Équipier','Cuisine','Leader expérience','Logistique',"Responsable d'atelier",'Paie','Responsable'];
 
 function cleanRoles(input:unknown):string[]{
   if(!Array.isArray(input))return [];

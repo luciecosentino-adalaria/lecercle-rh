@@ -109,3 +109,12 @@
 .pc-staff .pc-tabs button{color:var(--ink);border:1px solid var(--pc-line);background:#fff}
 .pc-staff .pc-tabs button:is(:hover,[aria-pressed=true]){background:var(--ink);color:#fff;border-color:var(--or)}
 .pc .pc-tabs{margin-top:12px}
+
+.pc-dashboard{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:7px}
+.pc-dashboard button{flex-direction:column;gap:3px;border:1px solid var(--pc-line);padding:10px;font-size:13px}
+.pc-dashboard strong{font:600 24px var(--display)}
+.pc-dashboard button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--or)}
+.pc summary{cursor:pointer;font-weight:600;padding-block:12px}
+.pc .pc-prod-row{border-top:1px solid var(--pc-line);padding:12px 0}
+.pc .pc-dossiers-list{margin-top:10px}
+.pc .pc-history li{white-space:pre-line}

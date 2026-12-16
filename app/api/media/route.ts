@@ -1,6 +1,6 @@
 import {env} from 'cloudflare:workers';
 import {initialState,normalizeState} from '../../../lib/model';
-import {currentUser,canEditWorkshop} from '../../../lib/auth';
+import {currentUser,hasRole,canEditWorkshop} from '../../../lib/auth';
 
 const MAX_BYTES=25*1024*1024;
 const EXT_BY_TYPE:Record<string,string>={
@@ -22,11 +22,18 @@ export async function GET(req:Request){
     const user=await currentUser(req);
     if(!user)return Response.json({error:'Connexion requise.'},{status:401});
   }
+  if(key.startsWith('tickets/')){
+    const user=await currentUser(req);
+    if(!user)return new Response(null,{status:403});
+    const row=await env.DB.prepare('SELECT payload FROM demo_state WHERE id=1').first<{payload:string}>();
+    const allowed=row&&normalizeState(JSON.parse(row.payload)).expenses.some(x=>x.photo==='/api/media?key='+encodeURIComponent(key)&&(x.person===user.displayName||hasRole(user,'Responsable','Paie')));
+    if(!allowed)return new Response(null,{status:403});
+  }
   const obj=await env.MEDIA.get(key);
   if(!obj)return Response.json({error:'Fichier introuvable.'},{status:404});
   const headers=new Headers();
   obj.writeHttpMetadata(headers);
-  headers.set('Cache-Control','private, max-age=31536000, immutable');
+  headers.set('Cache-Control',key.startsWith('tickets/')?'no-store':'private, max-age=31536000, immutable');
   headers.set('ETag',obj.httpEtag);
   return new Response(obj.body,{headers});
 }

@@ -11,7 +11,8 @@ async function latest(){
 }
 export async function GET(req:Request){
  try{const u=await currentUser(req);if(!u)return resp({error:'Connexion à l’espace Équipe requise.'},401);
-  const r=await latest();return resp({version:r?.version??0,items:r?JSON.parse(r.payload):[],canImport:hasRole(u,'Responsable')});
+  const version=Number(new URL(req.url).searchParams.get('version'));
+  const r=version?await env.DB.prepare('SELECT version,payload FROM fiches_equipe_catalog WHERE version=?').bind(version).first<{version:number;payload:string}>():await latest();return resp({version:r?.version??0,items:r?JSON.parse(r.payload):[],canImport:hasRole(u,'Responsable')});
  }catch{return resp({error:'Les fiches techniques sont temporairement indisponibles.'},503)}
 }
 export async function POST(req:Request){

@@ -5,7 +5,8 @@ type Result={version:number;items?:Fiche[];canImport:boolean;stamp?:string;previ
 const simple=(x:string)=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 export default function Fiches(){
  const [items,setItems]=useState<Fiche[]>([]),[loaded,setLoaded]=useState(false),[can,setCan]=useState(false),[query,setQuery]=useState(''),[category,setCategory]=useState(''),[open,setOpen]=useState(''),[file,setFile]=useState<unknown>(null),[preview,setPreview]=useState<Result|null>(null),[err,setErr]=useState(''),[busy,setBusy]=useState(false),[notice,note]=useState('');
- useEffect(()=>{fetch('/api/fiches-equipe',{cache:'no-store'}).then(async r=>{const x=await r.json() as Result;if(!r.ok)throw Error(x.error);setItems(x.items??[]);setCan(x.canImport);setLoaded(true)}).catch(e=>setErr(e.message||'Fiches indisponibles.'));},[]);
+ useEffect(()=>{const params=new URLSearchParams(location.search);setOpen(params.get('id')||'');fetch('/api/fiches-equipe?version='+Number(params.get('version')),{cache:'no-store'}).then(async r=>{const x=await r.json() as Result;if(!r.ok)throw Error(x.error);setItems(x.items??[]);setCan(x.canImport&&!params.has('version'));if(params.has('id')&&!x.items?.some(i=>i.id===params.get('id')))setErr('Cette version de fiche est introuvable.');setLoaded(true)}).catch(e=>setErr(e.message||'Fiches indisponibles.'));},[]);
+ useEffect(()=>{if(open&&loaded)document.getElementById('fiche-active')?.scrollIntoView()},[open,loaded]);
  const run=async(mode:'preview'|'apply')=>{
   if(busy||!file)return;setBusy(true);setErr('');note('');
   try{const r=await fetch('/api/fiches-equipe',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({mode,items:file,stamp:preview?.stamp})});const j=await r.json() as Result;if(!r.ok)throw Error(j.error||'Import impossible.');if(mode==='preview')setPreview(j);else{setItems(j.items??[]);setPreview(null);setFile(null);note('Bibliothèque importée.');}}
@@ -22,8 +23,8 @@ export default function Fiches(){
     <label>Catégorie <select value={category} onChange={e=>{setCategory(e.target.value);setOpen('')}}><option value="">Toutes</option>{cats.map(x=><option key={x}>{x}</option>)}</select></label></div>
    {!items.length&&<p>Aucune fiche du classeur n’a encore été importée.</p>}
    {!!items.length&&<p>{list.length} fiche(s)</p>}
-   <div className="grid2">{list.map(x=><button type="button" className="panel recipe" key={x.id} aria-pressed={x.id===open} onClick={()=>setOpen(x.id)}><h2>{x.title}</h2><p>{x.category} · fiche source p. {x.page}</p></button>)}</div>
-   {selected&&<section className="panel" style={{marginTop:20}}>
+   <div className="grid2">{list.map(x=><button type="button" className="panel recipe" key={x.id} aria-pressed={x.id===open} onClick={()=>setOpen(x.id)}><h2>{x.title}</h2><p>{x.category} · {x.id.startsWith('xlsx-')?'onglet':'page'} {x.page}</p></button>)}</div>
+   {selected&&<section id="fiche-active" className="panel" style={{marginTop:20}}>
     <h2>{selected.title}</h2><p>{[selected.yield&&'Rendement : '+selected.yield,selected.prepTime&&'Temps : '+selected.prepTime].filter(Boolean).join(' · ')}</p>
     {!!selected.reviewNotes.length&&<div className="notice"><strong>À confirmer dans la fiche source.</strong><ul>{selected.reviewNotes.map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
     <div className="scroll"><table><thead><tr><th>Ingrédient</th><th>Quantité</th><th>Unité</th><th>Commentaire</th></tr></thead><tbody>
