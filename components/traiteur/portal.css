@@ -175,7 +175,7 @@
 .pc-payment-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
 .pc-payment-filters label{display:grid;gap:5px}
 .pc-payment-scroll{overflow:auto;max-height:min(65vh,680px)}
-.pc-payment-scroll table{border-collapse:separate;border-spacing:0;width:100%;min-width:650px;text-align:left}
+.pc-payment-scroll table{border-collapse:separate;border-spacing:0;width:100%;min-width:810px;text-align:left}
 .pc-payment-scroll th,.pc-payment-scroll td{padding:8px;vertical-align:top;border-bottom:1px solid var(--pc-line)}
 .pc-payment-scroll thead th{position:sticky;top:0;z-index:1;background:#fff8e9}
 .pc-payment-scroll th small,.pc-payment-cell small{display:block;font-weight:400;margin-top:3px}
@@ -184,3 +184,13 @@
 .pc-payment-orange{background:#fff0d6;color:#783c06;border-color:#d8aa62}
 .pc-payment-red{background:#fce7e7;color:#8a2424;border-color:#d79696}
 .pc-payment-gray{background:#f0f0ee;color:#4a4a45;border-color:#bdbdb7}
+
+.pc-payment-check{display:flex;align-items:center;gap:6px;min-height:32px;margin-top:3px;cursor:pointer}
+.pc-payment-check input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:#165437}
+
+.pc-payment-views{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.pc-payment-views button[aria-pressed=true]{background:#272722;color:#fff8e9}
+.pc-payment-quote{display:grid;gap:4px;justify-items:start}
+.pc-payment-quote input{max-width:145px}
+.pc-payment-amount{display:block;font-variant-numeric:tabular-nums}
+.pc-payment-monthly table{min-width:465px}

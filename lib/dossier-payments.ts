@@ -1,6 +1,6 @@
 export const paymentSteps=[{id:'signature',label:'À la signature',share:30,days:0},{id:'j60',label:'À J−60',share:40,days:60},{id:'j30',label:'À J−30',share:30,days:30}] as const;
 export type PaymentId=typeof paymentSteps[number]['id'];
-export type PaymentState={signatureDate?:string;received:Partial<Record<PaymentId,{date?:string}>>};
+export type PaymentState={signatureDate?:string;quoteCents?:number;received:Partial<Record<PaymentId,{date?:string}>>};
 export const dateParis=(now=new Date())=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 export function validPaymentDate(x:unknown):x is string{
  return typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x&&x>='2000-01-01'&&x<='2199-12-31';
@@ -22,7 +22,10 @@ export function changePayment(before:PaymentState,cmd:unknown,today:string,hasSi
  const x=cmd as Record<string,unknown>, date=x.date;
  const keys=Object.keys(x), dateOk=date===''||validPaymentDate(date)&&date<=today;
  if(x.type==='signature'&&keys.length===2&&dateOk&&hasSignature){
-  const next={received:before.received};return date?{...next,signatureDate:date as string}:next;
+  const next={...before,signatureDate:undefined};return date?{...next,signatureDate:date as string}:next;
+ }
+ if(x.type==='quote'&&keys.length===2&&keys.includes('cents')&&(x.cents===null||validQuoteCents(x.cents))){
+  return {...before,quoteCents:x.cents??undefined};
  }
  const id=paymentSteps.find(s=>s.id===x.id)?.id;if(!id)return null;
  if(x.type==='receive'&&keys.length===3&&dateOk)return {...before,received:{...before.received,[id]:date?{date:date as string}:{} }};
@@ -40,4 +43,52 @@ export function paymentTraffic(row:ReturnType<typeof paymentSchedule>[number],to
  if(row.status==='À échéance aujourd’hui')return {tone:'orange',label:'Aujourd’hui'} as const;
  if(row.due&&row.due<=beforeDate(today,-paymentWarningDays))return {tone:'orange',label:'Échéance proche'} as const;
  return {tone:'green',label:'Dans les temps'} as const;
+}
+
+export function validQuoteCents(value:unknown):value is number{
+ return typeof value==='number'&&Number.isSafeInteger(value)&&value>=0&&value<=999_999_999;
+}
+export function parseQuoteCents(value:string):number|null|undefined{
+ const trimmed=value.trim();
+ if(!trimmed)return null;
+ const match=trimmed.match(/^(\d{1,7}|\d{1,3}(?:[ \u00a0\u202f]\d{3}){1,2})(?:[,.](\d{1,2}))?$/);
+ if(!match)return undefined;
+ const cents=Number(match[1].replace(/\s/g,''))*100+Number((match[2]||'').padEnd(2,'0'));
+ return validQuoteCents(cents)?cents:undefined;
+}
+const euro=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'});
+export const formatPaymentEuros=(cents:number)=>euro.format(cents/100);
+export function paymentAmounts(cents?:number){
+ if(!validQuoteCents(cents))return undefined;
+ const first=Math.round(cents*30/100),second=Math.round(cents*40/100);
+ return {signature:first,j60:second,j30:cents-first-second};
+}
+export function paymentOverviewCells(value:PaymentState,eventDate:string,today:string,hasSignature:boolean){
+ const amounts=paymentAmounts(value.quoteCents);
+ return paymentSchedule(hasSignature?value:{received:value.received},eventDate,today).map(row=>({
+  id:row.id,due:row.due,received:!!row.receipt,receivedDate:row.receipt?.date,
+  dueConfirmed:hasSignature&&validPaymentDate(value.signatureDate)&&validPaymentDate(row.due)&&!row.beforeSignature,
+  forecastDue:hasSignature&&validPaymentDate(row.due)&&!row.beforeSignature?row.due:undefined,
+  amountCents:amounts?.[row.id],...paymentTraffic(row,today),
+ }));
+}
+type Totals={expected:number;received:number;outstanding:number;count:number};
+const emptyTotals=():Totals=>({expected:0,received:0,outstanding:0,count:0});
+export function paymentMonthlyForecast(rows:ReadonlyArray<{signed:boolean;quoteCents?:number;cells:ReturnType<typeof paymentOverviewCells>}>){
+ const months=new Map<string,Totals>(), undated=emptyTotals();
+ let missingQuotes=0,unsigned=0;
+ for(const row of rows){
+  if(!row.signed){unsigned++;continue}
+  if(!validQuoteCents(row.quoteCents)){missingQuotes++;continue}
+  for(const cell of row.cells){
+   if(cell.amountCents===undefined)continue;
+   const key=cell.forecastDue?.slice(0,7);
+   const totals=key?(months.get(key)??emptyTotals()):undated;
+   totals.count++;totals.expected+=cell.amountCents;
+   if(cell.received)totals.received+=cell.amountCents;
+   else totals.outstanding+=cell.amountCents;
+   if(key)months.set(key,totals);
+  }
+ }
+ return {months:Array.from(months,([month,totals])=>({month,...totals})).sort((a,b)=>a.month.localeCompare(b.month)),undated,missingQuotes,unsigned};
 }
