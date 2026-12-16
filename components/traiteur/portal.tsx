@@ -3,6 +3,7 @@ import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {allFields,parts,pieceLinks,offers,occasions,brochures,templateText,dossierFields,cocktailFor,suggestions,type Field} from '../../lib/portal-fields';
 import {staffingTargets} from '../../lib/model';
 import {contractFields} from '../../lib/contrat';
+import {backupFileName,confirmedBackup,mayBackup,renderRoadbookBackup} from '../../lib/roadbook-backup';
 import './portal.css';
 type Screen='team'|'admin'|'client';
 type D={laboBirthday?:boolean;tasting?:boolean;ownerId?:string;leaderLabel?:string;planToReview?:boolean;canGo?:boolean;approvedAt?:string;approvedBy?:string;reopened?:boolean;ratios?:{kitchen:number;service:number;hosts:number;drivers:number};editable?:boolean;occasion?:string;title?:string;brochure?:string;custom?:boolean;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:{chauffeurs?:number;chefs:number;serveurs:number|null;maitreHotel:number};stage:'signature'|'signed'|'ready';guestSource?:{total?:number;label?:string};productionPlan?:{recipe?:string;catalogVersion?:number;label:string;unit:string;quantity:number;plannedDate?:string}[];id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string};
@@ -33,6 +34,8 @@ export default function Portal({screen}:{screen:Screen}){
  const [prodRows,setProdRows]=useState(3),[prodDirty,setProdDirty]=useState(false);
  const dossierPane=useRef<HTMLElement|null>(null);
  const dossiersRail=useRef<HTMLElement|null>(null);
+ const [backupFailed,setBackupFailed]=useState(false);
+ const backupInFlight=useRef(false);
  const [changed,setChanged]=useState<Record<string,string>>({});
  const d=data?.dossiers.find(x=>x.id===active)??(screen==='client'?data?.dossiers[0]:undefined);
  const [kind,setKind]=useState('Mariage'),[choice,setChoice]=useState(''),[mode,setMode]=useState('standard'),[formula,setFormula]=useState('À définir');
@@ -66,12 +69,12 @@ export default function Portal({screen}:{screen:Screen}){
    if(access.current)headers.Authorization='Bearer '+access.current;
    if(a)headers['Content-Type']='application/json';
    const r=await fetch('/api/traiteur',{cache:'no-store',credentials:screen==='client'?'omit':'same-origin',headers,method:a?'POST':'GET',body:a?JSON.stringify(a):undefined});
-   const j=await r.json() as Data & {error?:string};if(!r.ok)throw Error(j.error||'Le portail est temporairement indisponible.');
+   const j=await r.json() as Data & {error?:string};if(!r.ok)throw Object.assign(Error(j.error||'Le portail est temporairement indisponible.'),{httpStatus:r.status});
    if((screen==='admin'&&j.mode!=='admin')||(screen==='client'&&j.mode!=='client')||(screen==='team'&&j.mode==='client'))throw Error('Ce compte ne peut pas ouvrir cet espace.');
    return j as Data;
  }
  async function refresh(){
-  setError('');setNote('');try{const j=await call();setData(j);setStatus('ok');setChanged({});setPending(false);}
+  setError('');setNote('');try{const j=await call();setData(j);setStatus('ok');setChanged({});setPending(false);setBackupFailed(false);}
   catch(e){setError(e instanceof Error?e.message:'Chargement impossible.');setStatus('closed');}
  }
  useEffect(()=>{
@@ -84,24 +87,60 @@ export default function Portal({screen}:{screen:Screen}){
  },[screen]);
  useEffect(()=>{if(active&&screen!=='client'&&window.matchMedia('(max-width: 760px)').matches)dossierPane.current?.scrollIntoView({block:'start'});},[active,screen]);
  async function mutate(a:Record<string,unknown>,message='Enregistré.'){
-  if(busy)return false;setBusy(true);setError('');setNote('');
+  if(busy||backupInFlight.current)return false;setBusy(true);setError('');setNote('');
   try{
    const j=await call(d?{id:d.id,rev:d.rev,...a}:a);
    setData(j);if(a.type==='create'&&j.id){setActive(j.id);setFilter('Tous');setQuery('');setOverride(null);setProdRows(3);setTab('road');setLinkEvent('')}
    setInvite(j.invite?window.location.origin+j.invite:'');setProposal(null);
-   if(a.type==='edit'||a.type==='create'){setChanged({});setPending(false)}
+   if(a.type==='edit'||a.type==='create'){setChanged({});setPending(false);setBackupFailed(false)}
    setNote(message);return true;
   }catch(e){setError(e instanceof Error?e.message:'Enregistrement impossible.');return false}finally{setBusy(false)}
  }
+ function downloadBackup(snapshot:D,local:boolean){
+  const at=new Date();
+  const url=URL.createObjectURL(new Blob([renderRoadbookBackup(snapshot,{at,local})],{type:'application/pdf'}));
+  const link=document.createElement('a');link.href=url;link.download=backupFileName(at,local);
+  document.body.appendChild(link);
+  try{link.click()}finally{link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),60_000)}
+ }
+ async function saveBackup(){
+  if(!d||!mayBackup(d,screen)||busy||backupInFlight.current)return;
+  backupInFlight.current=true;setBusy(true);setError('');setNote('');setBackupFailed(false);
+  let saved:D|undefined, response:Data|undefined;
+  try{
+   const canonical=async (action?:object)=>{
+    const j=await call(action);
+    const current=j.dossiers.find(x=>x.id===d.id);
+    if(!mayBackup(current,j.mode))throw Object.assign(Error('Ce compte ne peut plus exporter ce dossier.'),{httpStatus:403});
+    response=j;return current;
+   };
+   saved=await confirmedBackup(d,changed,()=>canonical(),()=>canonical({id:d.id,rev:d.rev,type:'edit',fields:changed}));
+   if(response)setData(response);setChanged({});setPending(false);
+   downloadBackup(saved,false);
+   setNote('Version enregistrée vérifiée. Le téléchargement du PDF de secours a été lancé.');
+  }catch(e){
+   if(saved){setError('Le dossier est bien enregistré, mais le PDF n’a pas pu être téléchargé. Réessaie.');return}
+   const status=(e as {httpStatus?:number})?.httpStatus;
+   setBackupFailed(Object.keys(changed).length>0&&status!==401&&status!==403);
+   setError('Enregistrement en ligne non confirmé. '+(e instanceof Error?e.message:'Réessaie quand la connexion est disponible.'));
+  }finally{backupInFlight.current=false;setBusy(false)}
+ }
+ function saveLocalBackup(){
+  if(!d||!mayBackup(d,screen)||!backupFailed||!pending||busy||backupInFlight.current)return;
+  try{
+   downloadBackup({...d,values:{...d.values,...changed}},true);
+   setNote('Téléchargement de la copie locale lancé. Les saisies à l’écran ne sont pas confirmées sur le site.');
+  }catch{setError('Le PDF local n’a pas pu être téléchargé. Garde cet onglet ouvert : les saisies y sont toujours visibles.')}
+ }
  function set(k:string,v:string){setPending(true);setChanged(c=>({...c,[k]:v}));}
- function nav(to:typeof tab){if((pending||prodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer d’onglet ?'))return;setTab(to);setProdDirty(false);setChanged({});setPending(false);setProposal(null);setInvite('');setError('');setNote('')}
- function open(id:string){if((pending||prodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer de dossier ?'))return;setActive(id);setOverride(null);setProdRows(3);setProdDirty(false);setTab('road');setChanged({});setPending(false);setProposal(null);setInvite('');setError('');setNote('')}
+ function nav(to:typeof tab){if(backupInFlight.current)return;if((pending||prodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer d’onglet ?'))return;setTab(to);setProdDirty(false);setChanged({});setPending(false);setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
+ function open(id:string){if(backupInFlight.current)return;if((pending||prodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer de dossier ?'))return;setActive(id);setOverride(null);setProdRows(3);setProdDirty(false);setTab('road');setChanged({});setPending(false);setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
  function field(f:Field){
   if(!d)return null;
   const current=changed[f.id]??d.values[f.id]??'';
   const locked=d.locks.includes(f.id);
   const fixed=Boolean(d.linkedEventId&&['date','place'].includes(f.id)&&!(f.id==='place'&&administrator&&d.planningSource&&!d.values.place));
-  const inactive=fixed||d.status!=='draft'||!writeAllowed||(locked&&!administrator);
+  const inactive=busy||fixed||d.status!=='draft'||!writeAllowed||(locked&&!administrator);
   if(f.kind==='checklist'){
    const catalog=cocktailFor(changed.formula??d.values.formula??'');
    const selected=[...new Set(split(current))];
@@ -207,9 +246,14 @@ export default function Portal({screen}:{screen:Screen}){
       {tab==='culinary'&&<p>Indiquez les choix du devis. Les quantités, options et tarifs définitifs sont à confirmer avec Le Cercle.</p>}
       {tab==='road'&&d.guestSource&&<p className="pc-note"><strong>Convives prévus (tableau des prestations) : </strong>{d.guestSource.total??'À confirmer'}{d.guestSource.label&&d.guestSource.label!==String(d.guestSource.total??'')?' · '+d.guestSource.label:''}</p>}
       <form onSubmit={save}><div className="pc-grid">{(tab==='road'?road.filter(f=>!f.id.startsWith('part')):culinary).map(field)}
-       {tab==='road'&&<><label className="pc-confirm-contract pc-wide"><input type="checkbox" checked={separate} disabled={!writeAllowed||d.status!=='draft'} onChange={e=>{setOverride(e.target.checked?d.id:'');if(!e.target.checked)for(const p of parts)if((changed[p.id]??d.values[p.id])&&!d.locks.includes(p.id))set(p.id,'')}}/>Effectif différent selon les temps forts</label>
+       {tab==='road'&&<><label className="pc-confirm-contract pc-wide"><input type="checkbox" checked={separate} disabled={busy||!writeAllowed||d.status!=='draft'} onChange={e=>{setOverride(e.target.checked?d.id:'');if(!e.target.checked)for(const p of parts)if((changed[p.id]??d.values[p.id])&&!d.locks.includes(p.id))set(p.id,'')}}/>Effectif différent selon les temps forts</label>
        {separate&&<><small className="pc-wide">Renseignez les parties concernées. L’équipe est calculée sur le plus grand effectif précisé. Sans précision, le total du dossier s’applique.</small>{parts.map(field)}</>}</>}</div>
-       {writeAllowed&&d.status==='draft'&&<button className="pc-primary" disabled={busy||!pending}>Enregistrer les modifications</button>}
+       <div className="pc-actions">
+        {writeAllowed&&d.status==='draft'&&<button className="pc-primary" disabled={busy||!pending}>Enregistrer les modifications</button>}
+        {mayBackup(d,screen)&&<button type="button" disabled={busy} onClick={()=>void saveBackup()}>Sauvegarder l’entretien</button>}
+        {mayBackup(d,screen)&&backupFailed&&pending&&<button type="button" disabled={busy} onClick={saveLocalBackup}>Télécharger le PDF local non enregistré</button>}
+       </div>
+       {mayBackup(d,screen)&&<p className="pc-note">{backupFailed&&pending?'Les saisies sont encore à l’écran. Télécharge la copie locale avant de recharger ou de quitter le dossier.':'Enregistre les modifications en cours, puis télécharge un PDF de secours confidentiel.'}</p>}
       </form>
       {proposal&&screen==='client'&&<form className="pc-proposal" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'propose',field:proposal,value:f.get('value')},'Proposition enregistrée pour Le Cercle.')}}><label>Proposition : {label(proposal)}<input name="value" required maxLength={230} defaultValue={d.values[proposal]||''}/></label><button className="pc-primary" disabled={busy}>Envoyer la proposition</button></form>}
      </Card>}
