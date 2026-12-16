@@ -1,11 +1,11 @@
 import {transition,eventDates,dateInLaboWindow,blankRoadbook,staffingTargets,type State,type Event,type PlanningStage,type StaffingNeeds} from './model';
-import {allFields,formulas} from './portal-fields';
+import {allFields,formulas,offers,occasions,brochures,dossierFields} from './portal-fields';
 import {createContract,type Contract} from './contrat.ts';
-export type Actor={key:string;label:string;admin:boolean;staff:boolean;caseId?:string;slot?:'a'|'b'};
+export type Actor={leader?:boolean;key:string;label:string;admin:boolean;staff:boolean;caseId?:string;slot?:'a'|'b'};
 type Key={digest:string;expires:string};
 type Entry={id:string;at:string;by:string;text:string};
 type Suggestion={id:string;at:string;by:string;field:string;value:string;status:'open'|'accepted'|'rejected'};
-export type Dossier={id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';linkedEventId?:string;eventId?:string;goAt?:string;signedAt?:string;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:StaffingNeeds;productionPlan?:{label:string;unit:string;quantity:number;plannedDate?:string}[];keys:Partial<Record<'a'|'b',Key>>;events:Entry[];proposals:Suggestion[];accord:Partial<Record<'a'|'b',string>>;contracts?:Contract[];planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string}};
+export type Dossier={ownerId?:string;occasion?:string;title?:string;brochure?:string;custom?:boolean;id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';linkedEventId?:string;eventId?:string;goAt?:string;signedAt?:string;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:StaffingNeeds;productionPlan?:{label:string;unit:string;quantity:number;plannedDate?:string}[];keys:Partial<Record<'a'|'b',Key>>;events:Entry[];proposals:Suggestion[];accord:Partial<Record<'a'|'b',string>>;contracts?:Contract[];planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string}};
 export type PortalState=State&{catering?:Dossier[];portalOptions?:State['portalOptions']};
 
 export class PortalError extends Error{constructor(message:string,public status=400){super(message)}}
@@ -21,9 +21,14 @@ export function eventPlanningStage(s:PortalState,id:string):PlanningStage|undefi
  const d=(s.catering??[]).find(d=>d.status!=='archived'&&(d.eventId===id||d.linkedEventId===id));return d?planningStage(d):undefined;
 }
 const todayParis=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+function targets(d:Dossier,n:number|undefined){
+ if(!d.brochure||d.brochure==='Traiteur')return staffingTargets(n);
+ const kitchenOnly=['Atelier team building','Concours culinaire'].includes(d.values.formula);
+ return {chefs:n?Math.ceil(n/40):1,serveurs:kitchenOnly?0:n?Math.ceil(n/25):null,maitreHotel:0};
+}
 export function openStaffingMissions(s:PortalState,d:Dossier,a:Actor){
  const ev=s.events.find(e=>e.id===(d.eventId||d.linkedEventId));requirePortal(ev,'Prestation introuvable.',404);
- const t=d.staffingNeeds??staffingTargets(count(d.values,d)||ev.guests);
+ const t=d.staffingNeeds??targets(d,count(d.values,d)||ev.guests);
  const roles=[{key:'chef',role:'Chef leader',capacity:t.chefs,matches:['chef leader','chef']},{key:'service',role:'Service',capacity:t.serveurs,matches:['service','serveur','serveuse']},{key:'mh',role:'Maître d’hôtel',capacity:t.maitreHotel,matches:['maitre d’hotel','maitre d\'hotel']}];
  const today=todayParis();
  const dates=[...new Set(eventDates(ev))].filter(date=>date>=today);let changed=0;
@@ -60,23 +65,28 @@ function signDossier(s:PortalState,d:Dossier,a:Actor){
   requirePortal(safeDate(date)&&place,'Renseigner la date et le lieu avant de préparer l’équipe.');
   requirePortal(!s.events.some(e=>eventDates(e).includes(date)&&fold(e.place)===fold(place)),'Ce lieu est déjà au planning à cette date. Rattacher le dossier au bon événement.',409);
   requirePortal(!s.workshops.some(w=>w.atLabo&&dateInLaboWindow(w.date,date)),'Conflit Labo avec un atelier sur la période J−3 à J+2.',409);
-  ev={id:crypto.randomUUID(),date,place,name:name(d),guests:count(d.values,d),budget:0,lat:null,lng:null,formula:d.values.formula==='À définir'?undefined:d.values.formula};
+  ev={id:crypto.randomUUID(),date,place,name:name(d),guests:count(d.values,d),budget:0,lat:null,lng:null,formula:d.values.customTitle|| (d.values.formula==='À définir'?undefined:d.values.formula)};
   s.events.push(ev);s.roadbooks.push(blankRoadbook(ev.id));
  }
- d.signedAt=now();d.linkedEventId=ev.id;d.eventId=ev.id;d.staffingNeeds=staffingTargets(count(d.values,d)||ev.guests);
+ d.signedAt=now();d.linkedEventId=ev.id;d.eventId=ev.id;d.staffingNeeds=targets(d,count(d.values,d)||ev.guests);
  add(d,a,'Signature enregistrée ; équipe à constituer, sans production');
  openStaffingMissions(s,d,a);
 }
-const names=(d:Dossier)=>d.names.join(' et ');
-const name=(d:Dossier)=>d.planningSource?.title||'Mariage de '+names(d);
+const names=(d:Dossier)=>d.names.filter(Boolean).join(' et ');
+const name=(d:Dossier)=>d.title||d.planningSource?.title||'Mariage de '+names(d);
 const pending=(d:Dossier)=>d.proposals.some(p=>p.status==='open');
-function fieldValue(key:string,val:unknown){
+function fieldValue(key:string,val:unknown,d?:Dossier){
  const f=fieldMap.get(key);requirePortal(f,'Champ inconnu.');
  const v=safeText(val,f.kind==='long'||f.kind==='checklist'?1400:230);
  if(f.kind==='date'&&(v||f.required))requirePortal(safeDate(v),'La date est invalide.');
  if(f.kind==='time'&&v)requirePortal(/^([01]\d|2[0-3]):[0-5]\d$/.test(v),'Horaire invalide.');
  if(f.kind==='number'&&v)requirePortal(/^\d{1,4}$/.test(v)&&Number(v)<=2000,'Effectif invalide.');
- if(f.kind==='menu')requirePortal(formulas.includes(v),'Formule inconnue.');
+ if(d){
+  const fields=dossierFields(!d.occasion||d.occasion==='Mariage',!!d.custom);
+  requirePortal([...fields.road,...fields.culinary].some(x=>x.id===key),'Champ indisponible pour cette prestation.');
+  if(key==='customTitle'||key==='customDetails')requirePortal(v,'Préciser la prestation personnalisée.');
+ }
+ if(f.kind==='menu')requirePortal(offers(d?.brochure).includes(v),'Formule inconnue.');
  if(f.required)requirePortal(v,'Ce champ est obligatoire.');
  return v;
 }
@@ -88,12 +98,14 @@ export function accessOptions(s:PortalState){
   return (e?eventDates(e):[d.values.date]).map(date=>({id:d.id,date,name:e?.name||name(d),eventId:e?.id}));
  });
 }
-export function publicTeamState(s:PortalState){const {catering,portalOptions:__,seedArchive:___,portalStages:____,portalNeeds:_____,...state}=s as PortalState&{seedArchive?:unknown};const portalStages=Object.fromEntries((catering??[]).filter(d=>d.status!=='archived'&&(d.eventId||d.linkedEventId)).map(d=>[d.eventId||d.linkedEventId,planningStage(d)]));const portalNeeds=Object.fromEntries((catering??[]).filter(d=>d.status!=='archived'&&planningStage(d)!=='signature'&&(d.eventId||d.linkedEventId)).map(d=>[d.eventId||d.linkedEventId,d.staffingNeeds??staffingTargets(count(d.values,d)||s.events.find(e=>e.id===(d.eventId||d.linkedEventId))?.guests)]));return {...state,portalStages,portalNeeds,portalOptions:accessOptions(s)}}
+export function publicTeamState(s:PortalState){const {catering,portalOptions:__,seedArchive:___,portalStages:____,portalNeeds:_____,...state}=s as PortalState&{seedArchive?:unknown};const portalStages=Object.fromEntries((catering??[]).filter(d=>d.status!=='archived'&&(d.eventId||d.linkedEventId)).map(d=>[d.eventId||d.linkedEventId,planningStage(d)]));const portalNeeds=Object.fromEntries((catering??[]).filter(d=>d.status!=='archived'&&planningStage(d)!=='signature'&&(d.eventId||d.linkedEventId)).map(d=>[d.eventId||d.linkedEventId,d.staffingNeeds??targets(d,count(d.values,d)||s.events.find(e=>e.id===(d.eventId||d.linkedEventId))?.guests)]));return {...state,portalStages,portalNeeds,portalOptions:accessOptions(s)}}
 export function view(s:PortalState,a:Actor){
- const ds=(s.catering??[]).filter(d=>a.admin||a.caseId===d.id||(a.staff&&d.status==='confirmed'));
- return {teamEvents:a.admin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{
-   const {keys,events,proposals,contracts,planningSource,productionPlan,staffingNeeds,missionsOpenedAt,staffingAlerts,...rest}=d;
-   return {...rest,stage:planningStage(d),missionsOpenedAt:a.admin?missionsOpenedAt:undefined,staffingAlerts:a.admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:a.admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.admin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:a.admin?events:[],proposals:a.admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:a.admin?{a:keys.a?.expires,b:keys.b?.expires}:undefined};
+ const manages=(d:Dossier)=>a.admin||(a.leader&&a.key===d.ownerId);
+ const ds=(s.catering??[]).filter(d=>manages(d)||a.caseId===d.id||(a.staff&&d.status==='confirmed'));
+ return {leader:!!a.leader,teamEvents:a.admin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{
+   const admin=manages(d);
+   const {ownerId,keys,events,proposals,contracts,planningSource,productionPlan,staffingNeeds,missionsOpenedAt,staffingAlerts,...rest}=d;
+   return {...rest,editable:!!admin,stage:planningStage(d),missionsOpenedAt:admin?missionsOpenedAt:undefined,staffingAlerts:admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.admin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:admin?events:[],proposals:admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:admin?{a:keys.a?.expires,b:keys.b?.expires}:undefined};
  })};
 }
 export function actorFromDigest(s:PortalState,digest:string,at=now()):Actor|undefined{
@@ -141,19 +153,37 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   return {state:s,id:undefined};
  }
  if(action.type==='create'){
-  requirePortal(actor.admin,'Accès administrateur requis.',403);
+  requirePortal(actor.admin||actor.leader,'Accès administrateur requis.',403);
   requirePortal(ds.filter(x=>x.status!=='archived').length<200,'Limite de dossiers actifs atteinte.');
-  const a=safeText(action.a,80),b=safeText(action.b,80);
-  requirePortal(a&&b,'Renseigner les deux prénoms.');
+  const kind=action.kind??'Mariage',wedding=kind==='Mariage';
+  requirePortal(occasions.includes(kind),'Type d’événement inconnu.');
+  const occasion=kind==='Autre événement'?safeText(action.occasion??'',80):kind;
+  const brochure=kind==='Autre événement'?action.brochure:brochures[occasions.indexOf(kind)];
+  requirePortal(occasion&&brochures.includes(brochure)&&(kind!=='Autre événement'||!occasions.includes(occasion)),'Préciser l’événement et sa plaquette.');
+  const title=wedding?undefined:safeText(action.title??'',120);
+  const a=safeText(action.a??'',80),b=safeText(action.b??'',80);
+  requirePortal(wedding?a&&b:title&&a,wedding?'Renseigner les deux prénoms.':'Indiquer un titre et un contact.');
+  const mode=action.mode??'standard',custom=mode!=='standard';
+  requirePortal(['standard','copy','blank'].includes(mode),'Mode inconnu.');
+  const formula=mode==='blank'?'Sur mesure':action.formula??'À définir';
+  requirePortal(offers(brochure).includes(formula)&&(mode!=='copy'||!['À définir','Sur mesure'].includes(formula)),'Formule inconnue.');
+  const extra:Record<string,string>={};
+  if(custom){
+   extra.customTitle=fieldValue('customTitle',action.customTitle??'');
+   extra.customDetails=fieldValue('customDetails',action.customDetails??'');
+   requirePortal(extra.customTitle&&extra.customDetails,'Nommer et décrire la prestation personnalisée.');
+  }
+  requirePortal(!action.eventId||actor.admin,'Rattachement réservé au responsable.',403);
   const linked=action.eventId? s.events.find(e=>e.id===action.eventId):undefined;
   requirePortal(!action.eventId||linked,'Prestation introuvable.',404);
   requirePortal(!linked||!ds.some(x=>x.status!=='archived'&&(x.linkedEventId===linked.id||x.eventId===linked.id)),'Un dossier est déjà associé à cette prestation.',409);
   const date=fieldValue('date',linked?.date??action.date),place=fieldValue('place',linked?.place??action.place);
-  requirePortal(!ds.some(x=>x.status!=='archived'&&x.values.date===date&&x.names[0]===a&&x.names[1]===b),'Ce dossier existe déjà.',409);
-  const d:Dossier={id:crypto.randomUUID(),rev:1,names:[a,b],locks:['date','place','formula'],values:{date,place,formula:'À définir'},status:'draft',linkedEventId:linked?.id,keys:{},events:[],proposals:[],accord:{}};
+  requirePortal(!ds.some(x=>x.status!=='archived'&&x.values.date===date&&(title?x.title===title:x.names[0]===a&&x.names[1]===b)),'Ce dossier existe déjà.',409);
+  const d:Dossier={id:crypto.randomUUID(),rev:1,ownerId:actor.key,occasion,title,brochure,custom,names:[a,b],locks:['date','place','formula',...Object.keys(extra)],values:{date,place,formula,...extra},status:'draft',linkedEventId:linked?.id,keys:{},events:[],proposals:[],accord:{}};
   add(d,actor,linked?'Dossier lié à une prestation existante':'Dossier créé ; option au planning');ds.push(d);return {state:s,id:d.id};
  }
  const d=ds.find(x=>x.id===action.id);
+ if(actor.leader&&d?.ownerId===actor.key&&action.type!=='contract')actor={...actor,admin:true};
  requirePortal(d&&(actor.admin||actor.caseId===d.id)&&d.status!=='archived','Dossier introuvable.',404);
  requirePortal(action.rev===d.rev,'Le dossier a changé. Recharge les données avant d’enregistrer.',409);
  if(action.type==='issue'||action.type==='revoke'){
@@ -196,7 +226,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   }else if(action.type==='edit'){
    requirePortal(action.fields&&typeof action.fields==='object'&&!Array.isArray(action.fields),'Modifications invalides.');
    const list=Object.entries(action.fields);requirePortal(list.length<=allFields.length,'Modifications invalides.');
-   for(const [k,v] of list){requirePortal(actor.admin||!d.locks.includes(k),'Ce champ est verrouillé.',403);update(d,k,fieldValue(k,v),actor);}
+   for(const [k,v] of list){requirePortal(actor.admin||!d.locks.includes(k),'Ce champ est verrouillé.',403);update(d,k,fieldValue(k,v,d),actor);}
   }else if(action.type==='lock'){
    requirePortal(actor.admin,'Accès administrateur requis.',403);requirePortal(fieldMap.has(action.field),'Champ inconnu.');requirePortal(!d.linkedEventId||!['date','place'].includes(action.field),'Champ fixé par le planning.',409);
    if(d.locks.includes(action.field)){d.locks=d.locks.filter(k=>k!==action.field);add(d,actor,'Champ déverrouillé : '+fieldMap.get(action.field)!.label)}
@@ -204,7 +234,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   }else if(action.type==='propose'){
    requirePortal(!actor.staff&&actor.caseId===d.id&&d.locks.includes(action.field)&&(!d.linkedEventId||!['date','place'].includes(action.field)),'Proposition indisponible.',403);
    requirePortal(d.proposals.filter(p=>p.status==='open').length<50&&d.proposals.length<200,'Trop de propositions sur ce dossier.');
-   const val=fieldValue(action.field,action.value);
+   const val=fieldValue(action.field,action.value,d);
    requirePortal(val!==d.values[action.field],'La valeur est déjà renseignée.');
    d.proposals.push({id:crypto.randomUUID(),at:now(),by:actor.key,field:action.field,value:val,status:'open'});
    add(d,actor,'Proposition : '+fieldMap.get(action.field)!.label);
@@ -212,7 +242,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    requirePortal(actor.admin,'Accès administrateur requis.',403);
    const p=d.proposals.find(p=>p.id===action.proposal&&p.status==='open');requirePortal(p,'Proposition introuvable.');
    requirePortal(typeof action.accept==='boolean','Décision invalide.');
-   if(action.accept)update(d,p.field,fieldValue(p.field,p.value),actor);
+   if(action.accept)update(d,p.field,fieldValue(p.field,p.value,d),actor);
    p.status=action.accept?'accepted':'rejected';add(d,actor,'Proposition '+(action.accept?'acceptée':'refusée')+' : '+fieldMap.get(p.field)!.label);
   }else if(action.type==='archive'){
    requirePortal(actor.admin,'Accès administrateur requis.',403);requirePortal(!d.signedAt,'Un dossier signé ne peut pas être archivé comme un brouillon.',409);d.keys={};d.status='archived';add(d,actor,'Dossier archivé, option retirée');
@@ -220,7 +250,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    requirePortal(actor.admin,'Accès administrateur requis.',403);requirePortal(!pending(d),'Arbitrer les propositions avant de valider.');
    requirePortal(d.signedAt,'Enregistrer la signature avant de valider l’ordonnancement.',409);
    requirePortal(d.productionPlan?.length||action.noProduction===true,'Préparer les lignes de production ou confirmer qu’il n’y a pas de production au Labo.',409);
-   const v=d.values;requirePortal(count(v,d)>0&&v.welcome&&v.dinner,'Indiquer les effectifs et les horaires d’accueil et de dîner avant le GO.');
+   const v=d.values;requirePortal(count(v,d)>0&&v.welcome&&(d.title||v.dinner),d.title?'Indiquer les effectifs et le début de prestation.':'Indiquer les effectifs et les horaires d’accueil et de dîner avant le GO.');
    // Reuse the live conflict guard, including the staff Labo buffer, without an extra write.
    const linked=d.linkedEventId?s.events.find(e=>e.id===d.linkedEventId):undefined;
    requirePortal(!d.linkedEventId||linked,'La prestation liée n’existe plus.',409);
@@ -231,6 +261,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
     s=transition(s,{type:'event',name:name(d),date:v.date,place:v.place,guests:count(v,d),staffing:[]}) as PortalState;
    }
    const event=linked||s.events.at(-1)!;
+   if(d.occasion&&(v.customTitle||v.formula!=='À définir'))event.formula=v.customTitle||v.formula;
    const stored=s.catering!.find(x=>x.id===d.id)!;
    const rb=s.roadbooks.find(b=>b.event===event.id)!;
    rb.clients=names(d);if(v.planner)rb.planner=v.planner;
@@ -238,8 +269,8 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    assignFilled(rb.comments,{vaisselle:v.tableware||'',nappages:v.linen||'',deco:v.decor||'',prestataire:v.external||'',planB:v.planB||'',
     camion:v.access||'',autres:[v.notes,v.council?'RDV Le Cercle : '+v.council:'', (breakdown(v)?[['Adultes',v.adults],['Enfants',v.children],['Prestataires',v.providers]].filter(([,n])=>n).map(([label,n])=>label+' : '+n).join(' · '):d.planningSource?.guests?'Convives (tableau des prestations) : '+d.planningSource.guests:'')].filter(Boolean).join('\n')});
    const join=(...keys:string[])=>keys.map(k=>v[k]).filter(Boolean).join(' · ');
-   assignFilled(rb.food,{welcomer:join('soft'),cocktail:join('bites','wine','station'),diner:join('formula','starter','main','sides','cheese'),gateau:join('dessert'),brunch:join('brunch'),aSavoir:join('diet','portions')});
-   const clientTimeline=[['Mairie','mairie'],['Cérémonie','ceremony'],['Photos','photo'],['Accueil','welcome'],['Cocktail','cocktail'],['Animation','stationTime'],['Dîner','dinner'],['Dessert','cakeTime'],['Bal','dance'],['Bar de nuit','night'],['Brunch','brunchTime']]
+   assignFilled(rb.food,{welcomer:join('soft'),cocktail:join('bites','wine','station'),diner:join('customTitle','customDetails','formula','starter','main','sides','cheese'),gateau:join('dessert'),brunch:join('brunch'),aSavoir:join('diet','portions')});
+   const clientTimeline=[['Mairie','mairie'],['Cérémonie','ceremony'],['Photos','photo'],[d.title?'Début de prestation':'Accueil','welcome'],['Cocktail','cocktail'],['Animation','stationTime'],['Dîner','dinner'],['Dessert','cakeTime'],['Bal','dance'],['Bar de nuit','night'],['Brunch','brunchTime']]
     .filter(([,k])=>v[k]).map(([label,k])=>({label,time:v[k],note:''}));
    if(linked){
     for(const entry of clientTimeline){const old=rb.timeline.find(t=>t.label.toLowerCase()===entry.label.toLowerCase());if(old)old.time=entry.time;else rb.timeline.push(entry);}
@@ -248,14 +279,14 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
     const id='traiteur-prod-'+stored.id+'-'+i;
     if(!s.production.some(x=>x.id===id))s.production.push({...p,id,event:event.id,recipe:'',done:false,doneBy:null});
    }
-   stored.staffingNeeds=staffingTargets(count(v,d)||event.guests);stored.status='confirmed';stored.eventId=event.id;stored.goAt=now();stored.rev++;add(stored,actor,'Ordonnancement validé ; plan de production transmis au Labo');
+   stored.staffingNeeds=targets(d,count(v,d)||event.guests);stored.status='confirmed';stored.eventId=event.id;stored.goAt=now();stored.rev++;add(stored,actor,'Ordonnancement validé ; plan de production transmis au Labo');
    return {state:s,id:d.id};
   }else throw new PortalError('Action inconnue.');
  }
  // Les modifications directes et les propositions acceptées passent par la même comparaison.
  const previous=input.catering?.find(item=>item.id===d.id);
- if(d.signedAt&&previous&&['adults','children','providers'].some(k=>previous.values[k]!==d.values[k])){
-  d.staffingNeeds=staffingTargets(count(d.values,d)||s.events.find(e=>e.id===(d.eventId||d.linkedEventId))?.guests);
+ if(d.signedAt&&previous&&['adults','children','providers','formula'].some(k=>previous.values[k]!==d.values[k])){
+  d.staffingNeeds=targets(d,count(d.values,d)||s.events.find(e=>e.id===(d.eventId||d.linkedEventId))?.guests);
   openStaffingMissions(s,d,actor);
  }
  d.rev++;return {state:s,id:d.id};
