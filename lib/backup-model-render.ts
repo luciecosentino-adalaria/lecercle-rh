@@ -83,7 +83,7 @@ function placeCeremonyCheckbox(doc:PDFDocument){
 
 export async function renderBackupModel(template:ArrayBuffer|undefined,d:ModelSnapshot,{at,local=false,kind}:{at:Date;local?:boolean;kind:BackupKind}){
  const formula=backupFormula(d);
- const doc=template?await PDFDocument.load(template):kind==='culinary'&&backupTemplateKey(kind,formula)==='culinary-generic'?await genericCulinary(formula):undefined;
+ const doc=template?await PDFDocument.load(template):kind==='culinary'&&backupTemplateKey(kind,formula,d.values.gaiaVariant??'')==='culinary-generic'?await genericCulinary(formula):undefined;
  if(!doc)throw Error('Modèle PDF indisponible.');
  const font=await doc.embedFont(StandardFonts.Helvetica),display=await doc.embedFont(StandardFonts.TimesRomanBold),form=doc.getForm();
  const widgets:CulinaryWidget[]=[];

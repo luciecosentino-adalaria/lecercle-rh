@@ -5,8 +5,9 @@ export function backupFormula(d:{values:Record<string,string>;planningSource?:{f
  const value=d.values.formula?.trim();
  return value&&value!=='À définir'?value:d.planningSource?.formula?.trim()||value||'À définir';
 }
-export function backupTemplateKey(kind:BackupKind,formula:string){
+export function backupTemplateKey(kind:BackupKind,formula:string,gaiaVariant?:string){
  if(kind==='roadbook')return 'roadbook';
  const key=slug(formula);
+ if(key==='gaia'&&gaiaVariant!==undefined)return gaiaVariant==='symbiose'?'symbiose':gaiaVariant==='vegetale'?'gaia':'culinary-generic';
  return slugs.has(key)?key:'culinary-generic';
 }

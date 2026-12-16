@@ -44,7 +44,7 @@ export async function GET(req:Request){
    const id=params.get('dossier');
    const dossier=x.state.catering?.find(d=>d.id===id&&d.status!=='archived');
    if(!x.user.staff||!dossier||!managesDossier(x.user,dossier))return send({error:'Modèle réservé au responsable du dossier.'},403);
-   const key=backupTemplateKey(model,backupFormula(dossier));
+   const key=backupTemplateKey(model,backupFormula(dossier),dossier.values.gaiaVariant??'');
    if(key==='culinary-generic')return send({error:'Pas de modèle de plaquette pour cette formule.'},404);
    const pdf=await blankBackupTemplate(env.DB,key);
    if(!pdf)return send({error:'Modèle PDF indisponible.'},404);
