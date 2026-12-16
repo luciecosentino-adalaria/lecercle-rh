@@ -1,0 +1,18 @@
+.workshop-history>.actions,.workshop-days{margin-bottom:20px}
+.workshop-history>.actions button[aria-pressed=true],.workshop-days button[aria-pressed=true]{background:#533e1e;color:white;border-color:#533e1e}
+.workshop-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center}
+.workshop-days strong{font-size:14px;padding-block:6px}
+.workshop-days button{display:block;min-width:0;min-height:78px;text-align:left;padding:8px;background:#fff2cf;color:#533e1e}
+.workshop-days button:disabled{background:#f7f7f7;color:#787878;opacity:1;cursor:default}
+.workshop-days button span{float:right;border-radius:20px;padding:1px 6px;font-size:12px;background:#99721e;color:white}
+.workshop-days small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:8px;font-size:13px}
+.workshop-history .panelhead,.workshop-history .toolbar{flex-wrap:wrap}
+.workshop-history .panelhead>*{min-width:0;overflow-wrap:anywhere}
+@media(max-width:720px){
+ .workshop-history>.panel{padding:10px}
+ .workshop-days{gap:3px}
+ .workshop-days button{padding:3px;text-align:center;min-height:52px}
+ .workshop-days button span{display:block;float:none;width:21px;margin:2px auto}
+ .workshop-days small{display:none}
+ .workshop-days strong{font-size:12px}
+}
