@@ -1,4 +1,4 @@
-import {addDays,initialState,blankRoadbook,type Event,type State} from './model';
+import {initialState,isLaboBirthday,laboConflictForPrestation,blankRoadbook,type Event,type State} from './model';
 import {PortalError,type PortalState} from './portal';
 export type ImportedRow={source:string;dates:string[];name:string;place:string;formula:string;guests:number|null;guestLabel:string;hours:string};
 type SeedArchive={at:string;events:Event[];missions:State['missions'];checklists:State['checklists'];roadbooks:State['roadbooks'];trips:State['trips'];clocks:State['clocks'];production:State['production'];availability:State['availability'];expenses:State['expenses']};
@@ -41,7 +41,8 @@ function planRow(s:ImportState,row:ImportedRow):ImportAction{
  }
  const sameName=s.events.some(e=>(e.dates??[e.date]).some(d=>row.dates.includes(d))&&fn(e.name)===name);
  if(sameName)return {row,change:'review',note:'Libellé très proche à la même date. À rapprocher manuellement.'};
- const conflict=s.workshops.some(w=>w.atLabo&&row.dates.some(d=>w.date>=addDays(d,-3)&&w.date<=addDays(d,2)));
+ if(isLaboBirthday(row))return {row,change:'review',note:'Anniversaire au Labo : créer un atelier sur le créneau réel, pas une prestation.'};
+ const conflict=row.dates.some(date=>laboConflictForPrestation(s,date));
  if(conflict&&row.dates.some(d=>d>=new Date().toISOString().slice(0,10)))return {row,change:'review',note:'Un atelier au Labo occupe la période J−4 à J+2.'};
  return {row,change:'add'};
 }

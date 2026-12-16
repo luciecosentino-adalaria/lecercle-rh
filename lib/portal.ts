@@ -1,4 +1,4 @@
-import {transition,eventDates,addDays,LABO_BUFFER,dateInLaboWindow,blankRoadbook,staffingTargets,type State,type Event,type PlanningStage,type StaffingNeeds} from './model';
+import {transition,eventDates,addDays,LABO_BUFFER,dateInLaboWindow,isLaboBirthday,importedLaboBirthdays,laboConflictForPrestation,blankRoadbook,staffingTargets,type State,type Event,type PlanningStage,type StaffingNeeds} from './model';
 import {allFields,formulas,offers,parts,occasions,brochures,dossierFields} from './portal-fields';
 import {createContract,type Contract} from './contrat.ts';
 export type Actor={siteAdmin?:boolean;leader?:boolean;key:string;label:string;admin:boolean;staff:boolean;caseId?:string;slot?:'a'|'b'};
@@ -36,8 +36,12 @@ function targets(d:Dossier,n:number|undefined){
  return {chefs:n?Math.ceil(n/40):1,serveurs:kitchenOnly?0:n?Math.ceil(n/25):null,maitreHotel:0};
 }
 // Mise en place is separate from staffing at the venue and from the kitchen GO.
+function birthdayDossier(s:PortalState,d:Dossier){
+ const event=s.events.find(e=>e.id===(d.eventId||d.linkedEventId));
+ return isLaboBirthday({name:name(d),place:d.values.place??''})||!!event&&isLaboBirthday(event);
+}
 function laboPrepCandidates(s:PortalState,d:Dossier,today:string){
- if(isTasting(d)||!d.signedAt||d.status==='archived')return [];
+ if(isTasting(d)||birthdayDossier(s,d)||!d.signedAt||d.status==='archived')return [];
  const event=s.events.find(e=>e.id===(d.eventId||d.linkedEventId));
  if(!event)return [];
  const first=eventDates(event).filter(safeDate).sort()[0];
@@ -45,7 +49,7 @@ function laboPrepCandidates(s:PortalState,d:Dossier,today:string){
  const covered=new Set(s.missions.filter(m=>m.event===event.id&&fold(m.role)==='mise en place').map(m=>m.date));
  return Array.from({length:LABO_BUFFER.before},(_,i)=>addDays(first,i-LABO_BUFFER.before))
   .filter(date=>date>=today&&!covered.has(date))
-  .map(date=>({date,eventId:event.id,blocked:s.workshops.some(w=>w.atLabo&&w.date===date)}));
+  .map(date=>({date,eventId:event.id,blocked:s.workshops.some(w=>w.atLabo&&w.date===date)||importedLaboBirthdays(s,date).length>0}));
 }
 function syncLaboPrep(s:PortalState,d:Dossier,a:Actor,today:string){
  const missing=laboPrepCandidates(s,d,today).filter(x=>!x.blocked);
@@ -61,7 +65,7 @@ function laboPrepSummary(s:PortalState){
  return {missing:[...planned.values()].filter(x=>!x).length,blocked:[...planned.values()].filter(Boolean).length};
 }
 export function openStaffingMissions(s:PortalState,d:Dossier,a:Actor){
- if(isTasting(d))return 0;
+ if(isTasting(d)||birthdayDossier(s,d))return 0;
  const ev=s.events.find(e=>e.id===(d.eventId||d.linkedEventId));requirePortal(ev,'Prestation introuvable.',404);
  const t=d.staffingNeeds??targets(d,count(d.values,d)||ev.guests);
  const roles=[{key:'driver',role:'Service chauffeur',capacity:t.chauffeurs??0,matches:['service chauffeur']},{key:'chef',role:'Chef leader',capacity:t.chefs,matches:['chef leader','chef']},{key:'service',role:'Service',capacity:t.serveurs,matches:['service','serveur','serveuse']},{key:'mh',role:'Maître d’hôtel',capacity:t.maitreHotel,matches:['maitre d’hotel','maitre d\'hotel']}];
@@ -94,13 +98,14 @@ export function openStaffingMissions(s:PortalState,d:Dossier,a:Actor){
 }
 function signDossier(s:PortalState,d:Dossier,a:Actor){
  requirePortal(!isTasting(d),'Une dégustation offerte ne nécessite pas de signature.',409);
+ requirePortal(!birthdayDossier(s,d),'Créer les anniversaires au Labo dans Ateliers, sur leur créneau réel.',409);
  requirePortal(d.status==='draft'&&!d.signedAt,'Ce dossier n’est plus en cours de signature.',409);
  let ev=s.events.find(e=>e.id===(d.linkedEventId||d.eventId));
  if(!ev){
   const {date,place}=d.values;
   requirePortal(safeDate(date)&&place,'Renseigner la date et le lieu avant de préparer l’équipe.');
   requirePortal(!s.events.some(e=>eventDates(e).includes(date)&&fold(e.place)===fold(place)),'Ce lieu est déjà au planning à cette date. Rattacher le dossier au bon événement.',409);
-  requirePortal(!s.workshops.some(w=>w.atLabo&&dateInLaboWindow(w.date,date)),'Conflit Labo avec un atelier sur la période J−4 à J+2.',409);
+  requirePortal(!laboConflictForPrestation(s,date),'Conflit Labo avec un atelier sur la période J−4 à J+2.',409);
   ev={id:crypto.randomUUID(),date,place,name:name(d),guests:count(d.values,d),budget:0,lat:null,lng:null,formula:d.values.customTitle|| (d.values.formula==='À définir'?undefined:d.values.formula)};
   s.events.push(ev);s.roadbooks.push(blankRoadbook(ev.id));
  }
@@ -143,7 +148,7 @@ export function view(s:PortalState,a:Actor,leaders:LeaderRef[]=[]){
  return {leader:!!a.leader,canReassign:!!a.siteAdmin,leaders:a.siteAdmin?leaders:undefined,laboPrep:a.siteAdmin?laboPrepSummary(s):undefined,teamEvents:a.siteAdmin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{
    const admin=managesDossier(a,d),teamReadOnly=a.staff&&!admin;
    const {ratios,ownerId,keys,events,proposals,contracts,planningSource,productionPlan,staffingNeeds,missionsOpenedAt,staffingAlerts,approvedBy,...rest}=d;
-   return {...rest,goAt:a.staff?d.goAt:undefined,tasting:isTasting(d),values:teamReadOnly?Object.fromEntries(Object.entries(d.values).filter(([k])=>!teamPrivateFields.has(k))):d.values,approvedBy:teamReadOnly?undefined:approvedBy,ownerId:a.siteAdmin?ownerId:undefined,leaderLabel:a.staff&&ownerId?(leaders.find(x=>x.id===ownerId)?.label??'Leader désigné'):undefined,canGo:admin,ratios:admin?ratios:undefined,editable:admin,stage:planningStage(d),missionsOpenedAt:admin?missionsOpenedAt:undefined,staffingAlerts:admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.siteAdmin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:admin?events:[],proposals:admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:admin?{a:keys.a?.expires,b:keys.b?.expires}:undefined};
+   return {...rest,goAt:a.staff?d.goAt:undefined,tasting:isTasting(d),laboBirthday:birthdayDossier(s,d),values:teamReadOnly?Object.fromEntries(Object.entries(d.values).filter(([k])=>!teamPrivateFields.has(k))):d.values,approvedBy:teamReadOnly?undefined:approvedBy,ownerId:a.siteAdmin?ownerId:undefined,leaderLabel:a.staff&&ownerId?(leaders.find(x=>x.id===ownerId)?.label??'Leader désigné'):undefined,canGo:admin,ratios:admin?ratios:undefined,editable:admin,stage:planningStage(d),missionsOpenedAt:admin?missionsOpenedAt:undefined,staffingAlerts:admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.siteAdmin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:admin?events:[],proposals:admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:admin?{a:keys.a?.expires,b:keys.b?.expires}:undefined};
  })};
 }
 export function actorFromDigest(s:PortalState,digest:string,at=now()):Actor|undefined{
@@ -174,7 +179,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
  if(action.type==='open-import-staffing'){
   requirePortal(actor.siteAdmin,'Accès administrateur requis.',403);
   const items=ds.filter(d=>d.status!=='archived'&&d.planningSource);
-  requirePortal(items.length===53&&new Set(items.map(d=>d.planningSource!.reference)).size===53&&items.every(d=>(d.signedAt||isTasting(d))&&s.events.some(e=>e.id===(d.eventId||d.linkedEventId)&&e.catalogSource===d.planningSource!.reference)),'Les 53 dossiers signés n’ont pas été retrouvés à l’identique. Aucun changement.',409);
+  requirePortal(items.length===53&&new Set(items.map(d=>d.planningSource!.reference)).size===53&&items.every(d=>(d.signedAt||isTasting(d)||birthdayDossier(s,d))&&s.events.some(e=>e.id===(d.eventId||d.linkedEventId)&&e.catalogSource===d.planningSource!.reference)),'Les 53 dossiers signés n’ont pas été retrouvés à l’identique. Aucun changement.',409);
   for(const d of items){const old=d.missionsOpenedAt;if(openStaffingMissions(s,d,actor)||!old)d.rev++;}
   return {state:s,id:undefined};
  }
@@ -182,7 +187,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   requirePortal(actor.siteAdmin,'Accès administrateur requis.',403);
   const items=ds.filter(d=>d.status!=='archived'&&d.planningSource);
   requirePortal(items.length===53&&new Set(items.map(d=>d.planningSource!.reference)).size===53&&items.every(d=>s.events.some(e=>e.id===d.linkedEventId&&e.catalogSource===d.planningSource!.reference)),'Les 53 dossiers repris n’ont pas été retrouvés à l’identique. Aucun changement.',409);
-  for(const d of items){if(d.status==='draft'&&!d.signedAt&&!isTasting(d)){signDossier(s,d,actor);d.rev++;}}
+  for(const d of items){if(d.status==='draft'&&!d.signedAt&&!isTasting(d)&&!birthdayDossier(s,d)){signDossier(s,d,actor);d.rev++;}}
   return {state:s,id:undefined};
  }
  if(action.type==='adopt-planning'){
@@ -226,6 +231,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   requirePortal(!action.eventId||linked,'Prestation introuvable.',404);
   requirePortal(!linked||!ds.some(x=>x.status!=='archived'&&(x.linkedEventId===linked.id||x.eventId===linked.id)),'Un dossier est déjà associé à cette prestation.',409);
   const date=fieldValue('date',linked?.date??action.date),place=fieldValue('place',linked?.place??action.place);
+  requirePortal(!isLaboBirthday({name:linked?.name||title||occasion,place}),'Créer les anniversaires au Labo dans Ateliers, sur leur créneau réel.',409);
   requirePortal(!ds.some(x=>x.status!=='archived'&&x.values.date===date&&(title?x.title===title:x.names[0]===a&&x.names[1]===b)),'Ce dossier existe déjà.',409);
   const d:Dossier={id:crypto.randomUUID(),rev:1,ownerId:actor.leader?actor.key:undefined,occasion,title,brochure,custom,names:[a,b],locks:['date','place','formula',...Object.keys(extra)],values:{date,place,formula,...extra},status:'draft',linkedEventId:linked?.id,keys:{},events:[],proposals:[],accord:{}};
   add(d,actor,linked?'Dossier lié à une prestation existante':'Dossier créé ; option au planning');ds.push(d);return {state:s,id:d.id};
@@ -249,7 +255,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   let ev=s.events.find(e=>e.id===(d.linkedEventId||d.eventId));
   if(!ev){
    requirePortal(!s.events.some(e=>eventDates(e).includes(date)&&fold(e.place)===fold(place)),'Un événement existe déjà à ce lieu et à cette date.',409);
-   requirePortal(!s.workshops.some(w=>w.atLabo&&dateInLaboWindow(w.date,date)),'Conflit Labo avec un atelier sur la période J−4 à J+2.',409);
+   requirePortal(!laboConflictForPrestation(s,date),'Conflit Labo avec un atelier sur la période J−4 à J+2.',409);
    ev={id:crypto.randomUUID(),date,place,name:name(d),guests:count(d.values,d),budget:0,lat:null,lng:null,formula:'Dégustation offerte'};
    s.events.push(ev);s.roadbooks.push(blankRoadbook(ev.id));
   }
@@ -257,6 +263,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   add(d,actor,'Dégustation offerte planifiée sans signature ni accord client.');d.rev++;
   return {state:s,id:d.id};
  }
+ if(birthdayDossier(s,d))requirePortal(!['contract','approve','accord','record-signature','go','save-production-plan','ratios','reopen'].includes(action.type),'Cet anniversaire au Labo se gère dans Ateliers, sur son créneau réel.',409);
  if(isTasting(d))requirePortal(!['contract','approve','accord','record-signature','go','save-production-plan','ratios','reopen'].includes(action.type),'Ce dossier est une dégustation offerte : parcours commercial non applicable.',409);
  if(action.type==='issue'||action.type==='revoke'){
   requirePortal(actor.admin,'Accès administrateur requis.',403);
