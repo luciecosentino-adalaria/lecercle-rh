@@ -1,4 +1,4 @@
-import {transition,eventDates,dateInLaboWindow,blankRoadbook,staffingTargets,type State,type Event,type PlanningStage,type StaffingNeeds} from './model';
+import {transition,eventDates,addDays,LABO_BUFFER,dateInLaboWindow,blankRoadbook,staffingTargets,type State,type Event,type PlanningStage,type StaffingNeeds} from './model';
 import {allFields,formulas,offers,parts,occasions,brochures,dossierFields} from './portal-fields';
 import {createContract,type Contract} from './contrat.ts';
 export type Actor={siteAdmin?:boolean;leader?:boolean;key:string;label:string;admin:boolean;staff:boolean;caseId?:string;slot?:'a'|'b'};
@@ -17,6 +17,7 @@ const safeDate=(x:string)=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.p
 const fieldMap=new Map(allFields.map(x=>[x.id,x]));
 const breakdown=(v:Record<string,string>)=>Number(v.adults||0)+Number(v.children||0)+Number(v.providers||0);
 const count=(v:Record<string,string>,d?:Dossier)=>breakdown(v)||d?.planningSource?.guests||0;
+const isTasting=(d:Dossier)=>d.occasion==='Dégustation'||/^degustation(?:$|[ ·:\-])/.test(fold(d.planningSource?.title||d.title||''));
 export function planningStage(d:Dossier):PlanningStage{ return d.status==='confirmed'?'ready':d.signedAt?'signed':'signature'; }
 export function eventPlanningStage(s:PortalState,id:string):PlanningStage|undefined{
  const d=(s.catering??[]).find(d=>d.status!=='archived'&&(d.eventId===id||d.linkedEventId===id));return d?planningStage(d):undefined;
@@ -34,7 +35,33 @@ function targets(d:Dossier,n:number|undefined){
  const kitchenOnly=['Atelier team building','Concours culinaire'].includes(d.values.formula);
  return {chefs:n?Math.ceil(n/40):1,serveurs:kitchenOnly?0:n?Math.ceil(n/25):null,maitreHotel:0};
 }
+// Mise en place is separate from staffing at the venue and from the kitchen GO.
+function laboPrepCandidates(s:PortalState,d:Dossier,today:string){
+ if(isTasting(d)||!d.signedAt||d.status==='archived')return [];
+ const event=s.events.find(e=>e.id===(d.eventId||d.linkedEventId));
+ if(!event)return [];
+ const first=eventDates(event).filter(safeDate).sort()[0];
+ if(!first)return [];
+ const covered=new Set(s.missions.filter(m=>m.event===event.id&&fold(m.role)==='mise en place').map(m=>m.date));
+ return Array.from({length:LABO_BUFFER.before},(_,i)=>addDays(first,i-LABO_BUFFER.before))
+  .filter(date=>date>=today&&!covered.has(date))
+  .map(date=>({date,eventId:event.id,blocked:s.workshops.some(w=>w.atLabo&&w.date===date)}));
+}
+function syncLaboPrep(s:PortalState,d:Dossier,a:Actor,today:string){
+ const missing=laboPrepCandidates(s,d,today).filter(x=>!x.blocked);
+ for(const {date,eventId} of missing)s.missions.push({
+  id:'traiteur-prep-'+crypto.randomUUID(),event:eventId,role:'Mise en place',date,start:'',end:'',capacity:1,people:[]
+ });
+ if(missing.length)add(d,a,'Mise en place au Labo · '+missing.length+' mission(s) ouverte(s) sans horaire');
+ return missing.length;
+}
+function laboPrepSummary(s:PortalState){
+ const today=todayParis();const planned=new Map<string,boolean>();
+ for(const d of s.catering??[])for(const x of laboPrepCandidates(s,d,today))planned.set(x.eventId+':'+x.date,x.blocked);
+ return {missing:[...planned.values()].filter(x=>!x).length,blocked:[...planned.values()].filter(Boolean).length};
+}
 export function openStaffingMissions(s:PortalState,d:Dossier,a:Actor){
+ if(isTasting(d))return 0;
  const ev=s.events.find(e=>e.id===(d.eventId||d.linkedEventId));requirePortal(ev,'Prestation introuvable.',404);
  const t=d.staffingNeeds??targets(d,count(d.values,d)||ev.guests);
  const roles=[{key:'driver',role:'Service chauffeur',capacity:t.chauffeurs??0,matches:['service chauffeur']},{key:'chef',role:'Chef leader',capacity:t.chefs,matches:['chef leader','chef']},{key:'service',role:'Service',capacity:t.serveurs,matches:['service','serveur','serveuse']},{key:'mh',role:'Maître d’hôtel',capacity:t.maitreHotel,matches:['maitre d’hotel','maitre d\'hotel']}];
@@ -63,9 +90,10 @@ export function openStaffingMissions(s:PortalState,d:Dossier,a:Actor){
  }
  if(JSON.stringify(d.staffingAlerts??[])!==JSON.stringify(alerts)){d.staffingAlerts=alerts;changed++;}
  if(!d.missionsOpenedAt||changed){d.missionsOpenedAt=now();add(d,a,alerts.length?'Missions ajustées ; postes préservés à arbitrer':'Missions ouvertes ou ajustées sans horaire aux dates de prestation');}
- return changed;
+ return changed+syncLaboPrep(s,d,a,today);
 }
 function signDossier(s:PortalState,d:Dossier,a:Actor){
+ requirePortal(!isTasting(d),'Une dégustation offerte ne nécessite pas de signature.',409);
  requirePortal(d.status==='draft'&&!d.signedAt,'Ce dossier n’est plus en cours de signature.',409);
  let ev=s.events.find(e=>e.id===(d.linkedEventId||d.eventId));
  if(!ev){
@@ -103,17 +131,19 @@ function update(d:Dossier,key:string,val:string,a:Actor){if(d.values[key]===val)
 export function accessOptions(s:PortalState){
  return (s.catering??[]).filter(d=>d.status==='draft'&&!d.signedAt).flatMap(d=>{
   const e=d.linkedEventId?s.events.find(x=>x.id===d.linkedEventId):undefined;
-  return (e?eventDates(e):[d.values.date]).map(date=>({id:d.id,date,name:e?.name||name(d),eventId:e?.id}));
+  return (e?eventDates(e):[d.values.date]).map(date=>({id:d.id,date,name:e?.name||name(d),eventId:e?.id,...(isTasting(d)?{tasting:true}:{})}));
  });
 }
-export function publicTeamState(s:PortalState){const {catering,portalOptions:__,seedArchive:___,portalStages:____,portalNeeds:_____,...state}=s as PortalState&{seedArchive?:unknown};const portalStages=Object.fromEntries((catering??[]).filter(d=>d.status!=='archived'&&(d.eventId||d.linkedEventId)).map(d=>[d.eventId||d.linkedEventId,planningStage(d)]));const portalNeeds=Object.fromEntries((catering??[]).filter(d=>d.status!=='archived'&&planningStage(d)!=='signature'&&(d.eventId||d.linkedEventId)).map(d=>[d.eventId||d.linkedEventId,d.staffingNeeds??targets(d,count(d.values,d)||s.events.find(e=>e.id===(d.eventId||d.linkedEventId))?.guests)]));return {...state,portalStages,portalNeeds,portalOptions:accessOptions(s)}}
-export function view(s:PortalState,a:Actor){
- const manages=(d:Dossier)=>a.admin||(a.leader&&(!d.ownerId||a.key===d.ownerId));
- const ds=(s.catering??[]).filter(d=>manages(d)||a.caseId===d.id||(a.staff&&d.status==='confirmed'));
- return {leader:!!a.leader,teamEvents:a.admin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{
-   const admin=manages(d);
-   const {ratios,ownerId,keys,events,proposals,contracts,planningSource,productionPlan,staffingNeeds,missionsOpenedAt,staffingAlerts,...rest}=d;
-   return {...rest,canGo:!!(admin&&(a.siteAdmin||a.leader)),ratios:admin?ratios:undefined,editable:!!admin,stage:planningStage(d),missionsOpenedAt:admin?missionsOpenedAt:undefined,staffingAlerts:admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.admin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:admin?events:[],proposals:admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:admin?{a:keys.a?.expires,b:keys.b?.expires}:undefined};
+export function publicTeamState(s:PortalState){const {catering,portalOptions:__,seedArchive:___,portalStages:____,portalNeeds:_____,portalTastings:______,...state}=s as PortalState&{seedArchive?:unknown};const portalStages=Object.fromEntries((catering??[]).filter(d=>d.status!=='archived'&&(d.eventId||d.linkedEventId)).map(d=>[d.eventId||d.linkedEventId,planningStage(d)]));const portalNeeds=Object.fromEntries((catering??[]).filter(d=>d.status!=='archived'&&!isTasting(d)&&planningStage(d)!=='signature'&&(d.eventId||d.linkedEventId)).map(d=>[d.eventId||d.linkedEventId,d.staffingNeeds??targets(d,count(d.values,d)||s.events.find(e=>e.id===(d.eventId||d.linkedEventId))?.guests)]));const portalTastings=Object.fromEntries((catering??[]).filter(d=>d.status!=='archived'&&isTasting(d)&&(d.eventId||d.linkedEventId)).map(d=>[d.eventId||d.linkedEventId,true as const]));return {...state,portalStages,portalNeeds,portalTastings,portalOptions:accessOptions(s)}}
+type LeaderRef={id:string;label:string};
+const managesDossier=(a:Actor,d:Dossier)=>!!(a.siteAdmin||(a.staff&&a.leader&&d.ownerId===a.key));
+const teamPrivateFields=new Set(['planner','access','external','notes','diet']);
+export function view(s:PortalState,a:Actor,leaders:LeaderRef[]=[]){
+ const ds=(s.catering??[]).filter(d=>d.status!=='archived'&&(a.staff||a.caseId===d.id));
+ return {leader:!!a.leader,canReassign:!!a.siteAdmin,leaders:a.siteAdmin?leaders:undefined,laboPrep:a.siteAdmin?laboPrepSummary(s):undefined,teamEvents:a.siteAdmin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{
+   const admin=managesDossier(a,d),teamReadOnly=a.staff&&!admin;
+   const {ratios,ownerId,keys,events,proposals,contracts,planningSource,productionPlan,staffingNeeds,missionsOpenedAt,staffingAlerts,approvedBy,...rest}=d;
+   return {...rest,goAt:a.staff?d.goAt:undefined,tasting:isTasting(d),values:teamReadOnly?Object.fromEntries(Object.entries(d.values).filter(([k])=>!teamPrivateFields.has(k))):d.values,approvedBy:teamReadOnly?undefined:approvedBy,ownerId:a.siteAdmin?ownerId:undefined,leaderLabel:a.staff&&ownerId?(leaders.find(x=>x.id===ownerId)?.label??'Leader désigné'):undefined,canGo:admin,ratios:admin?ratios:undefined,editable:admin,stage:planningStage(d),missionsOpenedAt:admin?missionsOpenedAt:undefined,staffingAlerts:admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.siteAdmin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:admin?events:[],proposals:admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:admin?{a:keys.a?.expires,b:keys.b?.expires}:undefined};
  })};
 }
 export function actorFromDigest(s:PortalState,digest:string,at=now()):Actor|undefined{
@@ -132,25 +162,31 @@ function notifyKitchen(s:PortalState,d:Dossier,text:string){
  if(!d.eventId)return;
  (s.kitchenAlerts??=[]).unshift({id:crypto.randomUUID(),event:d.eventId,at:now(),text});
 }
-export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:Key){
+export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:Key, nextLeader?:LeaderRef){
  let s=structuredClone(input);
  const ds=s.catering??(s.catering=[]);
+ if(action.type==='open-labo-prep'){
+  requirePortal(actor.siteAdmin,'Accès administrateur requis.',403);
+  const today=todayParis();
+  for(const d of ds)if(syncLaboPrep(s,d,actor,today))d.rev++;
+  return {state:s,id:undefined};
+ }
  if(action.type==='open-import-staffing'){
-  requirePortal(actor.admin,'Accès administrateur requis.',403);
+  requirePortal(actor.siteAdmin,'Accès administrateur requis.',403);
   const items=ds.filter(d=>d.status!=='archived'&&d.planningSource);
-  requirePortal(items.length===53&&new Set(items.map(d=>d.planningSource!.reference)).size===53&&items.every(d=>d.signedAt&&s.events.some(e=>e.id===(d.eventId||d.linkedEventId)&&e.catalogSource===d.planningSource!.reference)),'Les 53 dossiers signés n’ont pas été retrouvés à l’identique. Aucun changement.',409);
+  requirePortal(items.length===53&&new Set(items.map(d=>d.planningSource!.reference)).size===53&&items.every(d=>(d.signedAt||isTasting(d))&&s.events.some(e=>e.id===(d.eventId||d.linkedEventId)&&e.catalogSource===d.planningSource!.reference)),'Les 53 dossiers signés n’ont pas été retrouvés à l’identique. Aucun changement.',409);
   for(const d of items){const old=d.missionsOpenedAt;if(openStaffingMissions(s,d,actor)||!old)d.rev++;}
   return {state:s,id:undefined};
  }
  if(action.type==='record-import-signatures'){
-  requirePortal(actor.admin,'Accès administrateur requis.',403);
+  requirePortal(actor.siteAdmin,'Accès administrateur requis.',403);
   const items=ds.filter(d=>d.status!=='archived'&&d.planningSource);
   requirePortal(items.length===53&&new Set(items.map(d=>d.planningSource!.reference)).size===53&&items.every(d=>s.events.some(e=>e.id===d.linkedEventId&&e.catalogSource===d.planningSource!.reference)),'Les 53 dossiers repris n’ont pas été retrouvés à l’identique. Aucun changement.',409);
-  for(const d of items){if(d.status==='draft'&&!d.signedAt){signDossier(s,d,actor);d.rev++;}}
+  for(const d of items){if(d.status==='draft'&&!d.signedAt&&!isTasting(d)){signDossier(s,d,actor);d.rev++;}}
   return {state:s,id:undefined};
  }
  if(action.type==='adopt-planning'){
-  requirePortal(actor.admin,'Accès administrateur requis.',403);
+  requirePortal(actor.siteAdmin,'Accès administrateur requis.',403);
   const items=planCateringAdoption(s);
   requirePortal(ds.filter(x=>x.status!=='archived').length+items.filter(x=>!x.dossier).length<=200,'Limite de dossiers actifs atteinte.');
   for(const {event:e,dossier,names:pair} of items){
@@ -165,19 +201,19 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   return {state:s,id:undefined};
  }
  if(action.type==='create'){
-  requirePortal(actor.admin||actor.leader,'Accès administrateur requis.',403);
+  requirePortal(actor.siteAdmin||(actor.staff&&actor.leader),'Accès administrateur requis.',403);
   requirePortal(ds.filter(x=>x.status!=='archived').length<200,'Limite de dossiers actifs atteinte.');
   const kind=action.kind??'Mariage',wedding=kind==='Mariage';
   requirePortal(occasions.includes(kind),'Type d’événement inconnu.');
   const occasion=kind==='Autre événement'?safeText(action.occasion??'',80):kind;
-  const brochure=kind==='Autre événement'?action.brochure:brochures[occasions.indexOf(kind)];
+  const brochure=kind==='Dégustation'?'Traiteur':kind==='Autre événement'?action.brochure:brochures[occasions.indexOf(kind)];
   requirePortal(occasion&&brochures.includes(brochure)&&(kind!=='Autre événement'||!occasions.includes(occasion)),'Préciser l’événement et sa plaquette.');
   const title=wedding?undefined:safeText(action.title??'',120);
   const a=safeText(action.a??'',80),b=safeText(action.b??'',80);
   requirePortal(wedding?a&&b:title&&a,wedding?'Renseigner les deux prénoms.':'Indiquer un titre et un contact.');
-  const mode=action.mode??'standard',custom=mode!=='standard';
+  const mode=kind==='Dégustation'?'standard':action.mode??'standard',custom=mode!=='standard';
   requirePortal(['standard','copy','blank'].includes(mode),'Mode inconnu.');
-  const formula=mode==='blank'?'Sur mesure':action.formula??'À définir';
+  const formula=kind==='Dégustation'?'À définir':mode==='blank'?'Sur mesure':action.formula??'À définir';
   requirePortal(offers(brochure).includes(formula)&&(mode!=='copy'||!['À définir','Sur mesure'].includes(formula)),'Formule inconnue.');
   const extra:Record<string,string>={};
   if(custom){
@@ -185,7 +221,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    extra.customDetails=fieldValue('customDetails',action.customDetails??'');
    requirePortal(extra.customTitle&&extra.customDetails,'Nommer et décrire la prestation personnalisée.');
   }
-  requirePortal(!action.eventId||actor.admin,'Rattachement réservé au responsable.',403);
+  requirePortal(!action.eventId||actor.siteAdmin,'Rattachement réservé au responsable.',403);
   const linked=action.eventId? s.events.find(e=>e.id===action.eventId):undefined;
   requirePortal(!action.eventId||linked,'Prestation introuvable.',404);
   requirePortal(!linked||!ds.some(x=>x.status!=='archived'&&(x.linkedEventId===linked.id||x.eventId===linked.id)),'Un dossier est déjà associé à cette prestation.',409);
@@ -195,9 +231,33 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   add(d,actor,linked?'Dossier lié à une prestation existante':'Dossier créé ; option au planning');ds.push(d);return {state:s,id:d.id};
  }
  const d=ds.find(x=>x.id===action.id);
- if(actor.leader&&(!d?.ownerId||d.ownerId===actor.key)&&action.type!=='contract')actor={...actor,admin:true};
- requirePortal(d&&(actor.admin||actor.caseId===d.id)&&d.status!=='archived','Dossier introuvable.',404);
+ requirePortal(d&&d.status!=='archived','Dossier introuvable.',404);
+ const manager=managesDossier(actor,d);
+ requirePortal(manager||actor.caseId===d.id,actor.staff?'Ce dossier est en lecture seule.':'Dossier introuvable.',actor.staff?403:404);
+ actor={...actor,admin:manager};
  requirePortal(action.rev===d.rev,'Le dossier a changé. Recharge les données avant d’enregistrer.',409);
+ if(action.type==='assign-leader'){
+  requirePortal(actor.siteAdmin,'Réattribution réservée à Geoffroy.',403);
+  requirePortal(nextLeader?.id===action.leaderId&&nextLeader?.label,'Choisir un Leader expérience actif.');
+  if(nextLeader.id!==d.ownerId){d.ownerId=nextLeader.id;add(d,actor,'Leader expérience attribué · '+nextLeader.label);d.rev++;}
+  return {state:s,id:d.id};
+ }
+ if(action.type==='plan-tasting'){
+  requirePortal(manager&&isTasting(d)&&d.status==='draft','Planification de la dégustation indisponible.',403);
+  const {date,place}=d.values;
+  requirePortal(safeDate(date)&&place,'Renseigner la date et le lieu de la dégustation.');
+  let ev=s.events.find(e=>e.id===(d.linkedEventId||d.eventId));
+  if(!ev){
+   requirePortal(!s.events.some(e=>eventDates(e).includes(date)&&fold(e.place)===fold(place)),'Un événement existe déjà à ce lieu et à cette date.',409);
+   requirePortal(!s.workshops.some(w=>w.atLabo&&dateInLaboWindow(w.date,date)),'Conflit Labo avec un atelier sur la période J−4 à J+2.',409);
+   ev={id:crypto.randomUUID(),date,place,name:name(d),guests:count(d.values,d),budget:0,lat:null,lng:null,formula:'Dégustation offerte'};
+   s.events.push(ev);s.roadbooks.push(blankRoadbook(ev.id));
+  }
+  d.eventId=ev.id;d.linkedEventId=ev.id;d.status='confirmed';
+  add(d,actor,'Dégustation offerte planifiée sans signature ni accord client.');d.rev++;
+  return {state:s,id:d.id};
+ }
+ if(isTasting(d))requirePortal(!['contract','approve','accord','record-signature','go','save-production-plan','ratios','reopen'].includes(action.type),'Ce dossier est une dégustation offerte : parcours commercial non applicable.',409);
  if(action.type==='issue'||action.type==='revoke'){
   requirePortal(actor.admin,'Accès administrateur requis.',403);
   requirePortal(action.slot==='a'||action.slot==='b','Accès invalide.');
@@ -206,7 +266,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   else delete d.keys[slot];
   add(d,actor,(action.type==='issue'?'Lien créé ou renouvelé : ':'Lien révoqué : ')+d.names[slot==='a'?0:1]);
  }else if(action.type==='contract'){
-  requirePortal(actor.admin,'Accès administrateur requis.',403);
+  requirePortal(actor.siteAdmin,'Accès administrateur requis.',403);
   requirePortal(d.status==='draft'||d.status==='confirmed','Dossier inaccessible.',409);
   const old=d.contracts??(d.contracts=[]);
   requirePortal(old.length<12,'Trop de versions de contrat pour ce dossier.');
@@ -355,7 +415,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   delete d.approvedAt;delete d.approvedBy;
   if(d.reopened)notifyKitchen(s,d,'En révision · '+changed.map(f=>f.label+' : '+(previous?.values[f.id]||'∅')+' → '+(d.values[f.id]||'∅')).join(' · '));
  }
- if(d.signedAt&&(action.type==='ratios'||changed.some(f=>['adults','children','providers','formula'].includes(f.id)||f.id.startsWith('part')))){
+ if(!isTasting(d)&&d.signedAt&&(action.type==='ratios'||changed.some(f=>['adults','children','providers','formula'].includes(f.id)||f.id.startsWith('part')))){
   d.staffingNeeds=targets(d,count(d.values,d)||s.events.find(e=>e.id===(d.eventId||d.linkedEventId))?.guests);
   openStaffingMissions(s,d,actor);
  }
