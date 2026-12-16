@@ -1,4 +1,4 @@
-import {transition,eventDates,dateInLaboWindow,blankRoadbook,staffingTargets,type State,type Event,type PlanningStage,type StaffingNeeds} from './model';
+import {transition,eventDates,addDays,LABO_BUFFER,dateInLaboWindow,blankRoadbook,staffingTargets,type State,type Event,type PlanningStage,type StaffingNeeds} from './model';
 import {allFields,formulas,offers,parts,occasions,brochures,dossierFields} from './portal-fields';
 import {createContract,type Contract} from './contrat.ts';
 export type Actor={siteAdmin?:boolean;leader?:boolean;key:string;label:string;admin:boolean;staff:boolean;caseId?:string;slot?:'a'|'b'};
@@ -34,6 +34,31 @@ function targets(d:Dossier,n:number|undefined){
  const kitchenOnly=['Atelier team building','Concours culinaire'].includes(d.values.formula);
  return {chefs:n?Math.ceil(n/40):1,serveurs:kitchenOnly?0:n?Math.ceil(n/25):null,maitreHotel:0};
 }
+// Mise en place is separate from staffing at the venue and from the kitchen GO.
+function laboPrepCandidates(s:PortalState,d:Dossier,today:string){
+ if(!d.signedAt||d.status==='archived')return [];
+ const event=s.events.find(e=>e.id===(d.eventId||d.linkedEventId));
+ if(!event)return [];
+ const first=eventDates(event).filter(safeDate).sort()[0];
+ if(!first)return [];
+ const covered=new Set(s.missions.filter(m=>m.event===event.id&&fold(m.role)==='mise en place').map(m=>m.date));
+ return Array.from({length:LABO_BUFFER.before},(_,i)=>addDays(first,i-LABO_BUFFER.before))
+  .filter(date=>date>=today&&!covered.has(date))
+  .map(date=>({date,eventId:event.id,blocked:s.workshops.some(w=>w.atLabo&&w.date===date)}));
+}
+function syncLaboPrep(s:PortalState,d:Dossier,a:Actor,today:string){
+ const missing=laboPrepCandidates(s,d,today).filter(x=>!x.blocked);
+ for(const {date,eventId} of missing)s.missions.push({
+  id:'traiteur-prep-'+crypto.randomUUID(),event:eventId,role:'Mise en place',date,start:'',end:'',capacity:1,people:[]
+ });
+ if(missing.length)add(d,a,'Mise en place au Labo · '+missing.length+' mission(s) ouverte(s) sans horaire');
+ return missing.length;
+}
+function laboPrepSummary(s:PortalState){
+ const today=todayParis();const planned=new Map<string,boolean>();
+ for(const d of s.catering??[])for(const x of laboPrepCandidates(s,d,today))planned.set(x.eventId+':'+x.date,x.blocked);
+ return {missing:[...planned.values()].filter(x=>!x).length,blocked:[...planned.values()].filter(Boolean).length};
+}
 export function openStaffingMissions(s:PortalState,d:Dossier,a:Actor){
  const ev=s.events.find(e=>e.id===(d.eventId||d.linkedEventId));requirePortal(ev,'Prestation introuvable.',404);
  const t=d.staffingNeeds??targets(d,count(d.values,d)||ev.guests);
@@ -63,7 +88,7 @@ export function openStaffingMissions(s:PortalState,d:Dossier,a:Actor){
  }
  if(JSON.stringify(d.staffingAlerts??[])!==JSON.stringify(alerts)){d.staffingAlerts=alerts;changed++;}
  if(!d.missionsOpenedAt||changed){d.missionsOpenedAt=now();add(d,a,alerts.length?'Missions ajustées ; postes préservés à arbitrer':'Missions ouvertes ou ajustées sans horaire aux dates de prestation');}
- return changed;
+ return changed+syncLaboPrep(s,d,a,today);
 }
 function signDossier(s:PortalState,d:Dossier,a:Actor){
  requirePortal(d.status==='draft'&&!d.signedAt,'Ce dossier n’est plus en cours de signature.',409);
@@ -110,7 +135,7 @@ export function publicTeamState(s:PortalState){const {catering,portalOptions:__,
 export function view(s:PortalState,a:Actor){
  const manages=(d:Dossier)=>a.admin||(a.leader&&(!d.ownerId||a.key===d.ownerId));
  const ds=(s.catering??[]).filter(d=>manages(d)||a.caseId===d.id||(a.staff&&d.status==='confirmed'));
- return {leader:!!a.leader,teamEvents:a.admin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{
+ return {leader:!!a.leader,laboPrep:a.admin?laboPrepSummary(s):undefined,teamEvents:a.admin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{
    const admin=manages(d);
    const {ratios,ownerId,keys,events,proposals,contracts,planningSource,productionPlan,staffingNeeds,missionsOpenedAt,staffingAlerts,...rest}=d;
    return {...rest,canGo:!!(admin&&(a.siteAdmin||a.leader)),ratios:admin?ratios:undefined,editable:!!admin,stage:planningStage(d),missionsOpenedAt:admin?missionsOpenedAt:undefined,staffingAlerts:admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.admin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:admin?events:[],proposals:admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:admin?{a:keys.a?.expires,b:keys.b?.expires}:undefined};
@@ -135,6 +160,12 @@ function notifyKitchen(s:PortalState,d:Dossier,text:string){
 export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:Key){
  let s=structuredClone(input);
  const ds=s.catering??(s.catering=[]);
+ if(action.type==='open-labo-prep'){
+  requirePortal(actor.admin,'Accès administrateur requis.',403);
+  const today=todayParis();
+  for(const d of ds)if(syncLaboPrep(s,d,actor,today))d.rev++;
+  return {state:s,id:undefined};
+ }
  if(action.type==='open-import-staffing'){
   requirePortal(actor.admin,'Accès administrateur requis.',403);
   const items=ds.filter(d=>d.status!=='archived'&&d.planningSource);
