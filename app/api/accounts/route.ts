@@ -1,13 +1,7 @@
 import {env} from 'cloudflare:workers';
 import {currentUser,hasRole,hashPassword} from '../../../lib/auth';
 
-const KNOWN_ROLES=['Équipier','Cuisine','Leader expérience','Logistique',"Responsable d'atelier",'Paie','Responsable'];
-
-function cleanRoles(input:unknown):string[]{
-  if(!Array.isArray(input))return [];
-  const set=new Set(input.filter((r):r is string=>typeof r==='string'&&KNOWN_ROLES.includes(r)));
-  return [...set];
-}
+import {addAccountRole,cleanRoles} from '../../../lib/account-roles';
 
 export async function GET(req:Request){
   const user=await currentUser(req);
@@ -41,9 +35,21 @@ export async function PATCH(req:Request){
   const user=await currentUser(req);
   if(!user||!hasRole(user,'Responsable'))return Response.json({error:"Réservé aux responsables."},{status:403});
   try{
-    const body=await req.json() as {id?:string;roles?:unknown;active?:boolean;password?:string;displayName?:string};
+    const body=await req.json() as {id?:string;roles?:unknown;addRole?:unknown;active?:boolean;password?:string;displayName?:string};
     const id=typeof body.id==='string'?body.id:'';
     if(!id)return Response.json({error:'Compte introuvable.'},{status:400});
+    if(body.addRole!==undefined){
+      if(body.roles!==undefined||body.active!==undefined||body.password!==undefined||body.displayName!==undefined||!cleanRoles([body.addRole]).length)return Response.json({error:'Choisissez un rôle valide à ajouter.'},{status:400});
+      const account=await env.DB.prepare('SELECT roles FROM users WHERE id=?').bind(id).first<{roles:string}>();
+      if(!account)return Response.json({error:'Compte introuvable.'},{status:404});
+      const current:unknown=JSON.parse(account.roles);
+      const roles=addAccountRole(current,body.addRole);
+      if(!roles)return Response.json({error:'Les rôles existants n’ont pas pu être lus.'},{status:409});
+      if(JSON.stringify(roles)===JSON.stringify(current))return Response.json({ok:true,roles});
+      const result=await env.DB.prepare('UPDATE users SET roles=? WHERE id=? AND roles=?').bind(JSON.stringify(roles),id,account.roles).run();
+      if(result.meta.changes!==1)return Response.json({error:'Le compte a changé entre-temps. Rechargez et réessayez.'},{status:409});
+      return Response.json({ok:true,roles});
+    }
     const sets:string[]=[];const binds:any[]=[];
     if(body.roles!==undefined){const roles=cleanRoles(body.roles);if(!roles.length)return Response.json({error:'Choisissez au moins un rôle.'},{status:400});sets.push('roles=?');binds.push(JSON.stringify(roles))}
     if(body.active!==undefined){sets.push('active=?');binds.push(body.active?1:0)}
