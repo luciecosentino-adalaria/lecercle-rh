@@ -342,6 +342,7 @@ export default function Portal({screen}:{screen:Screen}){
       {tab==='culinary'&&<p>Indiquez les choix du devis. Les quantités, options et tarifs définitifs sont à confirmer avec Le Cercle.</p>}
       {tab==='road'&&d.guestSource&&<p className="pc-note"><strong>Convives prévus (tableau des prestations) : </strong>{d.guestSource.total??'À confirmer'}{d.guestSource.label&&d.guestSource.label!==String(d.guestSource.total??'')?' · '+d.guestSource.label:''}</p>}
       {tab==='road'&&roadExtras.length>0&&<div role="region" aria-label="Convives supplémentaires" className="pc-road-extras"><strong>Convives supplémentaires</strong><ul>{roadExtras.map(v=><li key={v.id}>{v.label} <strong>+{v.extra}</strong> <span>({v.total} au total)</span></li>)}</ul></div>}
+      {tab==='road'&&administrator&&<DossierClientPhoto key={d.id} dossierId={d.id}/>}
       <form id="pc-roadbook-edit" onSubmit={save}><div className="pc-grid">{(tab==='road'?road.filter(f=>!f.id.startsWith('part')):culinary).map(field)}
        {tab==='road'&&<><label className="pc-confirm-contract pc-wide"><input type="checkbox" checked={separate} disabled={busy||!writeAllowed||d.status!=='draft'} onChange={e=>{setOverride(e.target.checked?d.id:'');if(!e.target.checked)for(const p of parts)if((changed[p.id]??d.values[p.id])&&!d.locks.includes(p.id))set(p.id,'')}}/>Effectif différent selon les temps forts</label>
        {separate&&<><small className="pc-wide">Renseignez les parties concernées.{screen!=='client'&&' L’équipe est calculée sur le plus grand effectif précisé. Sans précision, le total du dossier s’applique.'}</small>{parts.map(field)}</>}</>}</div>
@@ -355,7 +356,6 @@ export default function Portal({screen}:{screen:Screen}){
       </form>
       {proposal&&screen==='client'&&<form className="pc-proposal" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'propose',field:proposal,value:f.get('value')},'Proposition enregistrée pour Le Cercle.')}}><label>Proposition : {label(proposal)}<input name="value" required maxLength={230} defaultValue={d.values[proposal]||''}/></label><button className="pc-primary" disabled={busy}>Envoyer la proposition</button></form>}
      </Card>}
-     {tab==='road'&&administrator&&<DossierClientPhoto key={d.id} dossierId={d.id}/>}
      {tab==='road'&&screen!=='client'&&<Card title="Note de service interne">
       <p>Pour les équipes du Cercle uniquement. Cette note n’est pas visible par les mariés.</p>
       {administrator?<form onSubmit={e=>{e.preventDefault();if(serviceDirty)void mutate({type:'save-service-note',note:serviceValue},'Note de service enregistrée.').then(ok=>{if(ok)setServiceDraft(null)})}}>
