@@ -1,6 +1,7 @@
 import {backupFormula,backupTemplateKey} from '../../../lib/backup-template-key';
 import {blankBackupTemplate,boundedBackupPack,installBackupPack} from '../../../lib/backup-template-server';
 import {catalog} from '../../../lib/catalog-server';
+import {mapsKey,type MapsBindings} from '../../../lib/google-venue';
 import {env} from 'cloudflare:workers';
 import {accountCanAdminCatering} from '../../../lib/account-roles';
 import {currentUser,hasRole} from '../../../lib/auth';
@@ -25,7 +26,7 @@ async function activeLeaders(){
   catch{return []}
  });
 }
-async function portalView(s:PortalState,a:Actor){return view(s,a,a.staff?await activeLeaders():[])}
+async function portalView(s:PortalState,a:Actor){return {...view(s,a,a.staff?await activeLeaders():[]),...(a.staff?{mapsEnabled:Boolean(mapsKey(env as MapsBindings))}:{})}}
 async function load(req:Request){
  // Reject unauthenticated traffic before any payload read, including the public entry page.
  if(!req.headers.get('authorization')&&!/(?:^|; )session=[^;]+/.test(req.headers.get('cookie')||''))return;
@@ -80,6 +81,7 @@ export async function POST(req:Request){
   const raw=await req.text();if(raw.length>24_000)return send({error:'Contenu trop volumineux.'},413);
   let a;try{a=JSON.parse(raw)}catch{return send({error:'Requête invalide.'},400)}
   if(!a||typeof a.type!=='string')return send({error:'Action invalide.'},400);
+  if(x.user.staff&&(a.type==='create'||a.type==='set-place-id')&&a.placeId&&!mapsKey(env as MapsBindings))return send({error:'La recherche Google Maps n’est pas activée.'},503);
   let token:string|undefined,issued;
   if(a.type==='issue'&&(x.user.admin||x.user.leader)){
     token=randomKey();

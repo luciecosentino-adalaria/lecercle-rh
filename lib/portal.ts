@@ -2,12 +2,13 @@ import {missingLogistics} from './logistics.ts';
 import {transition,eventDates,addDays,LABO_BUFFER,dateInLaboWindow,isLaboBirthday,importedLaboBirthdays,laboConflictForPrestation,teamWithoutPlanningDemos,blankRoadbook,staffingTargets,type State,type Event,type PlanningStage,type StaffingNeeds} from './model';
 import {allFields,formulas,offers,parts,occasions,brochures,dossierFields,starterPlanned} from './portal-fields';
 import {createContract,type Contract} from './contrat.ts';
+import {googlePlaceId} from './google-venue.ts';
 export type Actor={siteAdmin?:boolean;leader?:boolean;key:string;label:string;admin:boolean;staff:boolean;caseId?:string;slot?:'a'|'b'};
 type Key={digest:string;expires:string};
 type Entry={id:string;at:string;by:string;text:string};
 type Suggestion={id:string;at:string;by:string;field:string;value:string;status:'open'|'accepted'|'rejected'};
 type Ratios={kitchen:number;service:number;hosts:number;drivers:number};
-export type Dossier={serviceNote?:string;planToReview?:boolean;ratios?:Ratios;approvedAt?:string;approvedBy?:string;reopened?:boolean;ownerId?:string;occasion?:string;title?:string;displayTitle?:string;brochure?:string;custom?:boolean;id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';linkedEventId?:string;eventId?:string;goAt?:string;signedAt?:string;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:StaffingNeeds;productionPlan?:{recipe?:string;catalogVersion?:number;label:string;unit:string;quantity:number;plannedDate?:string}[];keys:Partial<Record<'a'|'b',Key>>;events:Entry[];proposals:Suggestion[];accord:Partial<Record<'a'|'b',string>>;contracts?:Contract[];planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string}};
+export type Dossier={placeId?:string;serviceNote?:string;planToReview?:boolean;ratios?:Ratios;approvedAt?:string;approvedBy?:string;reopened?:boolean;ownerId?:string;occasion?:string;title?:string;displayTitle?:string;brochure?:string;custom?:boolean;id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';linkedEventId?:string;eventId?:string;goAt?:string;signedAt?:string;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:StaffingNeeds;productionPlan?:{recipe?:string;catalogVersion?:number;label:string;unit:string;quantity:number;plannedDate?:string}[];keys:Partial<Record<'a'|'b',Key>>;events:Entry[];proposals:Suggestion[];accord:Partial<Record<'a'|'b',string>>;contracts?:Contract[];planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string}};
 export type PortalState=State&{catering?:Dossier[];portalOptions?:State['portalOptions']};
 
 export class PortalError extends Error{constructor(message:string,public status=400){super(message)}}
@@ -151,7 +152,7 @@ function fieldValue(key:string,val:unknown,d?:Dossier){
  return v;
 }
 const add=(d:Dossier,a:Actor,text:string,at=now())=>{d.events.unshift({id:crypto.randomUUID(),at,by:a.label,text});d.events=d.events.slice(0,250)};
-function update(d:Dossier,key:string,val:string,a:Actor){if(d.values[key]===val)return;requirePortal(!d.linkedEventId||!['date','place'].includes(key)||(key==='place'&&a.admin&&d.planningSource&&!d.values.place),'Pour une prestation liée, le lieu et la date restent ceux du planning.',409);const before=d.values[key];d.values[key]=val;add(d,a,fieldMap.get(key)!.label+' · '+(before||'∅')+' → '+(val||'∅'))}
+function update(d:Dossier,key:string,val:string,a:Actor){if(d.values[key]===val)return;requirePortal(!d.linkedEventId||!['date','place'].includes(key)||(key==='place'&&a.admin&&d.planningSource&&!d.values.place),'Pour une prestation liée, le lieu et la date restent ceux du planning.',409);const before=d.values[key];d.values[key]=val;if(key==='place')delete d.placeId;add(d,a,fieldMap.get(key)!.label+' · '+(before||'∅')+' → '+(val||'∅'))}
 export function accessOptions(s:PortalState){
  return (s.catering??[]).filter(d=>d.status==='draft'&&!d.signedAt).flatMap(d=>{
   const e=d.linkedEventId?s.events.find(x=>x.id===d.linkedEventId):undefined;
@@ -166,8 +167,8 @@ export function view(s:PortalState,a:Actor,leaders:LeaderRef[]=[]){
  const ds=(s.catering??[]).filter(d=>d.status!=='archived'&&(a.staff||a.caseId===d.id));
  return {leader:!!a.leader,canReassign:!!a.siteAdmin,leaders:a.siteAdmin?leaders:undefined,laboPrep:a.siteAdmin?laboPrepSummary(s):undefined,logisticsMissing:a.siteAdmin?logisticsSummary(s):undefined,teamEvents:a.siteAdmin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{
    const admin=managesDossier(a,d),teamReadOnly=a.staff&&!admin;
-   const {serviceNote,displayTitle,ratios,ownerId,keys,events,proposals,contracts,planningSource,productionPlan,staffingNeeds,missionsOpenedAt,staffingAlerts,approvedBy,...rest}=d;
-   return {...rest,...(a.staff?{serviceNote}:{}),displayTitle:a.staff?displayTitle:undefined,goAt:a.staff?d.goAt:undefined,tasting:isTasting(d),starterIncluded:!isTasting(d)&&starterPlanned(d.values,planningSource?.formula),laboBirthday:birthdayDossier(s,d),values:teamReadOnly?Object.fromEntries(Object.entries(d.values).filter(([k])=>!teamPrivateFields.has(k))):d.values,approvedBy:teamReadOnly?undefined:approvedBy,ownerId:a.siteAdmin?ownerId:undefined,leaderLabel:a.staff&&ownerId?(leaders.find(x=>x.id===ownerId)?.label??'Leader désigné'):undefined,canGo:admin,ratios:admin?ratios:undefined,editable:admin,stage:planningStage(d),missionsOpenedAt:admin?missionsOpenedAt:undefined,staffingAlerts:admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.siteAdmin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:admin?events:[],proposals:admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:admin?{a:keys.a?.expires,b:keys.b?.expires}:undefined};
+   const {placeId,serviceNote,displayTitle,ratios,ownerId,keys,events,proposals,contracts,planningSource,productionPlan,staffingNeeds,missionsOpenedAt,staffingAlerts,approvedBy,...rest}=d;
+   return {...rest,...(a.staff?{serviceNote,placeId}:{}),displayTitle:a.staff?displayTitle:undefined,goAt:a.staff?d.goAt:undefined,tasting:isTasting(d),starterIncluded:!isTasting(d)&&starterPlanned(d.values,planningSource?.formula),laboBirthday:birthdayDossier(s,d),values:teamReadOnly?Object.fromEntries(Object.entries(d.values).filter(([k])=>!teamPrivateFields.has(k))):d.values,approvedBy:teamReadOnly?undefined:approvedBy,ownerId:a.siteAdmin?ownerId:undefined,leaderLabel:a.staff&&ownerId?(leaders.find(x=>x.id===ownerId)?.label??'Leader désigné'):undefined,canGo:admin,ratios:admin?ratios:undefined,editable:admin,stage:planningStage(d),missionsOpenedAt:admin?missionsOpenedAt:undefined,staffingAlerts:admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.siteAdmin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:admin?events:[],proposals:admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:admin?{a:keys.a?.expires,b:keys.b?.expires}:undefined};
  })};
 }
 export function actorFromDigest(s:PortalState,digest:string,at=now()):Actor|undefined{
@@ -258,7 +259,9 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   const date=fieldValue('date',linked?.date??action.date),place=fieldValue('place',linked?.place??action.place);
   requirePortal(!isLaboBirthday({name:linked?.name||title||occasion,place}),'Créer les anniversaires au Labo dans Ateliers, sur leur créneau réel.',409);
   requirePortal(!ds.some(x=>x.status!=='archived'&&x.values.date===date&&(title?x.title===title:x.names[0]===a&&x.names[1]===b)),'Ce dossier existe déjà.',409);
-  const d:Dossier={id:crypto.randomUUID(),rev:1,ownerId:actor.leader?actor.key:undefined,occasion,title,brochure,custom,names:[a,b],locks:['date','place','formula',...Object.keys(extra)],values:{date,place,formula,...extra},status:'draft',linkedEventId:linked?.id,keys:{},events:[],proposals:[],accord:{}};
+  const placeId=action.placeId===undefined||action.placeId===''?undefined:googlePlaceId(action.placeId);
+  requirePortal(placeId!==null,'Repère Google Maps invalide.');
+  const d:Dossier={id:crypto.randomUUID(),rev:1,ownerId:actor.leader?actor.key:undefined,occasion,title,brochure,custom,names:[a,b],...(placeId?{placeId}:{}),locks:['date','place','formula',...Object.keys(extra)],values:{date,place,formula,...extra},status:'draft',linkedEventId:linked?.id,keys:{},events:[],proposals:[],accord:{}};
   add(d,actor,linked?'Dossier lié à une prestation existante':'Dossier créé ; option au planning');ds.push(d);return {state:s,id:d.id};
  }
  const d=ds.find(x=>x.id===action.id);
@@ -267,6 +270,16 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
  requirePortal(manager||actor.caseId===d.id,actor.staff?'Ce dossier est en lecture seule.':'Dossier introuvable.',actor.staff?403:404);
  actor={...actor,admin:manager};
  requirePortal(action.rev===d.rev,'Le dossier a changé. Recharge les données avant d’enregistrer.',409);
+ if(action.type==='set-place-id'){
+  requirePortal(actor.staff&&manager,'Repère géographique réservé au responsable du dossier.',403);
+  const placeId=action.placeId===''?undefined:googlePlaceId(action.placeId);
+  requirePortal(placeId!==null,'Repère Google Maps invalide.');
+  if(placeId!==d.placeId){
+   if(placeId)d.placeId=placeId;else delete d.placeId;
+   add(d,actor,placeId?'Repère Google Maps enregistré':'Repère Google Maps retiré');d.rev++;
+  }
+  return {state:s,id:d.id};
+ }
  if(action.type==='save-service-note'){
   requirePortal(actor.staff&&manager,'Note de service réservée au responsable du dossier.',403);
   const note=safeText(action.note,2000);
