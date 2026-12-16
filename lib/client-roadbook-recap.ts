@@ -1,3 +1,4 @@
+import {parts} from './portal-fields';
 export type RecapStep={id:string;label:string;when:string;place:string};
 const normalize=(s:string)=>s.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 export function photosOnReceptionSite(v:Record<string,string>){
@@ -21,4 +22,18 @@ export function clientTimeline(v:Record<string,string>,opts:{wedding:boolean;sta
   ...(opts.wedding?[['dance','Ouverture du bal','']]:[]),['night','Bar de nuit',''],['brunchTime','Brunch',''],
  ] as string[][];
  return steps.map(([id,label,place])=>({id,label,when:v[id]||'',place:place||''})).filter(s=>s.when||s.place);
+}
+
+const count=(v:string|undefined)=>typeof v==='string'&&/^\d{1,4}$/.test(v.trim())&&Number(v)<=2000?Number(v):undefined;
+export function clientExtraGuests(values:Record<string,string>,referenceTotal?:number){
+ const counts=[values.adults,values.children,values.providers].map(count);
+ const meal=count(values.part3);
+ const full=counts.every(n=>n!==undefined)?counts.reduce<number>((sum,n)=>sum+(n??0),0):undefined;
+ const reported=counts.every(n=>n===undefined)&&typeof referenceTotal==='number'&&Number.isInteger(referenceTotal)&&referenceTotal>0&&referenceTotal<=2000?referenceTotal:undefined;
+ const base=meal??full??reported;
+ if(base==null||base<=0)return [];
+ return parts.flatMap(f=>{
+  const total=count(values[f.id]);
+  return total!=null&&total>base?[{id:f.id,label:f.label.replace('Convives · ',''),total,extra:total-base}]:[];
+ });
 }
