@@ -2,7 +2,7 @@ import {env} from 'cloudflare:workers';
 import {accountCanAdminCatering} from '../../../../lib/account-roles';
 import {currentUser} from '../../../../lib/auth';
 import {hasPaymentTracking,type PortalState} from '../../../../lib/portal';
-import {changePayment,dateParis,paymentSchedule,paymentTraffic,type PaymentState} from '../../../../lib/dossier-payments';
+import {changePayment,dateParis,paymentOverviewCells,type PaymentState} from '../../../../lib/dossier-payments';
 
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Vary':'Cookie','Referrer-Policy':'no-referrer'};
 const respond=(body:unknown,status=200)=>Response.json(body,{status,headers});
@@ -39,22 +39,20 @@ async function overview(req:Request){
  if(!await authorized(req))return noAccess();
  await ensureTable();
  // D1 batch reads one consistent snapshot; no per-dossier client requests.
- const [stateResult,paymentsResult]=await env.DB.batch<{payload:string;dossier_id?:string}>([
+ const [stateResult,paymentsResult]=await env.DB.batch<{payload:string;dossier_id?:string;version?:number}>([
   env.DB.prepare('SELECT payload FROM demo_state WHERE id=1'),
-  env.DB.prepare('SELECT dossier_id,payload FROM dossier_payments'),
+  env.DB.prepare('SELECT dossier_id,version,payload FROM dossier_payments'),
  ]);
  const snapshot=stateResult.results[0];if(!snapshot)return unavailable();
  const state=JSON.parse(snapshot.payload) as PortalState;
- const payments=new Map(paymentsResult.results.map(r=>[r.dossier_id,r.payload]));
+ const payments=new Map(paymentsResult.results.map(r=>[r.dossier_id,r]));
  const today=dateParis();
  const rows=(state.catering??[]).filter(d=>hasPaymentTracking(state,d)).map(d=>{
   const eventDate=paymentEventDate(state,d);
   const raw=payments.get(d.id);
-  const value:PaymentState=raw?JSON.parse(raw):{received:{}};
-  const cells=paymentSchedule(d.signedAt?value:{received:value.received},eventDate,today).map(row=>({
-   id:row.id,due:row.due,receivedDate:row.receipt?.date,...paymentTraffic(row,today),
-  }));
-  return {id:d.id,title:d.displayTitle||d.title||d.planningSource?.title||d.names.filter(Boolean).join(' & ')||'Prestation',eventDate,signed:!!d.signedAt,cells};
+  const value:PaymentState=raw?JSON.parse(raw.payload):{received:{}};
+  const cells=paymentOverviewCells(value,eventDate,today,!!d.signedAt);
+  return {id:d.id,version:raw?.version??0,title:d.displayTitle||d.title||d.planningSource?.title||d.names.filter(Boolean).join(' & ')||'Prestation',eventDate,signed:!!d.signedAt,quoteCents:value.quoteCents,cells};
  });
  return respond({today,rows});
 }
