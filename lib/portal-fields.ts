@@ -1,4 +1,4 @@
-export type Field = {id:string; label:string; kind:'text'|'date'|'number'|'time'|'long'|'menu'|'checklist'; required?:boolean};
+export type Field = {id:string; label:string; kind:'text'|'date'|'number'|'time'|'long'|'menu'|'checklist'|'checkbox'; required?:boolean};
 export const road:Field[]=[
  {id:'date',label:'Date de l’événement',kind:'date',required:true},{id:'place',label:'Lieu de réception',kind:'text',required:true},
  {id:'adults',label:'Adultes',kind:'number'},{id:'children',label:'Enfants',kind:'number'},{id:'providers',label:'Prestataires à table',kind:'number'},
@@ -6,9 +6,12 @@ export const road:Field[]=[
  {id:'tableware',label:'Vaisselle choisie',kind:'text'},{id:'linen',label:'Nappage',kind:'text'},{id:'decor',label:'Décoration et installation',kind:'long'},
  {id:'planB',label:'Plan B en cas d’intempéries',kind:'long'},{id:'external',label:'Prestataires et arrivée sur site',kind:'long'},
  {id:'council',label:'Rendez-vous avec Le Cercle',kind:'date'},
- {id:'mairie',label:'Mairie',kind:'time'},{id:'ceremony',label:'Cérémonie',kind:'time'},{id:'photo',label:'Photos',kind:'time'},
+ {id:'mairie',label:'Heure de la mairie',kind:'time'},{id:'mairiePlace',label:'Lieu de la mairie',kind:'text'},
+ {id:'ceremony',label:'Heure de la cérémonie',kind:'time'},{id:'ceremonyPlace',label:'Lieu de la cérémonie',kind:'text'},{id:'secularOnSite',label:'Cérémonie laïque sur le lieu de réception',kind:'checkbox'},
+ {id:'photo',label:'Heure des photos',kind:'time'},
+ {id:'photographer',label:'Photographe',kind:'text'},{id:'photoLocation',label:'Lieu des photos',kind:'text'},
  {id:'welcome',label:'Accueil des invités',kind:'time'},{id:'cocktail',label:'Cocktail',kind:'time'},{id:'stationTime',label:'Animation culinaire',kind:'time'},
- {id:'dinner',label:'Passage à table',kind:'time'},{id:'cakeTime',label:'Dessert / gâteau',kind:'time'},{id:'dance',label:'Ouverture de bal',kind:'time'},{id:'night',label:'Bar de nuit',kind:'time'},{id:'brunchTime',label:'Brunch',kind:'time'},
+ {id:'dinner',label:'Passage à table',kind:'time'},{id:'starterTime',label:'Heure de service de l’entrée',kind:'time'},{id:'cakeTime',label:'Dessert / gâteau',kind:'time'},{id:'dance',label:'Ouverture de bal',kind:'time'},{id:'night',label:'Bar de nuit',kind:'time'},{id:'brunchTime',label:'Brunch',kind:'time'},
  {id:'notes',label:'Autres détails du déroulé',kind:'long'},
 ];
 export const culinary:Field[]=[
@@ -82,8 +85,15 @@ export function templateText(formula:string){
  const cocktail=cocktailFor(formula);
  return formula+(cocktail.mode==='catalog'?' · '+cocktail.groups.map(g=>g.title+' × '+g.included).join(', '):' · Composition, quantités et options à préciser selon le devis.');
 }
+// These formulas have a separate starter in the Cercle menu; an optional amuse-bouche is not a starter.
+const formulasWithStarter=new Set(['osmose','fusion','flora','eden','buffet energie gourmande','menu vitalite','soiree d excellence','plateaux repas','murmure','ivresse','eclipse']);
+const menuKey=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+export function starterPlanned(values:Record<string,string>,fallback?:string){
+ const formula=menuKey(values.formula||'');
+ return !!values.starter?.trim()||formulasWithStarter.has(!formula||formula==='a definir'?menuKey(fallback||''):formula);
+}
 export function dossierFields(wedding:boolean,custom:boolean){
- return {road:wedding?road:road.filter(f=>!['mairie','ceremony','dance'].includes(f.id)).map(f=>f.id==='planner'?{...f,label:'Organisation / contact sur place'}:f.id==='welcome'?{...f,label:'Début de prestation ou livraison'}:f),
+ return {road:wedding?road:road.filter(f=>!['mairie','mairiePlace','ceremony','ceremonyPlace','secularOnSite','dance'].includes(f.id)).map(f=>f.id==='planner'?{...f,label:'Organisation / contact sur place'}:f.id==='welcome'?{...f,label:'Début de prestation ou livraison'}:f),
  culinary:culinary.filter(f=>custom?f.id!=='formula':!f.id.startsWith('custom'))};
 }
 

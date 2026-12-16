@@ -124,3 +124,7 @@
 .pc-rename{margin:0 0 16px}
 .pc-rename summary{cursor:pointer}
 .pc-rename form{margin-top:8px}
+
+.pc .pc-tabs .pc-save-top{margin-inline-start:auto;width:auto}
+.pc .pc-tabs .pc-save-top:disabled{opacity:.5}
+@media(max-width:600px){.pc .pc-tabs .pc-save-top{grid-column:1/-1;width:100%;margin-inline-start:0}}

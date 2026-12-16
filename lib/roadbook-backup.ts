@@ -1,7 +1,7 @@
-import {allFields} from './portal-fields';
+import {allFields,starterPlanned} from './portal-fields';
 
 type DossierSnapshot = {
- id:string;rev:number;names:[string,string];values:Record<string,string>;
+ id:string;rev:number;starterIncluded?:boolean;names:[string,string];values:Record<string,string>;
  title?:string;editable?:boolean;status:string;guestSource?:{total?:number;label?:string};
 };
 
@@ -68,7 +68,7 @@ export function renderRoadbookBackup(d:DossierSnapshot,{at,local=false}:{at:Date
  body('Document de travail : ne vaut ni devis, ni contrat, ni accord client, ni GO.');
  const attendance=new Set(['adults','children','providers',...allFields.filter(f=>f.id.startsWith('part')).map(f=>f.id)]);
  section('Date, lieu et déroulé');
- for(const f of allFields.filter(f=>!attendance.has(f.id)&&!menu.has(f.id)))field(f.label,f.kind==='date'?fmtDate(d.values[f.id]||''):d.values[f.id]);
+ for(const f of allFields.filter(f=>!attendance.has(f.id)&&!menu.has(f.id)&&(f.id!=='starterTime'||d.starterIncluded||starterPlanned(d.values))))field(f.label,f.kind==='date'?fmtDate(d.values[f.id]||''):d.values[f.id]);
  section('Effectifs');
  const hasSplit=['adults','children','providers'].some(k=>d.values[k]?.trim());
  if(d.guestSource?.label||d.guestSource?.total!=null)field(hasSplit?'Effectif du calendrier (référence)':'Effectif prévu (calendrier)',d.guestSource.label||String(d.guestSource.total));
