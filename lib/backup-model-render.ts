@@ -1,4 +1,4 @@
-import {PDFDocument,PDFCheckBox,PDFName,PDFString,PDFHexString,PDFTextField,StandardFonts,rgb,type PDFFont} from 'pdf-lib';
+import {PDFDocument,decodePDFRawStream,PDFRawStream,PDFCheckBox,PDFName,PDFString,PDFHexString,PDFTextField,StandardFonts,rgb,type PDFFont} from 'pdf-lib';
 import {backupFormula,backupTemplateKey,type BackupKind} from './backup-template-key';
 import {clientExtraGuests} from './client-roadbook-recap';
 import {culinaryBackupFields,type CulinaryWidget} from './culinary-backup-fields';
@@ -58,6 +58,29 @@ export async function blankCulinaryModel(formula:string){
  return (await genericCulinary(formula)).save();
 }
 
+// The installed Roadbook v3 is private. Relocate its existing widget and
+// the two exact ReportLab drawing operations, without overwriting fields.
+function placeCeremonyCheckbox(doc:PDFDocument){
+ const form=doc.getForm(),page=doc.getPages()[2];
+ const box=form.getFieldMaybe('t_ceremonie_laique_sur_site');
+ const hour=form.getFieldMaybe('t_03_h');
+ if(!page||!(box instanceof PDFCheckBox)||!(hour instanceof PDFTextField))return;
+ const [widget]=box.acroField.getWidgets(), [row]=hour.acroField.getWidgets();
+ const contents=page.node.Contents();
+ if(!widget||!row||!(contents instanceof PDFRawStream))return;
+ const src=decodePDFRawStream(contents).decode();
+ const raw=Array.from(src,byte=>String.fromCharCode(byte)).join('');
+ const oldBox='n 42.35 151.35 12.3 12.3 re B*';
+ const oldLabel=/BT 1 0 0 1 63 154 Tm ([^\r\n]+)\(C\\002r\\002monie la\\015que sur le lieu de r\\002ception\) Tj T\* ET/;
+ if(!raw.includes(oldBox)||!oldLabel.test(raw))return;
+ const r=row.getRectangle(),w=widget.getRectangle();
+ const x=104,y=r.y+(r.height-w.height)/2;
+ const next=raw.replace(oldBox,'n '+(x+.35)+' '+(y+.35)+' 12.3 12.3 re B*')
+  .replace(oldLabel,()=>String.raw`BT 1 0 0 1 121 ${r.y+6} Tm /F2+0 7 Tf 8.4 TL (La\015que sur le lieu de r\002ception) Tj T* ET`);
+ page.node.set(PDFName.of('Contents'),doc.context.register(doc.context.flateStream(Uint8Array.from(next,c=>c.charCodeAt(0)))));
+ widget.setRectangle({...w,x,y});
+}
+
 export async function renderBackupModel(template:ArrayBuffer|undefined,d:ModelSnapshot,{at,local=false,kind}:{at:Date;local?:boolean;kind:BackupKind}){
  const formula=backupFormula(d);
  const doc=template?await PDFDocument.load(template):kind==='culinary'&&backupTemplateKey(kind,formula)==='culinary-generic'?await genericCulinary(formula):undefined;
@@ -95,6 +118,7 @@ export async function renderBackupModel(template:ArrayBuffer|undefined,d:ModelSn
    field.setFontSize(size);field.setText(payload);
   }
  }
+ if(kind==='roadbook')placeCeremonyCheckbox(doc);
  form.updateFieldAppearances(font);
  const extras=clientExtraGuests(d.values,d.guestSource?.total);
  if(extras.length){
