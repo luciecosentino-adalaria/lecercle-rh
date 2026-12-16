@@ -118,3 +118,9 @@
 .pc .pc-prod-row{border-top:1px solid var(--pc-line);padding:12px 0}
 .pc .pc-dossiers-list{margin-top:10px}
 .pc .pc-history li{white-space:pre-line}
+
+@media(min-width:761px){.pc-staff .pc-calendar-workspace{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
+.pc-staff .pc-calendar-workspace .pc-dossiers-rail{position:static}
+.pc-rename{margin:0 0 16px}
+.pc-rename summary{cursor:pointer}
+.pc-rename form{margin-top:8px}
