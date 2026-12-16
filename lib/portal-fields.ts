@@ -50,7 +50,7 @@ export function cocktailFor(formula:string):Cocktail{
 
 export const suggestions:Record<string,string[]>={station:['Plancha terre / mer','Bar à pâtes dans la meule','Bar à sushis','Bar à œuf parfait','Bar à burgers','Bar à mezzés'],main:['Pad thaï au poulet','Pad thaï aux crevettes','Croustillant de saumon et riz sauvage','Filet de dorade, sauce vierge','Filet mignon de porc en croûte de tapenade','Effiloché de canard, sauce vanille'],starter:['Pissaladière','Tartare de truite, citron caviar','Tarte tatin de légumes de saison','Carpaccio de tomate et burrata, pesto et pignons'],wine:['Vin blanc, sureau et mûres','Vin rosé, hibiscus','Sangria maison'],soft:['Citronnade','Pamplemoussade','Thé glacé pêche','Thé glacé citron','Thé glacé pastèque-passion']};
 
-export const occasions=['Mariage','Séminaire','Cheffe privée','Autre événement'];
+export const occasions=['Mariage','Séminaire','Cheffe privée','Autre événement','Dégustation'];
 export const brochures=['Traiteur','Entreprise','Cheffe privée'];
 export const business:Record<string,string>={
  'Petit-déjeuner Gourmand':'Viennoiseries, confitures, fruits frais, mignardises et boissons.',

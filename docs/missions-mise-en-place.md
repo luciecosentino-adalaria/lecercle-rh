@@ -23,3 +23,11 @@ Exemple : prestation les 2 et 3 janvier, missions les 29, 30, 31 décembre et le
 ## Tests
 
 `node --experimental-transform-types --test lib/*.test.mjs` : signature, passage d'année, dossiers sur plusieurs jours, reprise sans doublon, permissions, atelier en conflit et conservation du service existant.
+
+## Passation Codex : accès, dégustations et vue client
+
+- Dans **Espace expérience culinaire**, toute personne disposant d'un compte d'équipe actif consulte le déroulé opérationnel de tous les dossiers non archivés, y compris les brouillons. Les accès privés, contrats, historiques et champs pouvant contenir des coordonnées ou codes restent réservés au périmètre prévu.
+- Seuls Geoffroy (compte `geoffroy` avec rôle Responsable) et le Leader actif attribué peuvent modifier un dossier. Geoffroy sélectionne un Leader actif dans le dossier. Un dossier importé sans Leader est en lecture seule pour les autres ; aucune attribution en masse n'est déduite des noms.
+- **Dégustation** : prestation offerte hors circuit commercial. Quand elle est planifiée, aucun devis, signature, accord client, GO production ni mission automatique n'est créé. Les anciennes écritures ne sont pas effacées ou reclassées en lot.
+- **Côté mariés** : après finalisation, afficher « Dossier finalisé » et « On se retrouve dans X jours pour votre mariage ! », calculé par date civile à Paris. Pas de jargon interne ; le jour J affiche « C’est le grand jour ! ». Aucun compte à rebours pour les autres prestations ni après la date.
+- Pour la démo de recette : utiliser des dossiers fictifs séparés, vérifier les droits avec deux profils internes et un lien client, ne montrer aucun dossier client réel.
