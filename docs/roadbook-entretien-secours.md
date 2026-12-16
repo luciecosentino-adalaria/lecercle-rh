@@ -19,3 +19,5 @@ La sauvegarde n’ouvre pas d’accès client et ne modifie pas en elle-même le
 - Les convives supplémentaires visibles dans le récapitulatif sont aussi affichés en première page des PDF de secours par temps fort. Dans le Roadbook interne, le bandeau est placé sous les convives prévus ; dans son PDF modifiable produit par « Sauvegarder l’entretien », il se trouve sous la ligne des effectifs et avant les prestations prévues. Aucun écart n’est cumulé et aucun tarif n’est recalculé.
 
 - Dans le déroulé du PDF généré, la case modifiable de cérémonie laïque est sur la ligne « Cérémonie », à gauche de l’heure. Les champs du photographe et des détails restent distincts.
+
+Depuis l’onglet **Roadbook**, le PDF confirmé ajoute la photo privée du dossier en annexe, si elle existe et que la session de la personne peut encore la lire. L’annexe ne remplace aucune page du compte rendu. En cas d’indisponibilité ou de coupure, le PDF reste téléchargeable sans photo et le portail le signale. La copie locale non enregistrée n’inclut pas la photo privée : elle ne la récupère ni ne la garde en cache. Cela ne concerne ni le PDF Expérience culinaire, ni le contrat, ni le portail client.
