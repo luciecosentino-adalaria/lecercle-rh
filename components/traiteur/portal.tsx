@@ -381,7 +381,7 @@ export default function Portal({screen}:{screen:Screen}){
       {mode!=='blank'&&formula==='Gaïa'&&<label>Carte Gaïa interne<select required name="gaiaVariant" defaultValue=""><option value="" disabled>Choisir la carte du devis…</option>{Object.entries(gaiaVariants).map(([id,title])=><option key={id} value={id}>{title}</option>)}</select></label>}
       {mode!=='standard'&&(mode==='blank'||formula!=='À définir')&&<div key={mode+formula+kind} className="pc-custom">
        <label>Nom de la prestation personnalisée<input required name="customTitle" maxLength={230} defaultValue={mode==='copy'?formula:''}/></label>
-       <label>Contenu de la prestation<textarea name="customDetails" required rows={5} maxLength={1400} defaultValue={mode==='copy'?templateText(formula):''}/></label>
+       <label>Contenu de la prestation<textarea name="customDetails" required rows={5} maxLength={1400} defaultValue={mode==='copy'&&formula!=='Gaïa'?templateText(formula):''} placeholder={formula==='Gaïa'?'Décrire les adaptations prévues au devis':undefined}/></label>
        <small>Les adaptations restent dans ce dossier. Le modèle d’origine est conservé.</small>
       </div>}
       </>}{!!data.teamEvents?.length&&<label className="pc-wide">Lier à une prestation déjà planifiée (facultatif)<select value={linkEvent} onChange={e=>setLinkEvent(e.target.value)}><option value="">Nouvelle prestation</option>{data.teamEvents.map(x=><option key={x.id} value={x.id}>{df(x.date)} · {x.name}</option>)}</select></label>}
