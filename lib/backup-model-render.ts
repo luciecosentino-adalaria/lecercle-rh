@@ -76,7 +76,7 @@ function placeCeremonyCheckbox(doc:PDFDocument){
  const r=row.getRectangle(),w=widget.getRectangle();
  const x=104,y=r.y+(r.height-w.height)/2;
  const next=raw.replace(oldBox,'n '+(x+.35)+' '+(y+.35)+' 12.3 12.3 re B*')
-  .replace(oldLabel,()=>String.raw`BT 1 0 0 1 121 ${r.y+6} Tm /F2+0 7 Tf 8.4 TL (La\015que sur le lieu de r\002ception) Tj T* ET`);
+  .replace(oldLabel,()=>String.raw`BT 1 0 0 1 121 ${r.y+6} Tm /F2+0 7 Tf 8.4 TL (La\015que sur place) Tj T* ET`);
  page.node.set(PDFName.of('Contents'),doc.context.register(doc.context.flateStream(Uint8Array.from(next,c=>c.charCodeAt(0)))));
  widget.setRectangle({...w,x,y});
 }
