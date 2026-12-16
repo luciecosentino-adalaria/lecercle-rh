@@ -154,3 +154,8 @@
 .pc-recap-timeline small{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 .pc-template-install{grid-column:1/-1;padding:8px 12px;border:1px solid var(--pc-line);border-radius:8px}
 .pc-template-install form{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-top:8px}
+
+.pc-client-recap .pc-recap-extras{border:1px solid #827647;border-radius:6px;background:#28261c;padding:12px 14px;margin-top:12px}
+.pc-recap-extras ul{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px 24px}
+.pc-recap-extras li{max-width:100%;overflow-wrap:anywhere}
+.pc-recap-extras li span{color:#d1cdc2;font-size:.84rem}
