@@ -10,6 +10,7 @@ import {clientExtraGuests} from '../../lib/client-roadbook-recap';
 import {upcomingDossierCounts} from '../../lib/traiteur-dashboard-counts';
 import ClientRecap from './client-recap';
 import DossierClientPhoto from './dossier-client-photo';
+import ClientPdfShare from './client-pdf-share';
 import PrestationCalendar from '../prestation-calendar';
 import {parisDay} from '../../lib/prestation-calendar';
 import {dossierSearchTerms,matchesDossierSearch,dossierCalendarDates,dossierCalendarMonth} from '../../lib/prestation-search';
@@ -175,7 +176,7 @@ export default function Portal({screen}:{screen:Screen}){
   downloadBytes(bytes,backupFileName(snapshot,at,local,kind==='culinary'));
   return {standard,photoNotice};
  }
- async function exportClientInterview(){
+ async function prepareClientInterview(){
   if(!d||!mayBackup(d,screen)||d.tasting||d.laboBirthday||busy||backupInFlight.current||pending)return;
   backupInFlight.current=true;setBusy(true);setError('');setNote('');
   try{
@@ -186,10 +187,16 @@ export default function Portal({screen}:{screen:Screen}){
    const {buildClientInterview,renderClientInterview,clientInterviewFilename}=await import('../../lib/client-interview-pdf');
    const model=buildClientInterview(saved);
    const bytes=await renderClientInterview(model,new Date());
-   downloadBytes(Uint8Array.from(bytes).buffer,clientInterviewFilename(model));
+   return {bytes:Uint8Array.from(bytes).buffer,filename:clientInterviewFilename(model)};
+  }finally{backupInFlight.current=false;setBusy(false)}
+ }
+ async function exportClientInterview(){
+  try{
+   const pdf=await prepareClientInterview();
+   if(!pdf)return;
+   downloadBytes(pdf.bytes,pdf.filename);
    setNote('Le récapitulatif client a été téléchargé. Aucun message n’a été envoyé.');
   }catch(e){setError(e instanceof Error?e.message:'Export du récapitulatif client impossible.')}
-  finally{backupInFlight.current=false;setBusy(false)}
  }
  async function downloadBlankCulinary(){
   if(!d||!mayBackup(d,screen)||busy||backupInFlight.current)return;
