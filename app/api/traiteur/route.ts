@@ -1,9 +1,11 @@
+import {backupFormula,backupTemplateKey} from '../../../lib/backup-template-key';
+import {blankBackupTemplate,boundedBackupPack,installBackupPack} from '../../../lib/backup-template-server';
 import {catalog} from '../../../lib/catalog-server';
 import {env} from 'cloudflare:workers';
 import {accountCanAdminCatering} from '../../../lib/account-roles';
 import {currentUser,hasRole} from '../../../lib/auth';
 import {emptyProductionState,normalizeState,serializeState} from '../../../lib/model';
-import {Actor,PortalError,actorFromDigest,applyPortal,digestKey,randomKey,view,planCateringAdoption,type PortalState} from '../../../lib/portal';
+import {Actor,PortalError,actorFromDigest,applyPortal,digestKey,randomKey,view,planCateringAdoption,managesDossier,type PortalState} from '../../../lib/portal';
 import {renderContract} from '../../../lib/contrat';
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 function send(x:unknown,status=200){return Response.json(x,{status,headers})}
@@ -35,7 +37,20 @@ async function load(req:Request){
 export async function GET(req:Request){
  try{
   const x=await load(req);if(!x)return send({error:'Connexion requise ou lien expiré.'},401);
-  const contractId=new URL(req.url).searchParams.get('contrat');
+  const params=new URL(req.url).searchParams;
+  const model=params.get('modele');
+  if(model!==null){
+   if(model!=='roadbook'&&model!=='culinary')return send({error:'Modèle inconnu.'},400);
+   const id=params.get('dossier');
+   const dossier=x.state.catering?.find(d=>d.id===id&&d.status!=='archived');
+   if(!x.user.staff||!dossier||!managesDossier(x.user,dossier))return send({error:'Modèle réservé au responsable du dossier.'},403);
+   const key=backupTemplateKey(model,backupFormula(dossier));
+   if(key==='culinary-generic')return send({error:'Pas de modèle de plaquette pour cette formule.'},404);
+   const pdf=await blankBackupTemplate(env.DB,key);
+   if(!pdf)return send({error:'Modèle PDF indisponible.'},404);
+   return new Response(pdf,{headers:{...headers,'Content-Type':'application/pdf','X-Roadbook-Template':key}});
+  }
+  const contractId=params.get('contrat');
   if(contractId){
    if(!x.user.siteAdmin)return send({error:'Réservé aux Responsables.'},403);
    const item=(x.state.catering??[]).filter(d=>d.status!=='archived').flatMap(d=>d.contracts??[]).find(c=>c.id===contractId&&c.version===1);
@@ -45,6 +60,17 @@ export async function GET(req:Request){
   return send(await portalView(x.state,x.user))
  }
  catch{return send({error:'Le portail est temporairement indisponible.'},503)}
+}
+export async function PUT(req:Request){
+ try{
+  const url=new URL(req.url);
+  if(url.searchParams.get('installer-modeles')!=='1'||req.headers.get('origin')!==url.origin||req.headers.has('authorization'))return send({error:'Installation non autorisée.'},403);
+  const x=await load(req);if(!x?.user.siteAdmin)return send({error:'Installation réservée à l’administration Traiteur.'},403);
+  const pack=await boundedBackupPack(req);
+  if(!pack)return send({error:'Ce fichier ne correspond pas au pack de modèles approuvé.'},400);
+  await installBackupPack(env.DB,pack);
+  return send({installed:true});
+ }catch{return send({error:'Installation des modèles impossible.'},503)}
 }
 export async function POST(req:Request){
  try{

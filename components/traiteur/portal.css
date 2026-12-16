@@ -136,3 +136,21 @@
  .pc-staff .pc-calendar-collapsed .pc-dossiers-rail{position:sticky;top:12px}
  .pc-staff .pc-calendar-collapsed .pc-toggle-calendar{width:100%;padding-inline:6px;white-space:normal}
 }
+.pc-client-recap{margin:12px 0 18px;background:#181817;color:#f4f1e9;padding:clamp(16px,4vw,36px);border:1px solid #534e38;border-radius:12px;min-width:0}
+.pc-client-recap .pc-recap-header{background:transparent;color:inherit;display:block;padding:0 0 20px;margin-bottom:12px;border:0;border-bottom:1px solid #534e38}
+.pc-recap-header span{display:inline-block;background:#b9ac62;color:#181817;font-size:.73rem;font-weight:600;letter-spacing:.08em;padding:5px 8px}
+.pc-recap-header h2{color:#f4f1e9;font:600 clamp(25px,4vw,40px)/1.16 Georgia,serif;margin:13px 0 4px;overflow-wrap:anywhere}
+.pc-recap-header p,.pc-recap-empty{color:#d1cdc2;margin:5px 0}
+.pc-client-recap section{margin-top:24px}
+.pc-client-recap h3{margin:0 0 10px;padding-bottom:7px;border-bottom:1px solid #534e38;color:#d4c77c;font:600 1.15rem/1.3 Georgia,serif}
+.pc-client-recap h3 span{font:500 .72rem/1 Roboto,sans-serif;letter-spacing:.08em;margin-right:8px}
+.pc-recap-pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px;margin:12px 0 0}
+.pc-recap-pairs div,.pc-recap-timeline li{min-width:0;background:#292820;padding:9px 11px;border:1px solid #534e38;border-radius:4px}
+.pc-recap-pairs dt,.pc-recap-timeline small{font-size:.77rem;color:#d1cdc2}
+.pc-recap-pairs dd{margin:3px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:#f4f1e9}
+.pc-recap-timeline{display:grid;gap:6px;list-style:none;padding:0;margin:0}
+.pc-recap-timeline li{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:baseline;gap:8px}
+.pc-recap-timeline time,.pc-recap-timeline li>span{font-size:.82rem;color:#dfcf88;font-variant-numeric:tabular-nums}
+.pc-recap-timeline small{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+.pc-template-install{grid-column:1/-1;padding:8px 12px;border:1px solid var(--pc-line);border-radius:8px}
+.pc-template-install form{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-top:8px}

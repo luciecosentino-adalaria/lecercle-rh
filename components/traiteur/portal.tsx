@@ -4,10 +4,12 @@ import {allFields,parts,pieceLinks,offers,occasions,brochures,templateText,dossi
 import {staffingTargets} from '../../lib/model';
 import {contractFields} from '../../lib/contrat';
 import {backupFileName,confirmedBackup,mayBackup,renderRoadbookBackup} from '../../lib/roadbook-backup';
+import {backupFormula,backupTemplateKey,type BackupKind} from '../../lib/backup-template-key';
+import ClientRecap from './client-recap';
 import PrestationCalendar from '../prestation-calendar';
 import './portal.css';
 type Screen='team'|'admin'|'client';
-type D={starterIncluded?:boolean;laboBirthday?:boolean;tasting?:boolean;ownerId?:string;leaderLabel?:string;planToReview?:boolean;canGo?:boolean;approvedAt?:string;approvedBy?:string;reopened?:boolean;ratios?:{kitchen:number;service:number;hosts:number;drivers:number};editable?:boolean;occasion?:string;title?:string;displayTitle?:string;brochure?:string;custom?:boolean;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:{chauffeurs?:number;chefs:number;serveurs:number|null;maitreHotel:number};stage:'signature'|'signed'|'ready';guestSource?:{total?:number;label?:string};productionPlan?:{recipe?:string;catalogVersion?:number;label:string;unit:string;quantity:number;plannedDate?:string}[];id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string};
+type D={serviceNote?:string;starterIncluded?:boolean;laboBirthday?:boolean;tasting?:boolean;ownerId?:string;leaderLabel?:string;planToReview?:boolean;canGo?:boolean;approvedAt?:string;approvedBy?:string;reopened?:boolean;ratios?:{kitchen:number;service:number;hosts:number;drivers:number};editable?:boolean;occasion?:string;title?:string;displayTitle?:string;brochure?:string;custom?:boolean;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:{chauffeurs?:number;chefs:number;serveurs:number|null;maitreHotel:number};stage:'signature'|'signed'|'ready';guestSource?:{total?:number;label?:string};productionPlan?:{recipe?:string;catalogVersion?:number;label:string;unit:string;quantity:number;plannedDate?:string}[];id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string};
  events:{id:string;at:string;by:string;text:string}[];proposals:{id:string;at:string;field:string;value:string;status:string;by:string}[];access?:{a?:string;b?:string};accord:{a?:string;b?:string};contracts?:{id:string;serial:number;createdAt:string}[]};
 type Data={canReassign?:boolean;leaders?:{id:string;label:string}[];leader?:boolean;laboPrep?:{missing:number;blocked:number};logisticsMissing?:number;adoption?:{stamp:string;count:number;reused:number;missing:number};dossiers:D[];mode:Screen;actor:string;slot?:'a'|'b';invite?:string;id?:string;teamEvents?:{id:string;name:string;date:string;place:string}[]};
 
@@ -38,7 +40,9 @@ export default function Portal({screen}:{screen:Screen}){
  const dossiersRail=useRef<HTMLElement|null>(null);
  const [backupFailed,setBackupFailed]=useState(false);
  const backupInFlight=useRef(false);
+ const backupTemplates=useRef(new Map<string,Promise<ArrayBuffer>>());
  const [changed,setChanged]=useState<Record<string,string>>({});
+ const [serviceDraft,setServiceDraft]=useState<{id:string;value:string}|null>(null);
  const d=data?.dossiers.find(x=>x.id===active)??(screen==='client'?data?.dossiers[0]:undefined);
  const [kind,setKind]=useState('Mariage'),[choice,setChoice]=useState(''),[mode,setMode]=useState('standard'),[formula,setFormula]=useState('À définir');
  const brochure=kind==='Dégustation'?'Traiteur':brochures[occasions.indexOf(kind)]??choice;
@@ -49,6 +53,8 @@ export default function Portal({screen}:{screen:Screen}){
  const responsible=screen!=='client'&&!!data?.canReassign;
  const canCreate=responsible||(screen==='team'&&data?.leader);
  const administrator=screen!=='client'&&!!d?.editable;
+ const serviceValue=serviceDraft&&serviceDraft.id===d?.id?serviceDraft.value:(d?.serviceNote??'');
+ const serviceDirty=serviceValue!==(d?.serviceNote??'');
  const missionsRestantes=responsible?data?.dossiers.filter(x=>!x.laboBirthday&&!x.tasting&&x.planningSource&&x.stage!=='signature'&&x.status!=='archived'&&!x.missionsOpenedAt).length:0;
  const signaturesRestantes=responsible?data?.dossiers.filter(x=>!x.laboBirthday&&!x.tasting&&x.planningSource&&x.stage==='signature'&&x.status!=='archived').length:0;
  useEffect(()=>{
@@ -87,7 +93,7 @@ export default function Portal({screen}:{screen:Screen}){
    return j as Data;
  }
  async function refresh(){
-  setError('');setNote('');try{const j=await call();setData(j);setStatus('ok');setChanged({});setPending(false);setBackupFailed(false);}
+  setError('');setNote('');try{const j=await call();setData(j);setStatus('ok');setChanged({});setPending(false);setBackupFailed(false);setServiceDraft(null);}
   catch(e){setError(e instanceof Error?e.message:'Chargement impossible.');setStatus('closed');}
  }
  useEffect(()=>{
@@ -109,12 +115,62 @@ export default function Portal({screen}:{screen:Screen}){
    setNote(message);return true;
   }catch(e){setError(e instanceof Error?e.message:'Enregistrement impossible.');return false}finally{setBusy(false)}
  }
- function downloadBackup(snapshot:D,local:boolean){
-  const at=new Date();
-  const url=URL.createObjectURL(new Blob([renderRoadbookBackup(snapshot,{at,local})],{type:'application/pdf'}));
-  const link=document.createElement('a');link.href=url;link.download=backupFileName(snapshot,at,local);
+ function modelFor(snapshot:D,kind:BackupKind){
+  const key=backupTemplateKey(kind,backupFormula(snapshot));
+  if(key==='culinary-generic')return Promise.resolve(undefined);
+  const known=backupTemplates.current.get(key);if(known)return known;
+  const request=fetch('/api/traiteur?modele='+kind+'&dossier='+encodeURIComponent(snapshot.id),{
+   cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(6000),
+  }).then(r=>{
+   if(!r.ok||r.headers.get('X-Roadbook-Template')!==key)throw Object.assign(Error('Modèle du dossier indisponible.'),{httpStatus:r.status});
+   return r.arrayBuffer();
+  }).catch(e=>{if(backupTemplates.current.get(key)===request)backupTemplates.current.delete(key);throw e});
+  backupTemplates.current.set(key,request);return request;
+ }
+ const currentBackupKind:BackupKind=tab==='culinary'?'culinary':'roadbook';
+ useEffect(()=>{
+  if(!d||!mayBackup(d,screen)||!['road','culinary'].includes(tab))return;
+  void import('../../lib/backup-model-render').catch(()=>{});
+  void modelFor(d,currentBackupKind).catch(()=>{});
+ },[d?.id,d?.editable,d?.values.formula,d?.planningSource?.formula,tab,screen]);
+ function downloadBytes(bytes:ArrayBuffer,filename:string){
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+  const link=document.createElement('a');link.href=url;link.download=filename;
   document.body.appendChild(link);
   try{link.click()}finally{link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),60_000)}
+ }
+ async function downloadBackup(snapshot:D,local:boolean,kind:BackupKind){
+  const at=new Date();let bytes:ArrayBuffer;let standard=false;
+  try{
+   const [template,{renderBackupModel}]=await Promise.all([modelFor(snapshot,kind),import('../../lib/backup-model-render')]);
+   const pdf=await renderBackupModel(template,snapshot,{at,local,kind});
+   bytes=Uint8Array.from(pdf).buffer;
+  }catch(e){
+   if([401,403].includes((e as {httpStatus?:number})?.httpStatus??0))throw e;
+   bytes=renderRoadbookBackup(snapshot,{at,local});standard=true;
+  }
+  downloadBytes(bytes,backupFileName(snapshot,at,local,kind==='culinary'));
+  return standard;
+ }
+ async function downloadBlankCulinary(){
+  if(!d||!mayBackup(d,screen)||busy||backupInFlight.current)return;
+  setBusy(true);setError('');setNote('');
+  try{
+   const formula=backupFormula(d),template=await modelFor(d,'culinary');
+   const bytes=template??Uint8Array.from(await (await import('../../lib/backup-model-render')).blankCulinaryModel(formula)).buffer;
+   downloadBytes(bytes,'Le-Cercle-Experience-Culinaire-'+formula.replace(/[<>:"/\\|?*]/g,'-')+'.pdf');
+  }catch(e){setError(e instanceof Error?e.message:'Téléchargement impossible.')}finally{setBusy(false)}
+ }
+ async function installTemplates(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();if(!responsible||screen!=='admin'||busy)return;
+  const file=new FormData(e.currentTarget).get('pack');if(!(file instanceof File)||!file.size)return;
+  setBusy(true);setError('');setNote('');
+  try{
+   const r=await fetch('/api/traiteur?installer-modeles=1',{method:'PUT',headers:{'Content-Type':'application/gzip'},credentials:'same-origin',body:file});
+   const data=await r.json() as {error?:string;installed?:boolean};
+   if(!r.ok||!data.installed)throw Error(data.error||'Installation impossible.');
+   backupTemplates.current.clear();setNote('Les modèles PDF sont installés dans le stockage privé.');
+  }catch(err){setError(err instanceof Error?err.message:'Installation impossible.')}finally{setBusy(false)}
  }
  async function saveBackup(){
   if(!d||!mayBackup(d,screen)||busy||backupInFlight.current)return;
@@ -129,8 +185,8 @@ export default function Portal({screen}:{screen:Screen}){
    };
    saved=await confirmedBackup(d,changed,()=>canonical(),()=>canonical({id:d.id,rev:d.rev,type:'edit',fields:changed}));
    if(response)setData(response);setChanged({});setPending(false);
-   downloadBackup(saved,false);
-   setNote('Version enregistrée vérifiée. Le téléchargement du PDF de secours a été lancé.');
+   const standard=await downloadBackup(saved,false,currentBackupKind);
+   setNote(standard?'Version enregistrée vérifiée. Le modèle noir et or était indisponible : la copie de secours standard a été téléchargée.':'Version enregistrée vérifiée. Le téléchargement du PDF de secours a été lancé.');
   }catch(e){
    if(saved){setError('Le dossier est bien enregistré, mais le PDF n’a pas pu être téléchargé. Réessaie.');return}
    const status=(e as {httpStatus?:number})?.httpStatus;
@@ -138,16 +194,18 @@ export default function Portal({screen}:{screen:Screen}){
    setError('Enregistrement en ligne non confirmé. '+(e instanceof Error?e.message:'Réessaie quand la connexion est disponible.'));
   }finally{backupInFlight.current=false;setBusy(false)}
  }
- function saveLocalBackup(){
+ async function saveLocalBackup(){
   if(!d||!mayBackup(d,screen)||!backupFailed||!pending||busy||backupInFlight.current)return;
+  backupInFlight.current=true;setBusy(true);
   try{
-   downloadBackup({...d,values:{...d.values,...changed}},true);
-   setNote('Téléchargement de la copie locale lancé. Les saisies à l’écran ne sont pas confirmées sur le site.');
+   const standard=await downloadBackup({...d,values:{...d.values,...changed}},true,currentBackupKind);
+   setNote(standard?'Le modèle est indisponible hors ligne. La copie locale standard a été téléchargée, sans confirmation du site.':'Téléchargement de la copie locale lancé. Les saisies à l’écran ne sont pas confirmées sur le site.');
   }catch{setError('Le PDF local n’a pas pu être téléchargé. Garde cet onglet ouvert : les saisies y sont toujours visibles.')}
+  finally{backupInFlight.current=false;setBusy(false)}
  }
  function set(k:string,v:string){setPending(true);setChanged(c=>({...c,[k]:v}));}
  function nav(to:typeof tab){if(backupInFlight.current)return;if((pending||prodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer d’onglet ?'))return;setTab(to);setProdDirty(false);setChanged({});setPending(false);setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
- function open(id:string){if(backupInFlight.current||busy)return;if(id===active){if(dossierView==='calendar'){setCalendarCollapsed(true);if(window.matchMedia('(max-width: 760px)').matches)window.requestAnimationFrame(()=>dossierPane.current?.scrollIntoView({block:'start'}))}return}if((pending||prodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer de dossier ?'))return;if(dossierView==='calendar')setCalendarCollapsed(true);setActive(id);setOverride(null);setProdRows(3);setProdDirty(false);setTab('road');setChanged({});setPending(false);setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
+ function open(id:string){if(backupInFlight.current||busy)return;if(id===active){if(dossierView==='calendar'){setCalendarCollapsed(true);if(window.matchMedia('(max-width: 760px)').matches)window.requestAnimationFrame(()=>dossierPane.current?.scrollIntoView({block:'start'}))}return}if((pending||prodDirty||serviceDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer de dossier ?'))return;setServiceDraft(null);if(dossierView==='calendar')setCalendarCollapsed(true);setActive(id);setOverride(null);setProdRows(3);setProdDirty(false);setTab('road');setChanged({});setPending(false);setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
  function field(f:Field){
   if(!d)return null;
   const current=changed[f.id]??d.values[f.id]??'';
@@ -197,6 +255,10 @@ export default function Portal({screen}:{screen:Screen}){
    {status==='load'&&<p role="status">Ouverture de l’espace…</p>}
    {status==='closed'&&<Card title="Accès privé"><p role="alert">{error}</p>{screen!=='client'&&<a href="/">Se connecter à l’espace Équipe</a>}{screen==='client'&&<p>Si le lien a été renouvelé ou a expiré, demande un nouveau lien à ton interlocuteur au Cercle.</p>}</Card>}
    {status==='ok'&&data&&<div className={screen==='client'?'pc-client-dossier':'pc-workspace'+(dossierView==='calendar'?' pc-calendar-workspace':'')+(collapsed?' pc-calendar-collapsed':'')}>
+    {responsible&&screen==='admin'&&<details className="pc-template-install"><summary>Modèles PDF de secours</summary>
+     <form onSubmit={installTemplates}><label>Pack de modèles vierges (.gz)<input type="file" name="pack" accept=".gz,application/gzip" required/></label>
+     <button type="submit" disabled={busy}>Installer le pack privé</button></form>
+    </details>}
     {canCreate&&<section className="pc-dashboard" aria-label="Suivi des dossiers">{['Tous','À signer','À arbitrer','Accord attendu','Prêts au GO','Ateliers','Dégustations','En révision','Transmis'].map(k=><button key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}><strong>{cases.filter(x=>k==='Tous'||queue(x)===k).length}</strong>{k}</button>)}</section>}
     {screen!=='client'&&<aside className="pc-dossiers-rail" ref={dossiersRail} aria-label="Choisir une prestation">
      {dossierView==='calendar'&&d&&<button type="button" className="pc-toggle-calendar" aria-controls="pc-dossiers-controls" aria-expanded={!collapsed} onClick={()=>setCalendarCollapsed(!collapsed)}>{collapsed?'Afficher le calendrier':'Replier le calendrier'}</button>}
@@ -242,7 +304,7 @@ export default function Portal({screen}:{screen:Screen}){
     {responsible&&!!data.logisticsMissing&&<div className="pc-note"><strong>Logistique :</strong> {data.logisticsMissing} mission(s) à ouvrir <button type="button" disabled={busy||pending} onClick={()=>{if(confirm('Ouvrir les missions logistiques manquantes des prestations signées ?'))void mutate({type:'open-logistics'},'Les missions logistiques manquantes sont ouvertes.')}}>Ouvrir les missions de logistique</button></div>}
     {responsible&&!!missionsRestantes&&<div className="pc-note"><button type="button" disabled={busy||pending} onClick={()=>{if(confirm('Ouvrir les missions des dossiers signés repris, sur la date de chaque prestation et sans horaires ?'))void mutate({type:'open-import-staffing'},'Les missions des dossiers signés sont ouvertes sans horaires.')}}>Ouvrir les missions des 53 dossiers signés</button></div>}
     {!d&&screen!=='client'&&<Card title="Fiche de prestation"><p>Sélectionnez une prestation {dossierView==='calendar'?'dans le calendrier':'dans la liste'} pour ouvrir sa fiche.</p></Card>}
-    {error&&<p className="pc-alert" role="alert">{error} <button type="button" disabled={busy} onClick={()=>{if(!pending||confirm('Recharger sans les modifications en cours ?'))void refresh()}}>Recharger</button></p>}
+    {error&&<p className="pc-alert" role="alert">{error} <button type="button" disabled={busy} onClick={()=>{if((!pending&&!serviceDirty)||confirm('Recharger sans les modifications en cours ?'))void refresh()}}>Recharger</button></p>}
     {note&&<p className="pc-note" role="status">{note}</p>}
     {d&&<>
      <div className="pc-head"><div><h2>{dossierTitle(d)}</h2><p>{df(d.values.date)} · {d.values.place}</p></div>{d.laboBirthday?<span className="pc-status">Atelier anniversaire</span>:<Status status={d.stage} tasting={d.tasting} client={screen==='client'}/>}</div>
@@ -275,15 +337,24 @@ export default function Portal({screen}:{screen:Screen}){
       {tab==='road'&&d.guestSource&&<p className="pc-note"><strong>Convives prévus (tableau des prestations) : </strong>{d.guestSource.total??'À confirmer'}{d.guestSource.label&&d.guestSource.label!==String(d.guestSource.total??'')?' · '+d.guestSource.label:''}</p>}
       <form id="pc-roadbook-edit" onSubmit={save}><div className="pc-grid">{(tab==='road'?road.filter(f=>!f.id.startsWith('part')):culinary).map(field)}
        {tab==='road'&&<><label className="pc-confirm-contract pc-wide"><input type="checkbox" checked={separate} disabled={busy||!writeAllowed||d.status!=='draft'} onChange={e=>{setOverride(e.target.checked?d.id:'');if(!e.target.checked)for(const p of parts)if((changed[p.id]??d.values[p.id])&&!d.locks.includes(p.id))set(p.id,'')}}/>Effectif différent selon les temps forts</label>
-       {separate&&<><small className="pc-wide">Renseignez les parties concernées. L’équipe est calculée sur le plus grand effectif précisé. Sans précision, le total du dossier s’applique.</small>{parts.map(field)}</>}</>}</div>
+       {separate&&<><small className="pc-wide">Renseignez les parties concernées.{screen!=='client'&&' L’équipe est calculée sur le plus grand effectif précisé. Sans précision, le total du dossier s’applique.'}</small>{parts.map(field)}</>}</>}</div>
        <div className="pc-actions">
         {writeAllowed&&d.status==='draft'&&<button className="pc-primary" disabled={busy||!pending}>Enregistrer les modifications</button>}
         {mayBackup(d,screen)&&<button type="button" disabled={busy} onClick={()=>void saveBackup()}>Sauvegarder l’entretien</button>}
+        {tab==='culinary'&&mayBackup(d,screen)&&<button type="button" disabled={busy||pending} onClick={()=>void downloadBlankCulinary()}>Télécharger le modèle modifiable</button>}
         {mayBackup(d,screen)&&backupFailed&&pending&&<button type="button" disabled={busy} onClick={saveLocalBackup}>Télécharger le PDF local non enregistré</button>}
        </div>
        {mayBackup(d,screen)&&<p className="pc-note">{backupFailed&&pending?'Les saisies sont encore à l’écran. Télécharge la copie locale avant de recharger ou de quitter le dossier.':'Enregistre les modifications en cours, puis télécharge un PDF de secours confidentiel.'}</p>}
       </form>
       {proposal&&screen==='client'&&<form className="pc-proposal" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'propose',field:proposal,value:f.get('value')},'Proposition enregistrée pour Le Cercle.')}}><label>Proposition : {label(proposal)}<input name="value" required maxLength={230} defaultValue={d.values[proposal]||''}/></label><button className="pc-primary" disabled={busy}>Envoyer la proposition</button></form>}
+     </Card>}
+     {tab==='road'&&screen!=='client'&&<Card title="Note de service interne">
+      <p>Pour les équipes du Cercle uniquement. Cette note n’est pas visible par les mariés.</p>
+      {administrator?<form onSubmit={e=>{e.preventDefault();if(serviceDirty)void mutate({type:'save-service-note',note:serviceValue},'Note de service enregistrée.').then(ok=>{if(ok)setServiceDraft(null)})}}>
+       <label className="pc-field full" htmlFor="pc-service-note">Consignes à l’équipe</label>
+       <textarea id="pc-service-note" rows={5} maxLength={2000} value={serviceValue} disabled={busy} onChange={e=>setServiceDraft({id:d.id,value:e.target.value})}/>
+       <button className="pc-primary" type="submit" disabled={busy||!serviceDirty}>Enregistrer la note interne</button>
+      </form>:<p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{d.serviceNote||'Aucune note de service.'}</p>}
      </Card>}
      {tab==='links'&&administrator&&<Card title="Accès privés">
       <p>Un lien par personne, pour ce seul dossier. Transmets chaque lien séparément. Renouveler un lien coupe l’accès précédent ; aucun mail ne part de cet écran.</p>
@@ -308,7 +379,7 @@ export default function Portal({screen}:{screen:Screen}){
       {administrator&&d.status==='draft'&&<button disabled={busy||pending} onClick={()=>void mutate({type:'plan-tasting'},'Dégustation planifiée, sans signature ni accord client.')}>Planifier la dégustation</button>}
      </Card>}
      {tab==='review'&&!d.tasting&&!d.laboBirthday&&<Card title={screen==='client'&&d.stage==='ready'?'Dossier finalisé':'Validation du roadbook'}>
-      <details open={screen==='client'}><summary>Déroulé et choix à valider</summary><dl>{[...road,...culinary].filter(f=>d.values[f.id]).map(f=><div key={f.id}><dt><strong>{f.label}</strong></dt><dd style={{whiteSpace:'pre-line'}}>{d.values[f.id]}</dd></div>)}</dl></details>
+      {screen==='client'?<ClientRecap names={d.names} values={d.values} wedding={!d.occasion||d.occasion==='Mariage'} starter={showStarterTime}/>:<details><summary>Déroulé et choix à valider</summary><dl>{[...road,...culinary].filter(f=>d.values[f.id]).map(f=><div key={f.id}><dt><strong>{f.label}</strong></dt><dd style={{whiteSpace:'pre-line'}}>{d.values[f.id]}</dd></div>)}</dl></details>}
       {d.approvedAt&&<p className="pc-note">Accord de {d.approvedBy} le {when(d.approvedAt)}.</p>}
       {d.stage==='signed'&&!d.approvedAt&&(screen==='client'?<button className="pc-primary" disabled={busy||pending} onClick={()=>{if(confirm('Valider le déroulé et les choix culinaires de cette version ?'))void mutate({type:'approve'},'Votre accord est enregistré. Le Cercle finalise votre dossier.')}}>Je valide le roadbook et les choix culinaires</button>:<p>Accord client requis avant le GO.</p>)}
       {administrator&&d.canGo&&d.stage==='ready'&&<button disabled={busy} onClick={()=>{if(confirm('Suspendre la préparation et prévenir la cuisine ? Un nouvel accord client sera nécessaire.'))void mutate({type:'reopen'},'Cuisine alertée. Dossier en révision.')}}>Rouvrir et alerter la cuisine</button>}
