@@ -33,7 +33,7 @@ export function DossierPayments({dossierId}:{dossierId:string}){
   finally{if(!c.signal.aborted){inFlight.current=false;setBusy(false)}}
  }
  const amounts=paymentAmounts(data?.payments.quoteCents);
- const rows=data?paymentSchedule(data.payments,data.eventDate,data.today):[];
+ const rows=data?paymentSchedule(data.payments,data.eventDate,data.today,data.hasSignature):[];
  return <div className="pc-card">
   <h3>Suivi des paiements</h3>
   <p>Suivi interne. Les montants sont calculés sur le devis, pas sur les virements reçus. Aucun paiement ni message n’est envoyé.</p>

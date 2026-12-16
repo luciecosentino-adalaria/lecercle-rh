@@ -8,12 +8,13 @@ export function validPaymentDate(x:unknown):x is string{
 function beforeDate(date:string,days:number){
  const d=new Date(date);d.setUTCDate(d.getUTCDate()-days);return d.toISOString().slice(0,10);
 }
-export function paymentSchedule(value:PaymentState,eventDate:string,today:string){
+export function paymentSchedule(value:PaymentState,eventDate:string,today:string,hasSignature=validPaymentDate(value.signatureDate)){
  return paymentSteps.map(step=>{
   const due=step.days?(validPaymentDate(eventDate)?beforeDate(eventDate,step.days):undefined):value.signatureDate;
   const beforeSignature=Boolean(due&&value.signatureDate&&due<value.signatureDate);
   const receipt=value.received[step.id];
-  const status=receipt?'Reçu':!due||!value.signatureDate||beforeSignature?'À vérifier':due<today?'En retard':due===today?'À échéance aujourd’hui':'À venir';
+  // Le premier acompte est exigible à la signature, même si sa date exacte manque.
+  const status=receipt?'Reçu':step.id==='signature'&&hasSignature?'En retard':!due||!value.signatureDate||beforeSignature?'À vérifier':due<today?'En retard':due===today?'À échéance aujourd’hui':'À venir';
   return {...step,due,beforeSignature,receipt,status};
  });
 }
@@ -65,7 +66,7 @@ export function paymentAmounts(cents?:number){
 }
 export function paymentOverviewCells(value:PaymentState,eventDate:string,today:string,hasSignature:boolean){
  const amounts=paymentAmounts(value.quoteCents);
- return paymentSchedule(hasSignature?value:{received:value.received},eventDate,today).map(row=>({
+ return paymentSchedule(hasSignature?value:{received:value.received},eventDate,today,hasSignature).map(row=>({
   id:row.id,due:row.due,received:!!row.receipt,receivedDate:row.receipt?.date,
   dueConfirmed:hasSignature&&validPaymentDate(value.signatureDate)&&validPaymentDate(row.due)&&!row.beforeSignature,
   forecastDue:hasSignature&&validPaymentDate(row.due)&&!row.beforeSignature?row.due:undefined,
