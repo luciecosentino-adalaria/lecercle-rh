@@ -18,7 +18,7 @@ Exemple : prestation les 2 et 3 janvier, missions les 29, 30, 31 décembre et le
 
 - **Espace expérience culinaire** : même nom dans le menu et en titre sur `/traiteur` ; le Leader y suit les dossiers qu'il pilote.
 - **Administration Traiteur** : vue globale du Responsable, contrats PDF et actions en lot sur `/geoffroy`.
-- **Espace Équipe** : vue opérationnelle sur `/`, notamment pour le planning et les pointages.
+- **Espace Équipe** : vue opérationnelle sur `/`, notamment pour le planning et les pointages ; aucune étiquette « Saison » dans la navigation, sans modifier la datation du planning.
 
 ## Tests
 
