@@ -163,18 +163,41 @@ export function accessOptions(s:PortalState){
 export function publicTeamState(s:PortalState){const {catering,portalOptions:__,seedArchive:___,portalStages:____,portalNeeds:_____,portalTastings:______,portalServiceNotes:_______,...state}=s as PortalState&{seedArchive?:unknown};const portalStages=Object.fromEntries((catering??[]).filter(d=>d.status!=='archived'&&(d.eventId||d.linkedEventId)).map(d=>[d.eventId||d.linkedEventId,planningStage(d)]));const portalNeeds=Object.fromEntries((catering??[]).filter(d=>d.status!=='archived'&&!isTasting(d)&&planningStage(d)!=='signature'&&(d.eventId||d.linkedEventId)).map(d=>[d.eventId||d.linkedEventId,d.staffingNeeds??targets(d,count(d.values,d)||s.events.find(e=>e.id===(d.eventId||d.linkedEventId))?.guests)]));const portalTastings=Object.fromEntries((catering??[]).filter(d=>d.status!=='archived'&&isTasting(d)&&(d.eventId||d.linkedEventId)).map(d=>[d.eventId||d.linkedEventId,true as const]));const portalServiceNotes=Object.fromEntries((catering??[]).flatMap(d=>{const event=d.eventId||d.linkedEventId;return d.status!=='archived'&&event&&d.serviceNote?[[event,d.serviceNote] as const]:[]}));return {...teamWithoutPlanningDemos(state),portalStages,portalNeeds,portalTastings,portalServiceNotes,portalOptions:accessOptions(s)}}
 type LeaderRef={id:string;label:string};
 export const managesDossier=(a:Actor,d:Dossier)=>!!(a.siteAdmin||(a.staff&&a.leader&&d.ownerId===a.key));
+// Snapshot of already-issued access when the wedding-day rule was requested.
+// Do not reactivate links that had already expired under the old policy.
+const weddingLinkCutover='2026-12-16T16:37:40.000Z';
+const parisOffset=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',timeZoneName:'longOffset'});
+function weddingLink(d:Dossier){
+ return d.occasion==='Mariage'||(!d.occasion&&!d.title&&d.names.every(Boolean)&&!/^(?:brunch|degustation|anniversaire|atelier)(?:$|[ ·:\-])/.test(fold(d.planningSource?.title||'')));
+}
+function weddingExpiry(date:string){
+ if(!safeDate(date))return;
+ const midnight=Date.parse(date+'T00:00:00.000Z')+86_400_000;
+ let candidate=midnight;
+ for(let i=0;i<2;i++){
+  const timezone=parisOffset.formatToParts(new Date(candidate)).find(p=>p.type==='timeZoneName')?.value;
+  const offset=timezone?.match(/^GMT([+-])(\d{2}):(\d{2})$/);
+  if(!offset)return;
+  candidate=midnight-(offset[1]==='-'?-1:1)*(Number(offset[2])*60+Number(offset[3]))*60_000;
+ }
+ return new Date(candidate).toISOString();
+}
+function clientLinkExpiry(d:Dossier,k:Key|undefined){
+ if(!k)return;
+ return weddingLink(d)&&k.expires>weddingLinkCutover?weddingExpiry(d.values.date):k.expires;
+}
 const teamPrivateFields=new Set(['planner','access','external','notes','diet']);
 export function view(s:PortalState,a:Actor,leaders:LeaderRef[]=[]){
  const ds=(s.catering??[]).filter(d=>d.status!=='archived'&&(a.staff||a.caseId===d.id));
  return {leader:!!a.leader,canReassign:!!a.siteAdmin,leaders:a.siteAdmin?leaders:undefined,laboPrep:a.siteAdmin?laboPrepSummary(s):undefined,logisticsMissing:a.siteAdmin?logisticsSummary(s):undefined,teamEvents:a.siteAdmin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{
    const admin=managesDossier(a,d),teamReadOnly=a.staff&&!admin;
    const {serviceNote,displayTitle,ratios,ownerId,keys,events,proposals,contracts,planningSource,productionPlan,staffingNeeds,missionsOpenedAt,staffingAlerts,approvedBy,...rest}=d;
-   return {...rest,...(a.staff?{serviceNote}:{}),displayTitle:a.staff?displayTitle:undefined,goAt:a.staff?d.goAt:undefined,tasting:isTasting(d),starterIncluded:!isTasting(d)&&starterPlanned(d.values,planningSource?.formula),laboBirthday:birthdayDossier(s,d),values:teamReadOnly?Object.fromEntries(Object.entries(d.values).filter(([k])=>!teamPrivateFields.has(k))):d.values,approvedBy:teamReadOnly?undefined:approvedBy,ownerId:a.siteAdmin?ownerId:undefined,leaderLabel:a.staff&&ownerId?(leaders.find(x=>x.id===ownerId)?.label??'Leader désigné'):undefined,canGo:admin,ratios:admin?ratios:undefined,editable:admin,stage:planningStage(d),missionsOpenedAt:admin?missionsOpenedAt:undefined,staffingAlerts:admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.siteAdmin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:admin?events:[],proposals:admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:admin?{a:keys.a?.expires,b:keys.b?.expires}:undefined};
+   return {...rest,...(a.staff?{serviceNote}:{}),displayTitle:a.staff?displayTitle:undefined,goAt:a.staff?d.goAt:undefined,tasting:isTasting(d),starterIncluded:!isTasting(d)&&starterPlanned(d.values,planningSource?.formula),laboBirthday:birthdayDossier(s,d),values:teamReadOnly?Object.fromEntries(Object.entries(d.values).filter(([k])=>!teamPrivateFields.has(k))):d.values,approvedBy:teamReadOnly?undefined:approvedBy,ownerId:a.siteAdmin?ownerId:undefined,leaderLabel:a.staff&&ownerId?(leaders.find(x=>x.id===ownerId)?.label??'Leader désigné'):undefined,canGo:admin,ratios:admin?ratios:undefined,editable:admin,stage:planningStage(d),missionsOpenedAt:admin?missionsOpenedAt:undefined,staffingAlerts:admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.siteAdmin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:admin?events:[],proposals:admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:admin?{a:clientLinkExpiry(d,keys.a),b:clientLinkExpiry(d,keys.b)}:undefined};
  })};
 }
 export function actorFromDigest(s:PortalState,digest:string,at=now()):Actor|undefined{
  for(const d of s.catering??[]){if(d.status==='archived')continue;for(const slot of ['a','b'] as const){
-  const k=d.keys[slot];if(k&&k.digest===digest&&k.expires>at)return {key:d.id+':'+slot,label:d.names[slot==='a'?0:1],admin:false,staff:false,caseId:d.id,slot};
+  const k=d.keys[slot];if(k&&k.digest===digest&&(clientLinkExpiry(d,k)??'')>at)return {key:d.id+':'+slot,label:d.names[slot==='a'?0:1],admin:false,staff:false,caseId:d.id,slot};
  }}
 }
 export async function digestKey(key:string){
@@ -317,7 +340,15 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   requirePortal(actor.admin,'Accès administrateur requis.',403);
   requirePortal(action.slot==='a'||action.slot==='b','Accès invalide.');
   const slot=action.slot as 'a'|'b';
-  if(action.type==='issue'){requirePortal(d.names[slot==='a'?0:1],'Renseigner le prénom du destinataire avant de créer le lien.');requirePortal(issued,'Impossible de préparer le lien.');d.keys[slot]=issued;}
+  if(action.type==='issue'){
+   requirePortal(d.names[slot==='a'?0:1],'Renseigner le prénom du destinataire avant de créer le lien.');
+   requirePortal(issued,'Impossible de préparer le lien.');
+   if(weddingLink(d)){
+    const expires=weddingExpiry(d.values.date);
+    requirePortal(expires&&expires>now(),'Indiquer une date de mariage valide et non passée avant de créer le lien.');
+    d.keys[slot]={...issued,expires};
+   }else d.keys[slot]=issued;
+  }
   else delete d.keys[slot];
   add(d,actor,(action.type==='issue'?'Lien créé ou renouvelé : ':'Lien révoqué : ')+d.names[slot==='a'?0:1]);
  }else if(action.type==='contract'){
