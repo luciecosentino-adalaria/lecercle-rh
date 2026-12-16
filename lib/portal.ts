@@ -1,6 +1,6 @@
 import {missingLogistics} from './logistics.ts';
 import {transition,eventDates,addDays,LABO_BUFFER,dateInLaboWindow,isLaboBirthday,importedLaboBirthdays,laboConflictForPrestation,teamWithoutPlanningDemos,blankRoadbook,staffingTargets,type State,type Event,type PlanningStage,type StaffingNeeds} from './model';
-import {allFields,formulas,offers,parts,occasions,brochures,dossierFields,starterPlanned} from './portal-fields';
+import {allFields,formulas,offers,parts,occasions,brochures,dossierFields,starterPlanned,gaiaMenu,gaiaVariant,gaiaVariants,dossierCocktail} from './portal-fields';
 import {createContract,type Contract} from './contrat.ts';
 export type Actor={siteAdmin?:boolean;leader?:boolean;key:string;label:string;admin:boolean;staff:boolean;caseId?:string;slot?:'a'|'b'};
 type Key={digest:string;expires:string};
@@ -191,8 +191,11 @@ export function view(s:PortalState,a:Actor,leaders:LeaderRef[]=[]){
  const ds=(s.catering??[]).filter(d=>d.status!=='archived'&&(a.staff||a.caseId===d.id));
  return {leader:!!a.leader,canReassign:!!a.siteAdmin,leaders:a.siteAdmin?leaders:undefined,laboPrep:a.siteAdmin?laboPrepSummary(s):undefined,logisticsMissing:a.siteAdmin?logisticsSummary(s):undefined,teamEvents:a.siteAdmin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{
    const admin=managesDossier(a,d),teamReadOnly=a.staff&&!admin;
+   const {gaiaVariant:internalGaia,...clientValues}=d.values;
+   const gaia=gaiaMenu(d.values,d.planningSource?.formula);
+   if(gaia)clientValues.formula='Gaïa';
    const {serviceNote,displayTitle,ratios,ownerId,keys,events,proposals,contracts,planningSource,productionPlan,staffingNeeds,missionsOpenedAt,staffingAlerts,approvedBy,...rest}=d;
-   return {...rest,...(a.staff?{serviceNote}:{}),displayTitle:a.staff?displayTitle:undefined,goAt:a.staff?d.goAt:undefined,tasting:isTasting(d),starterIncluded:!isTasting(d)&&starterPlanned(d.values,planningSource?.formula),laboBirthday:birthdayDossier(s,d),values:teamReadOnly?Object.fromEntries(Object.entries(d.values).filter(([k])=>!teamPrivateFields.has(k))):d.values,approvedBy:teamReadOnly?undefined:approvedBy,ownerId:a.siteAdmin?ownerId:undefined,leaderLabel:a.staff&&ownerId?(leaders.find(x=>x.id===ownerId)?.label??'Leader désigné'):undefined,canGo:admin,ratios:admin?ratios:undefined,editable:admin,stage:planningStage(d),missionsOpenedAt:admin?missionsOpenedAt:undefined,staffingAlerts:admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.siteAdmin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:admin?events:[],proposals:admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:admin?{a:clientLinkExpiry(d,keys.a),b:clientLinkExpiry(d,keys.b)}:undefined};
+   return {...rest,...(a.staff?{serviceNote}:{}),displayTitle:a.staff?displayTitle:undefined,goAt:a.staff?d.goAt:undefined,tasting:isTasting(d),starterIncluded:!isTasting(d)&&starterPlanned(d.values,planningSource?.formula),laboBirthday:birthdayDossier(s,d),values:teamReadOnly?Object.fromEntries(Object.entries(d.values).filter(([k])=>!teamPrivateFields.has(k))):a.staff?d.values:clientValues,...(!a.staff&&gaia?{clientCocktail:dossierCocktail(d.values,d.planningSource?.formula)}:{}),approvedBy:teamReadOnly?undefined:approvedBy,ownerId:a.siteAdmin?ownerId:undefined,leaderLabel:a.staff&&ownerId?(leaders.find(x=>x.id===ownerId)?.label??'Leader désigné'):undefined,canGo:admin,ratios:admin?ratios:undefined,editable:admin,stage:planningStage(d),missionsOpenedAt:admin?missionsOpenedAt:undefined,staffingAlerts:admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.siteAdmin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:admin?events:[],proposals:admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:admin?{a:clientLinkExpiry(d,keys.a),b:clientLinkExpiry(d,keys.b)}:undefined};
  })};
 }
 export function actorFromDigest(s:PortalState,digest:string,at=now()):Actor|undefined{
@@ -283,7 +286,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   const date=fieldValue('date',linked?.date??action.date),place=fieldValue('place',linked?.place??action.place);
   requirePortal(!isLaboBirthday({name:linked?.name||title||occasion,place}),'Créer les anniversaires au Labo dans Ateliers, sur leur créneau réel.',409);
   requirePortal(!ds.some(x=>x.status!=='archived'&&x.values.date===date&&(title?x.title===title:x.names[0]===a&&x.names[1]===b)),'Ce dossier existe déjà.',409);
-  const d:Dossier={id:crypto.randomUUID(),rev:1,ownerId:actor.leader?actor.key:undefined,occasion,title,brochure,custom,names:[a,b],locks:['date','place','formula',...Object.keys(extra)],values:{date,place,formula,...extra},status:'draft',linkedEventId:linked?.id,keys:{},events:[],proposals:[],accord:{}};
+  const d:Dossier={id:crypto.randomUUID(),rev:1,ownerId:actor.leader?actor.key:undefined,occasion,title,brochure,custom,names:[a,b],locks:['date','place','formula',...Object.keys(extra)],values:{date,place,formula,...(formula==='Gaïa'&&gaiaVariant(action.gaiaVariant)?{gaiaVariant:gaiaVariant(action.gaiaVariant)!}:{}),...extra},status:'draft',linkedEventId:linked?.id,keys:{},events:[],proposals:[],accord:{}};
   add(d,actor,linked?'Dossier lié à une prestation existante':'Dossier créé ; option au planning');ds.push(d);return {state:s,id:d.id};
  }
  const d=ds.find(x=>x.id===action.id);
@@ -292,6 +295,19 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
  requirePortal(manager||actor.caseId===d.id,actor.staff?'Ce dossier est en lecture seule.':'Dossier introuvable.',actor.staff?403:404);
  actor={...actor,admin:manager};
  requirePortal(action.rev===d.rev,'Le dossier a changé. Recharge les données avant d’enregistrer.',409);
+ if(action.type==='set-gaia-variant'){
+  requirePortal(manager&&d.status==='draft','Le responsable doit rouvrir le dossier avant de modifier la carte Gaïa.',403);
+  const variant=gaiaVariant(action.variant);
+  requirePortal(gaiaMenu(d.values,d.planningSource?.formula)&&variant,'Choisir une des deux cartes Gaïa.');
+  if(variant!==d.values.gaiaVariant){
+   d.values.gaiaVariant=variant;
+   delete d.approvedAt;delete d.approvedBy;
+   if(d.productionPlan?.length)d.planToReview=true;
+   add(d,actor,'Carte Gaïa interne · '+gaiaVariants[variant]);d.rev++;
+   if(d.reopened)notifyKitchen(s,d,'La carte Gaïa a changé ; contrôler le menu et la production.');
+  }
+  return {state:s,id:d.id};
+ }
  if(action.type==='save-service-note'){
   requirePortal(actor.staff&&manager,'Note de service réservée au responsable du dossier.',403);
   const note=safeText(action.note,2000);
@@ -360,6 +376,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   catch(e){throw new PortalError(e instanceof Error?e.message:'Contrat incomplet.',400);}
  }else if(action.type==='approve'){
   requirePortal(actor.slot&&d.status==='draft'&&d.signedAt&&!pending(d),'Validation client indisponible.',403);
+  requirePortal(!gaiaMenu(d.values,d.planningSource?.formula)||gaiaVariant(d.values.gaiaVariant),'Le Cercle doit confirmer la carte de la formule Gaïa.',409);
   requirePortal(count(d.values,d)>0&&d.values.welcome&&(d.title||d.values.dinner),'Compléter les effectifs et le déroulé avant validation.');
   requirePortal(d.values.customTitle||d.values.formula&&d.values.formula!=='À définir'||d.values.main||d.values.bites||d.planningSource?.formula,'Préciser la formule ou le menu avant validation.');
   d.approvedAt=now();d.approvedBy=actor.label;add(d,actor,'Choix culinaires et roadbook validés par le client');
@@ -436,6 +453,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   }else if(action.type==='go'){
    requirePortal(actor.admin,'Accès administrateur requis.',403);requirePortal(!pending(d),'Arbitrer les propositions avant de valider.');
    requirePortal(d.signedAt,'Enregistrer la signature avant de valider l’ordonnancement.',409);
+   requirePortal(!gaiaMenu(d.values,d.planningSource?.formula)||gaiaVariant(d.values.gaiaVariant),'Choisir la carte interne de la formule Gaïa.',409);
    requirePortal(d.productionPlan?.length||action.noProduction===true,'Préparer les lignes de production ou confirmer qu’il n’y a pas de production au Labo.',409);
    requirePortal(actor.leader||actor.siteAdmin,'Validation réservée au Leader expérience ou à l’administration Traiteur.',403);
    requirePortal(!d.planToReview,'Recontrôler et enregistrer le plan de production après modification.',409);
@@ -502,6 +520,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
  // Les modifications directes et les propositions acceptées passent par la même comparaison.
  const previous=input.catering?.find(item=>item.id===d.id);
  const changed=previous?allFields.filter(f=>previous.values[f.id]!==d.values[f.id]):[];
+ if(changed.some(f=>f.id==='formula')&&!gaiaMenu(d.values,d.planningSource?.formula))delete d.values.gaiaVariant;
  if(changed.length&&d.productionPlan)d.planToReview=true;
  if(changed.length||action.type==='set-planning-names'){
   delete d.approvedAt;delete d.approvedBy;

@@ -2,7 +2,7 @@
 import { DossierPayments } from './dossier-payments';
 import PaymentsOverview from './payments-overview';
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
-import {allFields,parts,pieceLinks,offers,occasions,brochures,templateText,dossierFields,cocktailFor,suggestions,starterPlanned,type Field} from '../../lib/portal-fields';
+import {allFields,parts,pieceLinks,offers,occasions,brochures,templateText,dossierFields,dossierCocktail,gaiaMenu,gaiaVariant,gaiaVariants,suggestions,starterPlanned,type Field} from '../../lib/portal-fields';
 import {staffingTargets} from '../../lib/model';
 import {contractFields} from '../../lib/contrat';
 import {backupFileName,confirmedBackup,mayBackup,renderRoadbookBackup} from '../../lib/roadbook-backup';
@@ -18,7 +18,7 @@ import {dossierSearchTerms,matchesDossierSearch,dossierCalendarDates,dossierCale
 import {RoadbookAutosave} from '../../lib/roadbook-autosave';
 import './portal.css';
 type Screen='team'|'admin'|'client';
-type D={serviceNote?:string;starterIncluded?:boolean;laboBirthday?:boolean;tasting?:boolean;ownerId?:string;leaderLabel?:string;planToReview?:boolean;canGo?:boolean;approvedAt?:string;approvedBy?:string;reopened?:boolean;ratios?:{kitchen:number;service:number;hosts:number;drivers:number};editable?:boolean;occasion?:string;title?:string;displayTitle?:string;brochure?:string;custom?:boolean;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:{chauffeurs?:number;chefs:number;serveurs:number|null;maitreHotel:number};stage:'signature'|'signed'|'ready';guestSource?:{total?:number;label?:string};productionPlan?:{recipe?:string;catalogVersion?:number;label:string;unit:string;quantity:number;plannedDate?:string}[];id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string};
+type D={clientCocktail?:ReturnType<typeof dossierCocktail>;serviceNote?:string;starterIncluded?:boolean;laboBirthday?:boolean;tasting?:boolean;ownerId?:string;leaderLabel?:string;planToReview?:boolean;canGo?:boolean;approvedAt?:string;approvedBy?:string;reopened?:boolean;ratios?:{kitchen:number;service:number;hosts:number;drivers:number};editable?:boolean;occasion?:string;title?:string;displayTitle?:string;brochure?:string;custom?:boolean;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:{chauffeurs?:number;chefs:number;serveurs:number|null;maitreHotel:number};stage:'signature'|'signed'|'ready';guestSource?:{total?:number;label?:string};productionPlan?:{recipe?:string;catalogVersion?:number;label:string;unit:string;quantity:number;plannedDate?:string}[];id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string};
  events:{id:string;at:string;by:string;text:string}[];proposals:{id:string;at:string;field:string;value:string;status:string;by:string}[];access?:{a?:string;b?:string};accord:{a?:string;b?:string};contracts?:{id:string;serial:number;createdAt:string}[]};
 type Data={canReassign?:boolean;leaders?:{id:string;label:string}[];leader?:boolean;laboPrep?:{missing:number;blocked:number};logisticsMissing?:number;adoption?:{stamp:string;count:number;reused:number;missing:number};dossiers:D[];mode:Screen;actor:string;slot?:'a'|'b';invite?:string;id?:string;teamEvents?:{id:string;name:string;date:string;place:string}[]};
 
@@ -64,6 +64,7 @@ export default function Portal({screen}:{screen:Screen}){
  const brochure=kind==='Dégustation'?'Traiteur':brochures[occasions.indexOf(kind)]??choice;
  const {road:roadFields,culinary}=dossierFields(!d?.title,!!d?.custom);
  const menuValues={...d?.values,...changed};
+ const showGaia=!!d&&gaiaMenu(menuValues,d.planningSource?.formula);
  const showStarterTime=!!d&&!d.tasting&&(screen==='client'&&d.starterIncluded||starterPlanned(menuValues,d.planningSource?.formula));
  const roadExtras=screen!=='client'&&d&&!d.tasting&&!d.laboBirthday?clientExtraGuests(menuValues,d.guestSource?.total):[];
  const road=roadFields.filter(f=>f.id!=='starterTime'||showStarterTime);
@@ -138,7 +139,7 @@ export default function Portal({screen}:{screen:Screen}){
   }catch(e){setError(e instanceof Error?e.message:'Enregistrement impossible.');return false}finally{setBusy(false)}
  }
  function modelFor(snapshot:D,kind:BackupKind){
-  const key=backupTemplateKey(kind,backupFormula(snapshot));
+  const key=backupTemplateKey(kind,backupFormula(snapshot),snapshot.values.gaiaVariant??'');
   if(key==='culinary-generic')return Promise.resolve(undefined);
   const known=backupTemplates.current.get(key);if(known)return known;
   const request=fetch('/api/traiteur?modele='+kind+'&dossier='+encodeURIComponent(snapshot.id),{
@@ -154,7 +155,7 @@ export default function Portal({screen}:{screen:Screen}){
   if(!d||!mayBackup(d,screen)||!['road','culinary'].includes(tab))return;
   void import('../../lib/backup-model-render').catch(()=>{});
   void modelFor(d,currentBackupKind).catch(()=>{});
- },[d?.id,d?.editable,d?.values.formula,d?.planningSource?.formula,tab,screen]);
+ },[d?.id,d?.editable,d?.values.formula,d?.values.gaiaVariant,d?.planningSource?.formula,tab,screen]);
  function downloadBytes(bytes:ArrayBuffer,filename:string){
   const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
   const link=document.createElement('a');link.href=url;link.download=filename;
@@ -312,10 +313,10 @@ export default function Portal({screen}:{screen:Screen}){
    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
   </div>;
   if(f.kind==='checklist'){
-   const catalog=cocktailFor(changed.formula??d.values.formula??'');
+   const catalog=(screen==='client'&&d.clientCocktail)||dossierCocktail(menuValues,d.planningSource?.formula);
    const selected=[...new Set(split(current))];
    const allowed=catalog.mode==='catalog'?catalog.groups.flatMap(g=>g.items):[];
-   const previous=catalog.mode==='custom'?[]:selected.filter(x=>!allowed.includes(x));
+   const previous=catalog.mode==='custom'||catalog.mode==='pick'&&!showGaia?[]:selected.filter(x=>!allowed.includes(x));
    // Switching formula previews the corresponding catalogue immediately; past choices are not silently erased.
    const toggle=(b:string,yes:boolean)=>set(f.id,(yes?[...selected,b]:selected.filter(x=>x!==b)).join('\n'));
    return <div key={f.id} className="pc-field full pc-cocktail"><h3>Pièces cocktail</h3><p className="pc-cocktail-note">{catalog.notice}</p>
@@ -326,7 +327,8 @@ export default function Portal({screen}:{screen:Screen}){
       <p className="pc-cocktail-note">{n} cochée{n===1?'':'s'}{g.included&&n>g.included?' · '+(n-g.included)+' au-delà de la dotation':''}{g.extra?' · '+g.extra:''}</p>
       <div className="pc-checks">{g.items.map(b=><label key={b}><input type="checkbox" disabled={inactive} checked={selected.includes(b)} onChange={e=>toggle(b,e.target.checked)} onBlur={e=>queueOnBlur(f.id,e)}/>{b}</label>)}</div></fieldset>;
     })}
-    {!!previous.length&&<fieldset className="pc-bites"><legend>Choix précédents, hors carte actuelle</legend><p className="pc-cocktail-note">Décochez-les si le devis ne les prévoit plus. Ils ne sont pas comptés dans la dotation.</p><div className="pc-checks">{previous.map(b=><label key={b}><input type="checkbox" disabled={inactive} checked onChange={()=>{toggle(b,false);queueRoadbook([f.id]);}}/>{b}</label>)}</div></fieldset>}
+    {showGaia&&catalog.mode==='pick'&&!!selected.length&&<p>Choix déjà saisis : {selected.join(' · ')}</p>}
+    {!(showGaia&&catalog.mode==='pick')&&!!previous.length&&<fieldset className="pc-bites"><legend>Choix précédents, hors carte actuelle</legend><p className="pc-cocktail-note">Décochez-les si le devis ne les prévoit plus. Ils ne sont pas comptés dans la dotation.</p><div className="pc-checks">{previous.map(b=><label key={b}><input type="checkbox" disabled={inactive} checked onChange={()=>{toggle(b,false);queueRoadbook([f.id]);}}/>{b}</label>)}</div></fieldset>}
     {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller les pièces':'Verrouiller les pièces'}</button>}
    </div>
   }
@@ -376,9 +378,10 @@ export default function Portal({screen}:{screen:Screen}){
       <label>Plaquette<select required disabled={kind!=='Autre événement'} value={brochure} onChange={e=>{setChoice(e.target.value);setFormula('À définir')}}><option value="">Choisir…</option>{brochures.map(b=><option key={b}>{b}</option>)}</select></label>
       {kind!=='Dégustation'&&<><label>Prestation personnalisée<select value={mode} onChange={e=>{setMode(e.target.value);setFormula('À définir')}}><option value="standard">Non · formule classique</option><option value="copy">Copier une formule</option><option value="blank">Partir de zéro</option></select></label>
       {mode!=='blank'&&<label>{mode==='copy'?'Formule à copier':'Formule du devis'}<select disabled={!brochure} required value={mode==='copy'&&formula==='À définir'?'':formula} onChange={e=>setFormula(e.target.value)}>{mode==='copy'&&<option value="">Choisir…</option>}{offers(brochure).filter(v=>mode!=='copy'||!['À définir','Sur mesure'].includes(v)).map(v=><option key={v}>{v}</option>)}</select></label>}
+      {mode!=='blank'&&formula==='Gaïa'&&<label>Carte Gaïa interne<select required name="gaiaVariant" defaultValue=""><option value="" disabled>Choisir la carte du devis…</option>{Object.entries(gaiaVariants).map(([id,title])=><option key={id} value={id}>{title}</option>)}</select></label>}
       {mode!=='standard'&&(mode==='blank'||formula!=='À définir')&&<div key={mode+formula+kind} className="pc-custom">
        <label>Nom de la prestation personnalisée<input required name="customTitle" maxLength={230} defaultValue={mode==='copy'?formula:''}/></label>
-       <label>Contenu de la prestation<textarea name="customDetails" required rows={5} maxLength={1400} defaultValue={mode==='copy'?templateText(formula):''}/></label>
+       <label>Contenu de la prestation<textarea name="customDetails" required rows={5} maxLength={1400} defaultValue={mode==='copy'&&formula!=='Gaïa'?templateText(formula):''} placeholder={formula==='Gaïa'?'Décrire les adaptations prévues au devis':undefined}/></label>
        <small>Les adaptations restent dans ce dossier. Le modèle d’origine est conservé.</small>
       </div>}
       </>}{!!data.teamEvents?.length&&<label className="pc-wide">Lier à une prestation déjà planifiée (facultatif)<select value={linkEvent} onChange={e=>setLinkEvent(e.target.value)}><option value="">Nouvelle prestation</option>{data.teamEvents.map(x=><option key={x.id} value={x.id}>{df(x.date)} · {x.name}</option>)}</select></label>}
@@ -433,6 +436,7 @@ export default function Portal({screen}:{screen:Screen}){
      </nav>
      {(tab==='road'||tab==='culinary')&&<Card title={tab==='road'?'Roadbook':'Expérience culinaire'}>
       {tab==='culinary'&&<p>Indiquez les choix du devis. Les quantités, options et tarifs définitifs sont à confirmer avec Le Cercle.</p>}
+      {tab==='culinary'&&screen!=='client'&&showGaia&&<label className="pc-field">Carte Gaïa interne<select value={gaiaVariant(d.values.gaiaVariant)??''} disabled={!administrator||d.status!=='draft'||busy||pending} onChange={e=>void mutate({type:'set-gaia-variant',variant:e.target.value},'Carte Gaïa enregistrée. Les mariés voient toujours Gaïa.')}><option value="" disabled>À confirmer d’après le devis</option>{Object.entries(gaiaVariants).map(([id,title])=><option key={id} value={id}>{title}</option>)}</select><small>Nom affiché aux mariés : Gaïa.</small></label>}
       {tab==='road'&&d.guestSource&&<p className="pc-note"><strong>Convives prévus (tableau des prestations) : </strong>{d.guestSource.total??'À confirmer'}{d.guestSource.label&&d.guestSource.label!==String(d.guestSource.total??'')?' · '+d.guestSource.label:''}</p>}
       {tab==='road'&&roadExtras.length>0&&<div role="region" aria-label="Convives supplémentaires" className="pc-road-extras"><strong>Convives supplémentaires</strong><ul>{roadExtras.map(v=><li key={v.id}>{v.label} <strong>+{v.extra}</strong> <span>({v.total} au total)</span></li>)}</ul></div>}
       {tab==='road'&&administrator&&<DossierClientPhoto key={d.id} dossierId={d.id}/>}

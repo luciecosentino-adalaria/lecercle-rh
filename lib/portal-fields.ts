@@ -51,6 +51,21 @@ export function cocktailFor(formula:string):Cocktail{
  ],notice:optional?'Cocktail dînatoire en option. Cochez les pièces à faire confirmer au devis.':'Choisissez les pièces de votre formule. Les choix en plus n’ajoutent aucun montant automatiquement : seul le devis validé fait foi.'};
 }
 
+export const gaiaVariants={vegetale:'Gaïa 2026 végé',symbiose:'Gaïa_symbiose'} as const;
+export type GaiaVariant=keyof typeof gaiaVariants;
+export const isGaia=(formula?:string)=>(formula??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()==='gaia';
+export function gaiaVariant(value:unknown):GaiaVariant|undefined{
+ return typeof value==='string'&&Object.hasOwn(gaiaVariants,value)?value as GaiaVariant:undefined;
+}
+export function gaiaMenu(values:Record<string,string>,fallback?:string){
+ return isGaia(values.formula)||((!values.formula||values.formula==='À définir')&&isGaia(fallback));
+}
+export function dossierCocktail(values:Record<string,string>,fallback?:string):Cocktail{
+ if(!gaiaMenu(values,fallback))return cocktailFor(values.formula);
+ const variant=gaiaVariant(values.gaiaVariant);
+ return variant?cocktailFor(variant==='symbiose'?'Symbiose':'Gaïa'):{mode:'pick',notice:'Le Cercle doit confirmer la carte cocktail de votre formule Gaïa. Vos choix déjà saisis sont conservés.'};
+}
+
 export const suggestions:Record<string,string[]>={station:['Plancha terre / mer','Bar à pâtes dans la meule','Bar à sushis','Bar à œuf parfait','Bar à burgers','Bar à mezzés'],main:['Pad thaï au poulet','Pad thaï aux crevettes','Croustillant de saumon et riz sauvage','Filet de dorade, sauce vierge','Filet mignon de porc en croûte de tapenade','Effiloché de canard, sauce vanille'],starter:['Pissaladière','Tartare de truite, citron caviar','Tarte tatin de légumes de saison','Carpaccio de tomate et burrata, pesto et pignons'],wine:['Vin blanc, sureau et mûres','Vin rosé, hibiscus','Sangria maison'],soft:['Citronnade','Pamplemoussade','Thé glacé pêche','Thé glacé citron','Thé glacé pastèque-passion']};
 
 export const occasions=['Mariage','Séminaire','Cheffe privée','Autre événement','Dégustation'];
