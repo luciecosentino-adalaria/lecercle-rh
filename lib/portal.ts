@@ -417,7 +417,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
     for(const k of ['welcomer','cocktail','diner','gateau','brunch','aSavoir'])rb.food[k]='';
     for(const k of ['vaisselle','nappages','deco','prestataire','photographer','photoLocation','mairiePlace','ceremonyPlace','planB','camion','autres'])rb.comments[k]='';
     rb.planner='';
-    const times=['Mairie','Cérémonie','Photos','Début de prestation','Accueil','Cocktail','Animation','Dîner','Entrée','Dessert','Bal','Bar de nuit','Brunch'];
+    const times=['Mairie','Cérémonie','Photos','Début de prestation','Accueil','Cocktail','Animation','Dîner','Entrée','Plat','Fromage','Dessert','Bal','Bar de nuit','Brunch'];
     for(const t of rb.timeline)if(times.includes(t.label))t.time='';
    }
    rb.clients=names(d);if(v.planner)rb.planner=v.planner;
@@ -428,7 +428,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    if(counts)rb.comments.autres=[rb.comments.autres,counts].filter(Boolean).join('\n');
    const join=(...keys:string[])=>keys.map(k=>v[k]).filter(Boolean).join(' · ');
    assignFilled(rb.food,{welcomer:join('soft'),cocktail:join('bites','wine','station'),diner:join('customTitle','customDetails','formula','starter','main','sides','cheese'),gateau:join('dessert'),brunch:join('brunch'),aSavoir:join('diet','portions')});
-   const clientTimeline=[['Mairie','mairie'],['Cérémonie','ceremony'],['Photos','photo'],[d.title?'Début de prestation':'Accueil','welcome'],['Cocktail','cocktail'],['Animation','stationTime'],['Dîner','dinner'],...(starterPlanned(v,d.planningSource?.formula)?[['Entrée','starterTime']]:[]),['Dessert','cakeTime'],['Bal','dance'],['Bar de nuit','night'],['Brunch','brunchTime']]
+   const clientTimeline=[['Mairie','mairie'],['Cérémonie','ceremony'],['Photos','photo'],[d.title?'Début de prestation':'Accueil','welcome'],['Cocktail','cocktail'],['Animation','stationTime'],['Dîner','dinner'],...(starterPlanned(v,d.planningSource?.formula)?[['Entrée','starterTime']]:[]),['Plat','mainTime'],['Fromage','cheeseTime'],['Dessert','cakeTime'],['Bal','dance'],['Bar de nuit','night'],['Brunch','brunchTime']]
     .filter(([,k])=>v[k]).map(([label,k])=>({label,time:v[k],note:''}));
    if(linked){
     for(const entry of clientTimeline){const old=rb.timeline.find(t=>t.label.toLowerCase()===entry.label.toLowerCase());if(old)old.time=entry.time;else rb.timeline.push(entry);}

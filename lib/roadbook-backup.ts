@@ -37,8 +37,20 @@ function lines(value:string){
 }
 const fmtDate=(x:string)=>/^\d{4}-\d{2}-\d{2}$/.test(x)?x.split('-').reverse().join('/'):x;
 const fmtStamp=(at:Date)=>new Intl.DateTimeFormat('fr-FR',{dateStyle:'long',timeStyle:'short',timeZone:'Europe/Paris'}).format(at);
-export function backupFileName(at:Date,local:boolean){
- return 'Le-Cercle-Entretien-'+at.toISOString().slice(0,19).replace(/:/g,'-')+'Z'+(local?'-non-enregistree':'')+'.pdf';
+export function backupFileName(d:Pick<DossierSnapshot,'names'|'title'|'values'>,at:Date,local:boolean){
+ const encoder=new TextEncoder();
+ const forFile=(value:string)=>{
+  const clean=value.normalize('NFC').replace(/[<>:"/\\|?*\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,' ').replace(/\s+/g,' ').replace(/^[. ]+|[. ]+$/g,'');
+  let out='',bytes=0;
+  for(const char of clean){bytes+=encoder.encode(char).length;if(bytes>64)break;out+=char}
+  return out.replace(/[. ]+$/g,'');
+ };
+ const participants=d.names.map(forFile).filter(Boolean).join(' et ')||forFile(d.title||'')||'Prestation';
+ const rawDate=d.values.date||'';
+ const eventDate=/^\d{4}-\d{2}-\d{2}$/.test(rawDate)&&Number.isFinite(Date.parse(rawDate))&&new Date(rawDate).toISOString().slice(0,10)===rawDate?rawDate:'date à préciser';
+ const parts=Object.fromEntries(new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(at).map(p=>[p.type,p.value]));
+ const saved=parts.year+'-'+parts.month+'-'+parts.day+'_'+parts.hour+'-'+parts.minute+'-'+parts.second;
+ return participants+' - prestation '+eventDate+' - sauvegarde '+saved+(local?' - non-enregistree':'')+'.pdf';
 }
 
 export function renderRoadbookBackup(d:DossierSnapshot,{at,local=false}:{at:Date;local?:boolean}):ArrayBuffer{

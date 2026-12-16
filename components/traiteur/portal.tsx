@@ -58,6 +58,12 @@ export default function Portal({screen}:{screen:Screen}){
   }
  },[canCreate]);
  const [dossierView,setDossierView]=useState<'calendar'|'list'>('calendar');
+ const [calendarCollapsed,setCalendarCollapsed]=useState(false);
+ const collapsed=dossierView==='calendar'&&calendarCollapsed&&!!d;
+ function showDossiers(){
+  setCalendarCollapsed(false);
+  window.requestAnimationFrame(()=>dossiersRail.current?.scrollIntoView({block:'start'}));
+ }
  const [filter,setFilter]=useState('Tous'),[query,setQuery]=useState('');
  const [catalog,setCatalog]=useState<{version:number;items:{id:string;title:string}[]}>({version:0,items:[]});
  useEffect(()=>{if(canCreate)fetch('/api/fiches-equipe').then(r=>r.json() as Promise<typeof catalog>).then((x:typeof catalog)=>{if(x.items)setCatalog(x)}).catch(()=>setError('Catalogue indisponible.'))},[canCreate]);
@@ -97,7 +103,7 @@ export default function Portal({screen}:{screen:Screen}){
   if(busy||backupInFlight.current)return false;setBusy(true);setError('');setNote('');
   try{
    const j=await call(d?{id:d.id,rev:d.rev,...a}:a);
-   setData(j);if(a.type==='create'&&j.id){setActive(j.id);setFilter('Tous');setQuery('');setOverride(null);setProdRows(3);setTab('road');setLinkEvent('')}
+   setData(j);if(a.type==='create'&&j.id){setActive(j.id);if(dossierView==='calendar')setCalendarCollapsed(true);setFilter('Tous');setQuery('');setOverride(null);setProdRows(3);setTab('road');setLinkEvent('')}
    setInvite(j.invite?window.location.origin+j.invite:'');setProposal(null);
    if(a.type==='edit'||a.type==='create'){setChanged({});setPending(false);setBackupFailed(false)}
    setNote(message);return true;
@@ -106,7 +112,7 @@ export default function Portal({screen}:{screen:Screen}){
  function downloadBackup(snapshot:D,local:boolean){
   const at=new Date();
   const url=URL.createObjectURL(new Blob([renderRoadbookBackup(snapshot,{at,local})],{type:'application/pdf'}));
-  const link=document.createElement('a');link.href=url;link.download=backupFileName(at,local);
+  const link=document.createElement('a');link.href=url;link.download=backupFileName(snapshot,at,local);
   document.body.appendChild(link);
   try{link.click()}finally{link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),60_000)}
  }
@@ -141,7 +147,7 @@ export default function Portal({screen}:{screen:Screen}){
  }
  function set(k:string,v:string){setPending(true);setChanged(c=>({...c,[k]:v}));}
  function nav(to:typeof tab){if(backupInFlight.current)return;if((pending||prodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer d’onglet ?'))return;setTab(to);setProdDirty(false);setChanged({});setPending(false);setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
- function open(id:string){if(backupInFlight.current)return;if((pending||prodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer de dossier ?'))return;setActive(id);setOverride(null);setProdRows(3);setProdDirty(false);setTab('road');setChanged({});setPending(false);setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
+ function open(id:string){if(backupInFlight.current||busy)return;if(id===active){if(dossierView==='calendar'){setCalendarCollapsed(true);if(window.matchMedia('(max-width: 760px)').matches)window.requestAnimationFrame(()=>dossierPane.current?.scrollIntoView({block:'start'}))}return}if((pending||prodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer de dossier ?'))return;if(dossierView==='calendar')setCalendarCollapsed(true);setActive(id);setOverride(null);setProdRows(3);setProdDirty(false);setTab('road');setChanged({});setPending(false);setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
  function field(f:Field){
   if(!d)return null;
   const current=changed[f.id]??d.values[f.id]??'';
@@ -190,9 +196,11 @@ export default function Portal({screen}:{screen:Screen}){
    <div className="pc-hero"><p className={screen==='client'?'pc-script':undefined}>{screen==='client'?'Votre espace privé':<>LE CERCLE-PROJECT · TRAITEUR</>}</p><h1>{hero}</h1><p>{screen==='client'?'Préparez votre réception avec Le Cercle. Retrouvez ici le déroulé et vos choix culinaires.':screen==='admin'?'Supervisez tous les dossiers et gérez les contrats, les accès clients et les actions en lot.':canCreate?'Consultez tous les dossiers, puis pilotez les prestations qui vous sont attribuées.':'Consultez les prestations, le déroulé et les choix culinaires en lecture seule.'}</p></div>
    {status==='load'&&<p role="status">Ouverture de l’espace…</p>}
    {status==='closed'&&<Card title="Accès privé"><p role="alert">{error}</p>{screen!=='client'&&<a href="/">Se connecter à l’espace Équipe</a>}{screen==='client'&&<p>Si le lien a été renouvelé ou a expiré, demande un nouveau lien à ton interlocuteur au Cercle.</p>}</Card>}
-   {status==='ok'&&data&&<div className={screen==='client'?'pc-client-dossier':'pc-workspace'+(dossierView==='calendar'?' pc-calendar-workspace':'')}>
+   {status==='ok'&&data&&<div className={screen==='client'?'pc-client-dossier':'pc-workspace'+(dossierView==='calendar'?' pc-calendar-workspace':'')+(collapsed?' pc-calendar-collapsed':'')}>
     {canCreate&&<section className="pc-dashboard" aria-label="Suivi des dossiers">{['Tous','À signer','À arbitrer','Accord attendu','Prêts au GO','Ateliers','Dégustations','En révision','Transmis'].map(k=><button key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}><strong>{cases.filter(x=>k==='Tous'||queue(x)===k).length}</strong>{k}</button>)}</section>}
     {screen!=='client'&&<aside className="pc-dossiers-rail" ref={dossiersRail} aria-label="Choisir une prestation">
+     {dossierView==='calendar'&&d&&<button type="button" className="pc-toggle-calendar" aria-controls="pc-dossiers-controls" aria-expanded={!collapsed} onClick={()=>setCalendarCollapsed(!collapsed)}>{collapsed?'Afficher le calendrier':'Replier le calendrier'}</button>}
+     <div id="pc-dossiers-controls" hidden={collapsed}>
      <Card title="Dossiers traiteur">
       {!data.dossiers.length&&<p>Aucun dossier pour le moment.</p>}
       <input type="search" aria-label="Rechercher un dossier" placeholder="Nom, lieu, date…" value={query} onChange={e=>setQuery(e.target.value)}/>
@@ -221,9 +229,10 @@ export default function Portal({screen}:{screen:Screen}){
      {data.adoption&&<p>{data.adoption.count} dossiers à reprendre, dont {data.adoption.reused} à rattacher et {data.adoption.missing} avec des informations manquantes.</p>}
      {!!data.adoption?.count&&<button type="button" disabled={busy||pending} onClick={()=>{if(confirm('Créer les dossiers non validés sans envoyer de message et sans perdre les données Équipe ?'))void mutate({type:'adopt-planning',stamp:data.adoption?.stamp},'Les dossiers sont dans Traiteur, en attente de validation.') }}>Créer les dossiers Traiteur</button>}
      </>}</Card></details>}
+     </div>
     </aside>}
     <section className="pc-dossier-pane" id="pc-dossier-pane" ref={dossierPane} aria-label="Fiche de prestation">
-    {screen!=='client'&&d&&<button type="button" className="pc-back-list" onClick={()=>dossiersRail.current?.scrollIntoView({block:'start'})}>{dossierView==='calendar'?'Revenir au calendrier':'Revenir à la liste'}</button>}
+    {screen!=='client'&&d&&<button type="button" className="pc-back-list" onClick={showDossiers}>{dossierView==='calendar'?'Revenir au calendrier':'Revenir à la liste'}</button>}
     {responsible&&!!signaturesRestantes&&<div className="pc-note"><button type="button" disabled={busy||pending} onClick={()=>{if(confirm('Enregistrer les signatures déjà confirmées pour les 53 dossiers repris ? Aucune production ni invitation ne partira.'))void mutate({type:'record-import-signatures'},'Signatures enregistrées : les équipes peuvent être constituées.')}}>Marquer les 53 dossiers repris comme signés</button></div>}
     {responsible&&data?.laboPrep&&<div className="pc-note">
      <strong>Mise en place au Labo</strong> · {data.laboPrep.missing} mission(s) à ouvrir

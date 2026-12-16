@@ -128,3 +128,11 @@
 .pc .pc-tabs .pc-save-top{margin-inline-start:auto;width:auto}
 .pc .pc-tabs .pc-save-top:disabled{opacity:.5}
 @media(max-width:600px){.pc .pc-tabs .pc-save-top{grid-column:1/-1;width:100%;margin-inline-start:0}}
+
+.pc-staff .pc-toggle-calendar{margin-bottom:10px;justify-content:center;text-align:center}
+@media(min-width:761px){
+ .pc-staff .pc-container:has(.pc-calendar-collapsed){max-width:none}
+ .pc-staff .pc-calendar-collapsed{grid-template-columns:104px minmax(0,1fr)}
+ .pc-staff .pc-calendar-collapsed .pc-dossiers-rail{position:sticky;top:12px}
+ .pc-staff .pc-calendar-collapsed .pc-toggle-calendar{width:100%;padding-inline:6px;white-space:normal}
+}
