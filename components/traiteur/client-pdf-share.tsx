@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {canShareClientPdf,shareClientPdf,whatsappRecapLink} from '../../lib/client-pdf-share';
+import {canShareClientPdf,shareClientPdf} from '../../lib/client-pdf-share';
 
 export type PreparedClientPdf={bytes:ArrayBuffer;filename:string};
 
@@ -51,7 +51,6 @@ export default function ClientPdfShare({disabled,dirty,prepare,download}:{
    <div className="pc-actions">
     {!fallback&&typeof navigator!=='undefined'&&canShareClientPdf(navigator,ready.file)&&<button type="button" disabled={disabled||sharing} onClick={()=>void shareClick()}>Ouvrir le menu de partage</button>}
     <button type="button" disabled={disabled||sharing} onClick={()=>download(ready.pdf.bytes,ready.pdf.filename)}>Télécharger le PDF</button>
-    <a href={whatsappRecapLink()} target="_blank" rel="noopener noreferrer">Ouvrir WhatsApp pour joindre le PDF</a>
     <button type="button" disabled={sharing} onClick={()=>{setReady(null);setStatus('');setFallback(false);trigger.current?.focus()}}>Fermer</button>
    </div>
    {status&&<p role="status">{status}</p>}
