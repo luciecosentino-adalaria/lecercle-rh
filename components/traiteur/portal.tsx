@@ -154,8 +154,19 @@ export default function Portal({screen}:{screen:Screen}){
    if([401,403].includes((e as {httpStatus?:number})?.httpStatus??0))throw e;
    bytes=renderRoadbookBackup(snapshot,{at,local});standard=true;
   }
+  let photoNotice='';
+  if(kind==='roadbook'){
+   if(local)photoNotice=' La copie locale n’inclut pas la photo privée du dossier.';
+   else try{
+    const {appendRoadbookPhoto,fetchBackupPhoto}=await import('../../lib/roadbook-backup-photo');
+    const photo=await fetchBackupPhoto(snapshot.id);
+    if(photo)bytes=await appendRoadbookPhoto(bytes,photo);
+   }catch{
+    photoNotice=' La photo privée était indisponible et n’a pas été ajoutée.';
+   }
+  }
   downloadBytes(bytes,backupFileName(snapshot,at,local,kind==='culinary'));
-  return standard;
+  return {standard,photoNotice};
  }
  async function downloadBlankCulinary(){
   if(!d||!mayBackup(d,screen)||busy||backupInFlight.current)return;
@@ -190,8 +201,8 @@ export default function Portal({screen}:{screen:Screen}){
    };
    saved=await confirmedBackup(d,changed,()=>canonical(),()=>canonical({id:d.id,rev:d.rev,type:'edit',fields:changed}));
    if(response)setData(response);setChanged({});setPending(false);
-   const standard=await downloadBackup(saved,false,currentBackupKind);
-   setNote(standard?'Version enregistrée vérifiée. Le modèle noir et or était indisponible : la copie de secours standard a été téléchargée.':'Version enregistrée vérifiée. Le téléchargement du PDF de secours a été lancé.');
+   const {standard,photoNotice}=await downloadBackup(saved,false,currentBackupKind);
+   setNote((standard?'Version enregistrée vérifiée. Le modèle noir et or était indisponible : la copie de secours standard a été téléchargée.':'Version enregistrée vérifiée. Le téléchargement du PDF de secours a été lancé.')+photoNotice);
   }catch(e){
    if(saved){setError('Le dossier est bien enregistré, mais le PDF n’a pas pu être téléchargé. Réessaie.');return}
    const status=(e as {httpStatus?:number})?.httpStatus;
@@ -203,8 +214,8 @@ export default function Portal({screen}:{screen:Screen}){
   if(!d||!mayBackup(d,screen)||!backupFailed||!pending||busy||backupInFlight.current)return;
   backupInFlight.current=true;setBusy(true);
   try{
-   const standard=await downloadBackup({...d,values:{...d.values,...changed}},true,currentBackupKind);
-   setNote(standard?'Le modèle est indisponible hors ligne. La copie locale standard a été téléchargée, sans confirmation du site.':'Téléchargement de la copie locale lancé. Les saisies à l’écran ne sont pas confirmées sur le site.');
+   const {standard,photoNotice}=await downloadBackup({...d,values:{...d.values,...changed}},true,currentBackupKind);
+   setNote((standard?'Le modèle est indisponible hors ligne. La copie locale standard a été téléchargée, sans confirmation du site.':'Téléchargement de la copie locale lancé. Les saisies à l’écran ne sont pas confirmées sur le site.')+photoNotice);
   }catch{setError('Le PDF local n’a pas pu être téléchargé. Garde cet onglet ouvert : les saisies y sont toujours visibles.')}
   finally{backupInFlight.current=false;setBusy(false)}
  }
