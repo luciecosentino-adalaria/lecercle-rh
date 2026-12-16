@@ -6,6 +6,7 @@ import {contractFields} from '../../lib/contrat';
 import {backupFileName,confirmedBackup,mayBackup,renderRoadbookBackup} from '../../lib/roadbook-backup';
 import {backupFormula,backupTemplateKey,type BackupKind} from '../../lib/backup-template-key';
 import {clientExtraGuests} from '../../lib/client-roadbook-recap';
+import {dessertSelection,weddingDesserts} from '../../lib/wedding-desserts';
 import ClientRecap from './client-recap';
 import PrestationCalendar from '../prestation-calendar';
 import './portal.css';
@@ -22,6 +23,25 @@ const dossierTitle=(d:D)=>d.displayTitle||d.title||d.planningSource?.title||d.na
 const stringValue=(x:string)=>x||'';
 function Card({title,children}:{title:string;children:ReactNode}){return <section className="pc-card"><h2>{title}</h2>{children}</section>}
 function Status({status,tasting,client}:{status:D['stage'];tasting?:boolean;client?:boolean}){return <span className={'pc-status '+status}>{tasting?(status==='ready'?'Dégustation planifiée':'Dégustation à planifier'):status==='ready'?(client?'Dossier finalisé':'Ordonnancement OK'):status==='signed'?(client?'Dossier en préparation':'Signé'):'En cours de signature'}</span>}
+
+function DessertPicker({current,options,inactive,setValue}:{current:string;options:readonly string[];inactive:boolean;setValue:(v:string)=>void}){
+ const [editingCustom,setEditingCustom]=useState(false);
+ const mode=dessertSelection(current,options,editingCustom);
+ const choose=(v:string)=>{
+  if(v==='custom'){setEditingCustom(true);return}
+  setEditingCustom(false);
+  setValue(v?options[Number(v.slice(1))]??'':'');
+ };
+ return <>
+  <select id="f-dessert" disabled={inactive} value={mode==='custom'?'custom':mode==='catalog'?'o'+options.indexOf(current):''} onChange={e=>choose(e.target.value)}>
+   <option value="">Choisir un dessert…</option>
+   {options.map((v,i)=><option key={v} value={'o'+i}>{v}</option>)}
+   <option value="custom">Autre dessert / choix personnalisé</option>
+  </select>
+  {mode==='custom'&&<input aria-label="Dessert personnalisé" type="text" disabled={inactive} maxLength={230} value={current} onChange={e=>setValue(e.target.value)}/>}
+  {current==='Pièce montée de choux et nougatine'&&<small>Parfums à préciser dans « Quantités et options à préciser » : vanille, chocolat, passion ou framboise.</small>}
+ </>;
+}
 
 const parisToday=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 function WeddingCountdown({date}:{date:string}){
@@ -237,9 +257,11 @@ export default function Portal({screen}:{screen:Screen}){
     {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller les pièces':'Verrouiller les pièces'}</button>}
    </div>
   }
+  const desserts=f.id==='dessert'?weddingDesserts(menuValues.formula||'',d.planningSource?.formula):[];
   return <div key={f.id} className={'pc-field '+(f.kind==='long'?'full':'')}>
    <label htmlFor={'f-'+f.id}>{f.label}{locked&&<span className="pc-lock">Verrouillé</span>}</label>
    {f.kind==='long'?<textarea id={'f-'+f.id} disabled={inactive} rows={3} maxLength={1400} value={current} onChange={e=>set(f.id,e.target.value)}/>
+   :f.id==='dessert'&&desserts.length?<DessertPicker key={d.id} current={current} options={desserts} inactive={inactive} setValue={v=>set(f.id,v)}/>
    :f.kind==='menu'?<select id={'f-'+f.id} disabled={inactive} value={current||'À définir'} onChange={e=>set(f.id,e.target.value)}>{offers(d.brochure).map(s=><option key={s}>{s}</option>)}</select>
    :<><input id={'f-'+f.id} type={f.kind} min={f.kind==='number'?0:undefined} max={f.kind==='number'?2000:undefined} disabled={inactive} value={current} required={f.required&&!inactive} maxLength={230}
       list={d.values.formula==='Osmose'&&suggestions[f.id]?'options-'+f.id:undefined} onChange={e=>set(f.id,e.target.value)}/>
