@@ -243,7 +243,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
  actor={...actor,admin:manager};
  requirePortal(action.rev===d.rev,'Le dossier a changé. Recharge les données avant d’enregistrer.',409);
  if(action.type==='assign-leader'){
-  requirePortal(actor.siteAdmin,'Réattribution réservée à Geoffroy.',403);
+  requirePortal(actor.siteAdmin,'Réattribution réservée à l’administration Traiteur.',403);
   requirePortal(nextLeader?.id===action.leaderId&&nextLeader?.label,'Choisir un Leader expérience actif.');
   if(nextLeader.id!==d.ownerId){d.ownerId=nextLeader.id;add(d,actor,'Leader expérience attribué · '+nextLeader.label);d.rev++;}
   return {state:s,id:d.id};
@@ -357,7 +357,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    requirePortal(actor.admin,'Accès administrateur requis.',403);requirePortal(!pending(d),'Arbitrer les propositions avant de valider.');
    requirePortal(d.signedAt,'Enregistrer la signature avant de valider l’ordonnancement.',409);
    requirePortal(d.productionPlan?.length||action.noProduction===true,'Préparer les lignes de production ou confirmer qu’il n’y a pas de production au Labo.',409);
-   requirePortal(actor.leader||actor.siteAdmin,'GO réservé au Leader expérience ou à Geoffroy.',403);
+   requirePortal(actor.leader||actor.siteAdmin,'Validation réservée au Leader expérience ou à l’administration Traiteur.',403);
    requirePortal(!d.planToReview,'Recontrôler et enregistrer le plan de production après modification.',409);
    requirePortal(d.approvedAt,'Validation du client requise sur la version actuelle.',409);
    requirePortal(d.productionPlan?.every(p=>p.recipe&&p.catalogVersion)??true,'Relier les lignes aux fiches avant le GO.');

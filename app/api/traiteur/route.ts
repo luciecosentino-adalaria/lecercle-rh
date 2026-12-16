@@ -1,5 +1,6 @@
 import {catalog} from '../../../lib/catalog-server';
 import {env} from 'cloudflare:workers';
+import {accountCanAdminCatering} from '../../../lib/account-roles';
 import {currentUser,hasRole} from '../../../lib/auth';
 import {emptyProductionState,normalizeState,serializeState} from '../../../lib/model';
 import {Actor,PortalError,actorFromDigest,applyPortal,digestKey,randomKey,view,planCateringAdoption,type PortalState} from '../../../lib/portal';
@@ -13,7 +14,7 @@ async function resolve(req:Request,state:PortalState):Promise<Actor|undefined>{
  if(t){const m=t.match(/^Bearer ([0-9a-f]{64}|[A-Za-z0-9_-]{22})$/);return m?actorFromDigest(state,await digestKey(m[1])):undefined}
  const u=await currentUser(req);
  if(!u)return;
- return {siteAdmin:hasRole(u,'Responsable')&&u.username.toLowerCase()==='geoffroy',leader:hasRole(u,'Leader expérience'),key:u.id,label:u.displayName,admin:hasRole(u,'Responsable'),staff:true};
+ return {siteAdmin:accountCanAdminCatering(u.username,u.roles),leader:hasRole(u,'Leader expérience'),key:u.id,label:u.displayName,admin:hasRole(u,'Responsable'),staff:true};
 }
 async function activeLeaders(){
  const {results}=await env.DB.prepare('SELECT id,display_name,roles FROM users WHERE active=1 ORDER BY display_name').all<{id:string;display_name:string;roles:string}>();
