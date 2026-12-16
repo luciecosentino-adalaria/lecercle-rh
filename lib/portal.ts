@@ -25,7 +25,8 @@ export function openStaffingMissions(s:PortalState,d:Dossier,a:Actor){
  const ev=s.events.find(e=>e.id===(d.eventId||d.linkedEventId));requirePortal(ev,'Prestation introuvable.',404);
  const t=d.staffingNeeds??staffingTargets(count(d.values,d)||ev.guests);
  const roles=[{key:'chef',role:'Chef leader',capacity:t.chefs,matches:['chef leader','chef']},{key:'service',role:'Service',capacity:t.serveurs,matches:['service','serveur','serveuse']},{key:'mh',role:'Maître d’hôtel',capacity:t.maitreHotel,matches:['maitre d’hotel','maitre d\'hotel']}];
- const dates=eventDates(ev).filter(date=>date>=todayParis());let changed=0;
+ const today=todayParis();
+ const dates=[...new Set(eventDates(ev))].filter(date=>date>=today);let changed=0;
  const alerts:{date:string;role:string;needed:number;remaining:number}[]=[];
  for(const date of dates)for(const r of roles){
   if(r.capacity===null)continue;
@@ -113,7 +114,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
  if(action.type==='open-import-staffing'){
   requirePortal(actor.admin,'Accès administrateur requis.',403);
   const items=ds.filter(d=>d.status!=='archived'&&d.planningSource);
-  requirePortal(items.length===53&&new Set(items.map(d=>d.planningSource!.reference)).size===53&&items.every(d=>planningStage(d)!=='signature'&&s.events.some(e=>e.id===(d.linkedEventId||d.eventId)&&e.catalogSource===d.planningSource!.reference)),'Les 53 dossiers signés n’ont pas été retrouvés à l’identique. Aucun changement.',409);
+  requirePortal(items.length===53&&new Set(items.map(d=>d.planningSource!.reference)).size===53&&items.every(d=>d.signedAt&&s.events.some(e=>e.id===(d.eventId||d.linkedEventId)&&e.catalogSource===d.planningSource!.reference)),'Les 53 dossiers signés n’ont pas été retrouvés à l’identique. Aucun changement.',409);
   for(const d of items){const old=d.missionsOpenedAt;if(openStaffingMissions(s,d,actor)||!old)d.rev++;}
   return {state:s,id:undefined};
  }
@@ -251,7 +252,12 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    return {state:s,id:d.id};
   }else throw new PortalError('Action inconnue.');
  }
- if(d.signedAt&&action.type==='edit'&&['adults','children','providers'].some(k=>Object.hasOwn(action.fields,k))){d.staffingNeeds=staffingTargets(count(d.values,d)||s.events.find(e=>e.id===(d.eventId||d.linkedEventId))?.guests);openStaffingMissions(s,d,actor);}
+ // Les modifications directes et les propositions acceptées passent par la même comparaison.
+ const previous=input.catering?.find(item=>item.id===d.id);
+ if(d.signedAt&&previous&&['adults','children','providers'].some(k=>previous.values[k]!==d.values[k])){
+  d.staffingNeeds=staffingTargets(count(d.values,d)||s.events.find(e=>e.id===(d.eventId||d.linkedEventId))?.guests);
+  openStaffingMissions(s,d,actor);
+ }
  d.rev++;return {state:s,id:d.id};
 }
 

@@ -81,8 +81,10 @@ export function staffingTargets(guests:number|undefined):StaffingNeeds{
  const n=typeof guests==='number'&&Number.isInteger(guests)&&guests>0?guests:undefined;
  return {chefs:n===undefined?1:Math.max(1,Math.ceil(n/50)),serveurs:n===undefined?null:n<15?0:Math.ceil(n/25),maitreHotel:1};
 }
-export function staffingProgress(guests:number|undefined,missions:Mission[]){
- const target=staffingTargets(guests);
- const found=(role:string)=>new Set(missions.filter(m=>m.role===role).flatMap(m=>m.people.filter(p=>p.status==='confirmed').map(p=>p.person))).size;
- return {target,complete:target.serveurs!==null&&found('Chef leader')>=target.chefs&&found('Service')>=target.serveurs&&found('Maître d’hôtel')>=target.maitreHotel};
+export function staffingProgress(guests:number|undefined,missions:Mission[],dates=[...new Set(missions.map(m=>m.date))],target=staffingTargets(guests)){
+ const complete=dates.length>0&&dates.every(date=>{
+  const found=(roles:string[])=>new Set(missions.filter(m=>m.date===date&&roles.includes(m.role.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' '))).flatMap(m=>m.people.filter(p=>p.status==='confirmed').map(p=>p.person))).size;
+  return target.serveurs!==null&&found(['chef leader','chef'])>=target.chefs&&found(['service','serveur','serveuse'])>=target.serveurs&&found(['maitre d’hotel',"maitre d'hotel"])>=target.maitreHotel;
+ });
+ return {target,complete};
 }
