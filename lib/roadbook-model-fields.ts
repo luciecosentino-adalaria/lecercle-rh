@@ -1,0 +1,32 @@
+import {parts,starterPlanned} from './portal-fields';
+import {backupFormula} from './backup-template-key';
+export type ModelSnapshot={
+ id:string;rev:number;names:[string,string];values:Record<string,string>;title?:string;serviceNote?:string;starterIncluded?:boolean;
+ tasting?:boolean;status:string;guestSource?:{total?:number;label?:string};planningSource?:{formula?:string}
+};
+export const formatModelDate=(x:string|undefined)=>x?.replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3/$2/$1')||'';
+export const partyName=(d:ModelSnapshot)=>d.names.filter(Boolean).join(' et ')||d.title||'Prestation';
+export function guestTotal(d:ModelSnapshot){
+ const v=d.values,n=[v.adults,v.children,v.providers];
+ return n.every(x=>typeof x==='string'&&/^\d{1,4}$/.test(x))?String(n.reduce((a,b)=>a+Number(b),0)):d.guestSource?.total!=null?String(d.guestSource.total):'';
+}
+export function roadbookModelFields(d:ModelSnapshot,at:Date):Record<string,string|boolean>{
+ const v=d.values;
+ const joined=(items:([string,string|undefined]|string|undefined)[])=>items.flatMap(i=>typeof i==='string'?i.trim()?[i.trim()]:[]:i?.[1]?.trim()?[i[0]+' : '+i[1].trim()]:[]).join('\n');
+ const starter=!d.tasting&&(d.starterIncluded||starterPlanned(v,d.planningSource?.formula));
+ return {
+  m_prenoms:partyName(d),m_date:formatModelDate(v.date),m_lieu:joined([v.place,['Accès et livraison',v.access]]),
+  m_adultes:v.adults||'',m_enfants:v.children||'',m_prestataires:v.providers||'',m_total:guestTotal(d),
+  m_prestations:joined([backupFormula(d),v.customTitle,v.customDetails,...parts.map(p=>[p.label,v[p.id]] as [string,string|undefined])]),
+  m_wp:v.planner||'',m_vai:v.tableware||'',m_prest:v.external||'',m_deco:joined([['Nappage',v.linen],v.decor]),m_planb:v.planB||'',
+  f_general:joined([['Formule',backupFormula(d)],['Animation',v.station]]),f_welcomer:v.soft||'',f_cocktail:joined([v.bites,['Boissons',v.wine]]),
+  f_diner:joined([['Entrée',v.starter],['Plat',v.main],['Accompagnements',v.sides],['Fromage',v.cheese]]),
+  f_gateau:v.dessert||'',f_brunch:v.brunch||'',f_savoir:v.diet||'',f_confirmer:v.portions||'',
+  t_00_h:v.mairie||'',t_00_n:v.mairiePlace||'',t_02_h:v.welcome||'',t_02_n:v.welcomePlace||'',t_03_h:v.ceremony||'',t_03_n:v.ceremonyPlace||'',
+  t_04_h:v.photo||'',t_04_n:joined([v.photosOnSite==='Oui'?'Sur le lieu de réception':'',v.photoLocation]),t_05_h:v.cocktail||'',t_05_n:v.cocktailPlace||'',t_06_h:v.stationTime||'',t_06_n:v.station||'',
+  t_09_h:v.dinner||'',t_09_n:v.dinnerPlace||'',t_10_h:starter?v.starterTime||'':'',t_11_h:v.mainTime||'',t_12_h:v.cheeseTime||'',t_13_h:v.cakeTime||'',
+  t_14_h:v.dance||'',t_15_h:v.night||'',t_16_h:v.brunchTime||'',t_notes:v.notes||'',t_photographe:v.photographer||'',
+  t_ceremonie_laique_sur_site:v.secularOnSite==='Oui',
+  v_doc:new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Paris'}).format(at),v_rdv:formatModelDate(v.council),
+ };
+}

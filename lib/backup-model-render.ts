@@ -1,0 +1,130 @@
+import {PDFDocument,PDFCheckBox,PDFName,PDFString,PDFHexString,PDFTextField,StandardFonts,rgb,type PDFFont} from 'pdf-lib';
+import {backupFormula,backupTemplateKey,type BackupKind} from './backup-template-key';
+import {culinaryBackupFields,type CulinaryWidget} from './culinary-backup-fields';
+import {guestTotal,partyName,roadbookModelFields,type ModelSnapshot} from './roadbook-model-fields';
+
+const bg=rgb(.094,.094,.09),gold=rgb(.725,.675,.384),cream=rgb(.957,.945,.914),fill=rgb(.16,.157,.125);
+const asciiVisible=(font:PDFFont,s:string)=>[...s.normalize('NFC').replace(/\r\n?/g,'\n')].map(c=>{
+ if(c==='\n')return c;
+ if(/\s/.test(c))return ' ';
+ try{font.encodeText(c);return c}catch{return '['+c.codePointAt(0)!.toString(16).toUpperCase()+']'}
+}).join('');
+const wrap=(font:PDFFont,s:string,size:number,width:number)=>{
+ const all:string[]=[];
+ for(const raw of s.split('\n')){
+  let line='';
+  for(const word of raw.trim().split(/\s+/)){
+   const combined=line?line+' '+word:word;
+   if(font.widthOfTextAtSize(combined,size)<=width){line=combined;continue}
+   if(line)all.push(line);
+   line='';
+   for(const c of word){if(line&&font.widthOfTextAtSize(line+c,size)>width){all.push(line);line=''}line+=c}
+  }
+  all.push(line);
+ }
+ return all;
+};
+function tooltip(field:{acroField:{dict:{lookup:(key:PDFName)=>unknown}};getName:()=>string}){
+ const value=field.acroField.dict.lookup(PDFName.of('TU'));
+ return value instanceof PDFString||value instanceof PDFHexString?value.decodeText():field.getName();
+}
+const categories=[['wine','Boissons / cocktail de vin'],['soft','Boissons sans alcool'],['bites','Pièces cocktail'],['station','Animation culinaire'],['starter','Entrée'],['main','Plat'],['sides','Accompagnements'],['cheese','Fromages'],['dessert','Dessert'],['brunch','Brunch'],['portions','Quantités et options'],['diet','Régimes et allergies'],['customTitle','Intitulé personnalisé'],['customDetails','Prestation personnalisée']] as const;
+
+async function genericCulinary(formula:string){
+ const doc=await PDFDocument.create(),form=doc.getForm();
+ const font=await doc.embedFont(StandardFonts.Helvetica),display=await doc.embedFont(StandardFonts.TimesRomanBold);
+ for(let i=0;i<2;i++){
+  const p=doc.addPage([595.28,841.89]);
+  p.drawRectangle({x:0,y:0,width:p.getWidth(),height:p.getHeight(),color:bg});
+  p.drawText('LE CERCLE-PROJECT   /   EXPÉRIENCE CULINAIRE',{x:42,y:795,size:10,color:gold,font});
+  p.drawText(i?'Choix et précisions':'Fiche de prestation',{x:42,y:735,size:26,color:cream,font:display});
+  const title=wrap(font,asciiVisible(font,formula),10,510).slice(0,2);
+  title.forEach((v,j)=>p.drawText(v,{x:42,y:709-13*j,size:10,font,color:gold}));
+  p.drawText('Formule sans fiche prédéfinie : compléter selon le devis.',{x:42,y:673,size:9,font,color:cream});
+  p.drawLine({start:{x:42,y:42},end:{x:553,y:42},color:gold,thickness:.5});
+  const entries=i===0?[['maries','Participants'],['date_mariage','Date de la prestation'],['lieu','Lieu'],['adultes','Adultes'],['enfants','Enfants'],['prestataires','Prestataires'],['total','Total connu'],...categories.slice(0,5)]:categories.slice(5);
+  for(const [j,[name,label]] of entries.entries()){
+   const baseY=638-j*47;
+   p.drawText(label,{x:42,y:baseY,size:9,font,color:cream});
+   const field=form.createTextField(name);field.enableMultiline();
+   field.addToPage(p,{x:42,y:baseY-33,width:511,height:27,textColor:cream,borderColor:gold,backgroundColor:fill,borderWidth:.5,font});
+  }
+ }
+ return doc;
+}
+
+export async function blankCulinaryModel(formula:string){
+ return (await genericCulinary(formula)).save();
+}
+
+export async function renderBackupModel(template:ArrayBuffer|undefined,d:ModelSnapshot,{at,local=false,kind}:{at:Date;local?:boolean;kind:BackupKind}){
+ const formula=backupFormula(d);
+ const doc=template?await PDFDocument.load(template):kind==='culinary'&&backupTemplateKey(kind,formula)==='culinary-generic'?await genericCulinary(formula):undefined;
+ if(!doc)throw Error('Modèle PDF indisponible.');
+ const font=await doc.embedFont(StandardFonts.Helvetica),display=await doc.embedFont(StandardFonts.TimesRomanBold),form=doc.getForm();
+ const widgets:CulinaryWidget[]=[];
+ const pages=new Map(doc.getPages().map((p,i)=>[p.ref.toString(),i+1]));
+ for(const f of form.getFields()){
+  if(f instanceof PDFCheckBox){
+   const ref=f.acroField.getWidgets()[0]?.P();
+   if(ref)widgets.push({name:f.getName(),label:tooltip(f),page:pages.get(ref.toString())??0});
+  }
+ }
+ const fieldValues:Record<string,string|boolean>=kind==='roadbook'?roadbookModelFields(d,at):template
+  ?{...culinaryBackupFields(d.values,formula,widgets),maries:partyName(d),total:guestTotal(d)}
+  :{...Object.fromEntries(categories.map(([k])=>[k,d.values[k]||''])),...culinaryBackupFields(d.values,formula),maries:partyName(d),total:guestTotal(d)};
+ if(kind==='culinary'&&!template)delete fieldValues.ajustements;
+ const extra:[string,string][]=[];
+ for(const [name,value] of Object.entries(fieldValues)){
+  if(!value)continue;
+  const field=form.getFieldMaybe(name);
+  if(field instanceof PDFCheckBox&&value===true){field.check();continue}
+  if(typeof value!=='string')continue;
+  if(!(field instanceof PDFTextField))throw Error('Champ introuvable dans le modèle : '+name);
+  const text=asciiVisible(font,value.trim()),mult=field.isMultiline(),rect=field.acroField.getWidgets()[0]?.getRectangle();
+  if(!rect)throw Error('Champ sans zone de saisie : '+name);
+  const payload=mult?text:text.replace(/\n+/g,' · ');
+  const fit=(size:number)=>mult?wrap(font,payload,size,rect.width-9).length*size*1.35<=rect.height-3:font.widthOfTextAtSize(payload,size)<=rect.width-8;
+  const size=[9,8,7.5].find(fit);
+  const label=tooltip(field);
+  if(!size||payload.length>(field.getMaxLength()??Infinity)){
+   field.setFontSize(8);field.setText('Voir les compléments de sauvegarde.');
+   extra.push([label,value]);
+  }else{
+   field.setFontSize(size);field.setText(payload);
+  }
+ }
+ form.updateFieldAppearances(font);
+ const atParis=new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'medium',timeZone:'Europe/Paris'}).format(at);
+ // All copies remain editable offline but do not validate or alter the website.
+ for(const p of doc.getPages()){
+  const landscape=p.getWidth()>p.getHeight();
+  if(!landscape)p.drawText('LE CERCLE-PROJECT  /  COPIE DE SECOURS CONFIDENTIELLE',{x:42,y:p.getHeight()-18,size:7.8,font,color:gold});
+  p.drawText(asciiVisible(font,(landscape?'COPIE CONFIDENTIELLE · ':'')+(local?'NON ENREGISTRÉE SUR LE SITE':'VERSION ENREGISTRÉE SUR LE SITE')+'  ·  '+atParis+' (Paris)  ·  Rév. '+d.rev+'  ·  Ne vaut pas accord.'),{x:42,y:p.getHeight()-(landscape?15:30),size:7.5,font,color:local?rgb(1,.70,.54):cream});
+ }
+ if(kind==='roadbook'&&d.serviceNote?.trim())extra.push(['Note de service interne · réservée aux équipes',d.serviceNote.trim()]);
+ if(extra.length){
+  let page=doc.addPage([595.28,841.89]),cursor=0;
+  const reset=(continuation=false)=>{
+   if(continuation)page=doc.addPage([595.28,841.89]);
+   page.drawRectangle({x:0,y:0,width:page.getWidth(),height:page.getHeight(),color:bg});
+   page.drawText(local?'COPIE LOCALE NON ENREGISTRÉE':'COPIE DE SECOURS CONFIDENTIELLE',{x:42,y:797,size:8,color:gold,font});
+   page.drawText('Compléments de sauvegarde',{x:42,y:752,size:27,color:cream,font:display});
+   page.drawText(asciiVisible(font,'Usage interne · ne pas transmettre aux mariés'),{x:42,y:724,size:10,color:gold,font});
+   cursor=690;
+  };
+  reset();
+  for(const [label,value] of extra){
+   if(cursor<105)reset(true);
+   page.drawText(asciiVisible(font,label),{x:42,y:cursor,size:10,color:gold,font});
+   cursor-=19;
+   for(const line of wrap(font,asciiVisible(font,value),10,505)){
+    if(cursor<55)reset(true);
+    page.drawText(line,{x:42,y:cursor,size:10,color:cream,font});cursor-=14;
+   }
+   cursor-=13;
+  }
+ }
+ doc.setTitle(kind==='roadbook'?'Roadbook mariage · copie de secours':'Expérience culinaire · copie de secours');
+ return doc.save({updateFieldAppearances:false});
+}
