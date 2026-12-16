@@ -170,3 +170,17 @@
 .pc-presta-totals dl{display:grid;grid-template-columns:repeat(2,minmax(0,155px));gap:8px;margin:0}
 .pc-presta-totals dl>div{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px;padding:7px 12px;border:1px solid var(--pc-line);border-radius:4px;background:#fffdf6}
 .pc-presta-totals dd{margin:0;color:#4d3e12;font-weight:700;font-size:1.25rem}
+
+.pc-payments-overview{margin-bottom:20px}
+.pc-payment-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.pc-payment-filters label{display:grid;gap:5px}
+.pc-payment-scroll{overflow:auto;max-height:min(65vh,680px)}
+.pc-payment-scroll table{border-collapse:separate;border-spacing:0;width:100%;min-width:650px;text-align:left}
+.pc-payment-scroll th,.pc-payment-scroll td{padding:8px;vertical-align:top;border-bottom:1px solid var(--pc-line)}
+.pc-payment-scroll thead th{position:sticky;top:0;z-index:1;background:#fff8e9}
+.pc-payment-scroll th small,.pc-payment-cell small{display:block;font-weight:400;margin-top:3px}
+.pc-payment-cell{border-radius:8px;padding:8px;border:1px solid transparent}
+.pc-payment-green{background:#e5f4e9;color:#165437;border-color:#98c4a4}
+.pc-payment-orange{background:#fff0d6;color:#783c06;border-color:#d8aa62}
+.pc-payment-red{background:#fce7e7;color:#8a2424;border-color:#d79696}
+.pc-payment-gray{background:#f0f0ee;color:#4a4a45;border-color:#bdbdb7}

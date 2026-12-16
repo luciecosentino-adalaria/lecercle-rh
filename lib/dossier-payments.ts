@@ -31,3 +31,13 @@ export function changePayment(before:PaymentState,cmd:unknown,today:string,hasSi
  }
  return null;
 }
+
+export const paymentWarningDays=7;
+export function paymentTraffic(row:ReturnType<typeof paymentSchedule>[number],today:string){
+ if(row.status==='Reçu')return {tone:'green',label:'Reçu'} as const;
+ if(row.status==='À vérifier')return {tone:'gray',label:'À vérifier'} as const;
+ if(row.status==='En retard')return {tone:'red',label:'En retard'} as const;
+ if(row.status==='À échéance aujourd’hui')return {tone:'orange',label:'Aujourd’hui'} as const;
+ if(row.due&&row.due<=beforeDate(today,-paymentWarningDays))return {tone:'orange',label:'Échéance proche'} as const;
+ return {tone:'green',label:'Dans les temps'} as const;
+}

@@ -2,26 +2,31 @@ import {env} from 'cloudflare:workers';
 import {accountCanAdminCatering} from '../../../../lib/account-roles';
 import {currentUser} from '../../../../lib/auth';
 import {hasPaymentTracking,type PortalState} from '../../../../lib/portal';
-import {changePayment,dateParis,type PaymentState} from '../../../../lib/dossier-payments';
+import {changePayment,dateParis,paymentSchedule,paymentTraffic,type PaymentState} from '../../../../lib/dossier-payments';
 
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Vary':'Cookie','Referrer-Policy':'no-referrer'};
 const respond=(body:unknown,status=200)=>Response.json(body,{status,headers});
 const noAccess=()=>respond({error:'Suivi des paiements réservé à l’administration traiteur.'},403);
 const unavailable=()=>respond({error:'Suivi des paiements temporairement indisponible.'},503);
 const conflict=()=>respond({error:'Le dossier ou les paiements ont changé. Recharge avant de continuer.'},409);
-async function access(req:Request){
+async function authorized(req:Request){
  if(req.headers.has('authorization'))return null;
  const user=await currentUser(req);
- if(!user||!accountCanAdminCatering(user.username,user.roles))return null;
+ return !!user&&accountCanAdminCatering(user.username,user.roles);
+}
+function paymentEventDate(state:PortalState,dossier:NonNullable<PortalState['catering']>[number]){
+ const linked=state.events.find(e=>e.id===(dossier.eventId||dossier.linkedEventId));
+ return linked?.date||dossier.values.date||dossier.planningSource?.dates[0]||'';
+}
+async function access(req:Request){
+ if(!await authorized(req))return null;
  const id=new URL(req.url).searchParams.get('dossier');
  if(!id||!/^[a-zA-Z0-9._:-]{1,128}$/.test(id))return null;
  const row=await env.DB.prepare('SELECT revision,payload FROM demo_state WHERE id=1').first<{revision:number;payload:string}>();
  if(!row)return null;
  const state=JSON.parse(row.payload) as PortalState, dossier=state.catering?.find(d=>d.id===id);
  if(!dossier||!hasPaymentTracking(state,dossier))return null;
- const linked=state.events.find(e=>e.id===(dossier.eventId||dossier.linkedEventId));
- const eventDate=linked?.date||dossier.values.date||dossier.planningSource?.dates[0]||'';
- return {id,revision:row.revision,eventDate,hasSignature:!!dossier.signedAt};
+ return {id,revision:row.revision,eventDate:paymentEventDate(state,dossier),hasSignature:!!dossier.signedAt};
 }
 async function ensureTable(){
  await env.DB.prepare('CREATE TABLE IF NOT EXISTS dossier_payments (dossier_id TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL, payload TEXT NOT NULL)').run();
@@ -30,8 +35,32 @@ async function fetchRow(id:string,revision:number){
  return await env.DB.prepare('SELECT p.version,p.payload FROM demo_state s LEFT JOIN dossier_payments p ON p.dossier_id=? WHERE s.id=1 AND s.revision=?')
   .bind(id,revision).first<{version:number|null;payload:string|null}>();
 }
+async function overview(req:Request){
+ if(!await authorized(req))return noAccess();
+ await ensureTable();
+ // D1 batch reads one consistent snapshot; no per-dossier client requests.
+ const [stateResult,paymentsResult]=await env.DB.batch<{payload:string;dossier_id?:string}>([
+  env.DB.prepare('SELECT payload FROM demo_state WHERE id=1'),
+  env.DB.prepare('SELECT dossier_id,payload FROM dossier_payments'),
+ ]);
+ const snapshot=stateResult.results[0];if(!snapshot)return unavailable();
+ const state=JSON.parse(snapshot.payload) as PortalState;
+ const payments=new Map(paymentsResult.results.map(r=>[r.dossier_id,r.payload]));
+ const today=dateParis();
+ const rows=(state.catering??[]).filter(d=>hasPaymentTracking(state,d)).map(d=>{
+  const eventDate=paymentEventDate(state,d);
+  const raw=payments.get(d.id);
+  const value:PaymentState=raw?JSON.parse(raw):{received:{}};
+  const cells=paymentSchedule(d.signedAt?value:{received:value.received},eventDate,today).map(row=>({
+   id:row.id,due:row.due,receivedDate:row.receipt?.date,...paymentTraffic(row,today),
+  }));
+  return {id:d.id,title:d.displayTitle||d.title||d.planningSource?.title||d.names.filter(Boolean).join(' & ')||'Prestation',eventDate,signed:!!d.signedAt,cells};
+ });
+ return respond({today,rows});
+}
 export async function GET(req:Request){
  try{
+  if(new URL(req.url).searchParams.get('vue')==='ensemble')return await overview(req);
   const x=await access(req);if(!x)return noAccess();
   await ensureTable();
   const row=await fetchRow(x.id,x.revision);if(!row)return conflict();

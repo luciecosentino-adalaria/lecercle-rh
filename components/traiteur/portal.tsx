@@ -1,5 +1,6 @@
 'use client';
 import { DossierPayments } from './dossier-payments';
+import PaymentsOverview from './payments-overview';
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {allFields,parts,pieceLinks,offers,occasions,brochures,templateText,dossierFields,cocktailFor,suggestions,starterPlanned,type Field} from '../../lib/portal-fields';
 import {staffingTargets} from '../../lib/model';
@@ -299,7 +300,7 @@ export default function Portal({screen}:{screen:Screen}){
   return ()=>window.removeEventListener('beforeunload',onLeave);
  },[pending,autoSaving]);
  function nav(to:typeof tab){if(backupInFlight.current)return;if(autoRun.current){void autoRun.current.then(()=>nav(to));return}if((Object.keys(auto.current.draft).length||prodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer d’onglet ?'))return;setTab(to);setProdDirty(false);clearDraft();setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
- function open(id:string,month?:string){if(backupInFlight.current||actionBusy)return;if(autoRun.current){void autoRun.current.then(()=>open(id,month));return}if(id===active){if(month)setCalendarMonth(month);if(dossierView==='calendar'){setCalendarCollapsed(true);if(window.matchMedia('(max-width: 760px)').matches)window.requestAnimationFrame(()=>dossierPane.current?.scrollIntoView({block:'start'}))}return}if((Object.keys(auto.current.draft).length||prodDirty||serviceDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer de dossier ?'))return;if(month)setCalendarMonth(month);setServiceDraft(null);if(dossierView==='calendar')setCalendarCollapsed(true);setActive(id);setOverride(null);setProdRows(3);setProdDirty(false);setTab('road');clearDraft();setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
+ function open(id:string,month?:string,to:typeof tab='road'){if(backupInFlight.current||actionBusy)return;if(autoRun.current){void autoRun.current.then(()=>open(id,month,to));return}if(id===active){if(to==='payments'&&tab!==to){if(serviceDirty&&!confirm('La note de service n’est pas enregistrée. Changer d’onglet ?'))return;nav(to)}if(month)setCalendarMonth(month);if(dossierView==='calendar'){setCalendarCollapsed(true);if(window.matchMedia('(max-width: 760px)').matches)window.requestAnimationFrame(()=>dossierPane.current?.scrollIntoView({block:'start'}))}return}if((Object.keys(auto.current.draft).length||prodDirty||serviceDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer de dossier ?'))return;if(month)setCalendarMonth(month);setServiceDraft(null);if(dossierView==='calendar')setCalendarCollapsed(true);setActive(id);setOverride(null);setProdRows(3);setProdDirty(false);setTab(to);clearDraft();setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
  function field(f:Field){
   if(!d)return null;
   const current=changed[f.id]??d.values[f.id]??'';
@@ -348,6 +349,7 @@ export default function Portal({screen}:{screen:Screen}){
    <div className="pc-hero"><p className={screen==='client'?'pc-script':undefined}>{screen==='client'?'Votre espace privé':<>LE CERCLE-PROJECT · TRAITEUR</>}</p><h1>{hero}</h1><p>{screen==='client'?'Préparez votre réception avec Le Cercle. Retrouvez ici le déroulé et vos choix culinaires.':screen==='admin'?'Supervisez tous les dossiers et gérez les contrats, les accès clients et les actions en lot.':canCreate?'Consultez tous les dossiers, puis pilotez les prestations qui vous sont attribuées.':'Consultez les prestations, le déroulé et les choix culinaires en lecture seule.'}</p></div>
    {status==='load'&&<p role="status">Ouverture de l’espace…</p>}
    {status==='closed'&&<Card title="Accès privé"><p role="alert">{error}</p>{screen!=='client'&&<a href="/">Se connecter à l’espace Équipe</a>}{screen==='client'&&<p>Si le lien a été renouvelé ou a expiré, demande un nouveau lien à ton interlocuteur au Cercle.</p>}</Card>}
+   {status==='ok'&&responsible&&screen==='admin'&&<PaymentsOverview disabled={busy} onOpen={id=>{const target=data?.dossiers.find(x=>x.id===id);if(target){open(id,dossierCalendarMonth(target),'payments');window.requestAnimationFrame(()=>dossierPane.current?.scrollIntoView({block:'start'}));}}}/>}
    {status==='ok'&&data&&<div className={screen==='client'?'pc-client-dossier':'pc-workspace'+(dossierView==='calendar'?' pc-calendar-workspace':'')+(collapsed?' pc-calendar-collapsed':'')}>
     {responsible&&screen==='admin'&&<details className="pc-template-install"><summary>Modèles PDF de secours</summary>
      <form onSubmit={installTemplates}><label>Pack de modèles vierges (.gz)<input type="file" name="pack" accept=".gz,application/gzip" required/></label>
