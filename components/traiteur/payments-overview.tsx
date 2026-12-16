@@ -1,0 +1,49 @@
+'use client';
+import {useEffect,useState} from 'react';
+import {paymentWarningDays,validPaymentDate} from '../../lib/dossier-payments';
+type Cell={id:string;due?:string;receivedDate?:string;tone:'green'|'orange'|'red'|'gray';label:string};
+type Row={id:string;title:string;eventDate:string;signed:boolean;cells:Cell[]};
+type Snapshot={today:string;rows:Row[]};
+const format=(date:string)=>date.split('-').reverse().join('/');
+const normalize=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const priority=(row:Row)=>row.cells.some(c=>c.tone==='red')?0:row.cells.some(c=>c.tone==='orange')?1:row.cells.some(c=>c.tone==='gray')?2:3;
+export default function PaymentsOverview({disabled,onOpen}:{disabled:boolean;onOpen:(id:string)=>void}){
+ const [open,setOpen]=useState(false),[reload,setReload]=useState(0),[data,setData]=useState<Snapshot>(),[error,setError]=useState('');
+ const [query,setQuery]=useState(''),[filter,setFilter]=useState('tous');
+ useEffect(()=>{
+  if(!open)return;
+  const controller=new AbortController();
+  setData(undefined);setError('');
+  fetch('/api/traiteur/payments?vue=ensemble',{cache:'no-store',credentials:'same-origin',signal:controller.signal}).then(async res=>{
+   const value=await res.json();if(!res.ok)throw Error(value.error);
+   if(!controller.signal.aborted)setData(value);
+  }).catch((e:Error)=>{if(!controller.signal.aborted)setError(e.message||'Paiements indisponibles.')});
+  return()=>controller.abort();
+ },[open,reload]);
+ const rows=(data?.rows??[]).filter(row=>
+  (!query.trim()||normalize(row.title+' '+row.eventDate+' '+format(row.eventDate)).includes(normalize(query.trim())))&&
+  (filter==='tous'||row.cells.some(cell=>cell.tone===filter))
+ ).sort((a,b)=>priority(a)-priority(b)||(a.eventDate||'9999').localeCompare(b.eventDate||'9999')||a.title.localeCompare(b.title,'fr'));
+ return <section className="pc-card pc-payments-overview">
+  <button type="button" aria-expanded={open} aria-controls="pc-payments-table" onClick={()=>{if(!open){setData(undefined);setError('')}setOpen(!open)}}>Vue d’ensemble des paiements</button>
+  <div id="pc-payments-table" hidden={!open}>
+   <p>Vert : reçu ou dans les temps · Orange : échéance dans les {paymentWarningDays} jours · Rouge : en retard · Gris : à vérifier.</p>
+   <div className="pc-payment-filters">
+    <label>Rechercher une prestation<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Nom ou date"/></label>
+    <label>Échéances<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="tous">Toutes</option><option value="red">En retard</option><option value="orange">Échéance proche</option><option value="gray">À vérifier</option></select></label>
+    <button type="button" disabled={!data&&!error} onClick={()=>{setData(undefined);setReload(n=>n+1)}}>Actualiser</button>
+   </div>
+   {error&&<p role="alert">{error}</p>}
+   {!error&&!data&&open&&<p role="status">Chargement des échéances…</p>}
+   {data&&<><p role="status">{rows.length} sur {data.rows.length} prestations · situation au {format(data.today)}</p>
+    {rows.length===0?<p>Aucune prestation pour cette recherche.</p>:<div className="pc-payment-scroll" tabIndex={0} role="region" aria-label="Échéances par prestation">
+     <table><thead><tr><th scope="col">Prestation</th><th scope="col">1er acompte <small>30 % · signature</small></th><th scope="col">2e acompte <small>40 % · J−60</small></th><th scope="col">3e acompte <small>30 % · J−30</small></th></tr></thead>
+      <tbody>{rows.map(row=><tr key={row.id}><th scope="row"><button type="button" className="pc-inline" disabled={disabled} onClick={()=>onOpen(row.id)}>{row.title}</button><small>{validPaymentDate(row.eventDate)?format(row.eventDate):'Date à préciser'}{!row.signed?' · À signer':''}</small></th>
+       {row.cells.map(cell=><td key={cell.id}><div className={'pc-payment-cell pc-payment-'+cell.tone}><strong>{cell.label}</strong>{cell.receivedDate&&<small>Reçu le {format(cell.receivedDate)}</small>}{cell.due&&<small>{cell.tone==='gray'?'Échéance théorique : ':'Échéance : '}{format(cell.due)}</small>}</div></td>)}
+      </tr>)}</tbody>
+     </table>
+    </div>}
+   </>}
+  </div>
+ </section>;
+}
