@@ -13,6 +13,7 @@ function ownerRoles(a:any,state:any):string[]|'any'{
   if(t==='confirm')return ['Responsable','Logistique'];
   if(t==='event')return ['Responsable','Leader expérience'];
   if(t==='mission')return ['Responsable','Logistique'];
+  if(t==='withdrawErroneousPrep')return ['Responsable'];
   if(t==='production')return ['Responsable'];
   if(t==='workshop')return ['Responsable',"Responsable d'atelier"];
   if(t==='cleaningCatalogUpdate')return ['Responsable',"Responsable d'atelier"];
