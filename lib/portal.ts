@@ -41,6 +41,10 @@ function birthdayDossier(s:PortalState,d:Dossier){
  const event=s.events.find(e=>e.id===(d.eventId||d.linkedEventId));
  return isLaboBirthday({name:name(d),place:d.values.place??''})||!!event&&isLaboBirthday(event);
 }
+export function hasPaymentTracking(s:PortalState,d:Dossier){
+ const nameHint=fold(d.planningSource?.title||d.title||d.occasion||'');
+ return d.status!=='archived'&&!isTasting(d)&&!birthdayDossier(s,d)&&!/^atelier(?:$|[ ·:\-])/.test(nameHint);
+}
 function laboPrepCandidates(s:PortalState,d:Dossier,today:string){
  if(isTasting(d)||birthdayDossier(s,d)||!d.signedAt||d.status==='archived')return [];
  const event=s.events.find(e=>e.id===(d.eventId||d.linkedEventId));
