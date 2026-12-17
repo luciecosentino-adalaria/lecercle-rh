@@ -1,3 +1,4 @@
+import {shoppingListForPlan} from '../../../lib/shopping-list-server';
 import {backupFormula,backupTemplateKey} from '../../../lib/backup-template-key';
 import {blankBackupTemplate,boundedBackupPack,installBackupPack} from '../../../lib/backup-template-server';
 import {catalog} from '../../../lib/catalog-server';
@@ -110,6 +111,10 @@ export async function POST(req:Request){
   }
   const leaders=a.type==='assign-leader'&&x.user.siteAdmin?await activeLeaders():[];
   const changed=applyPortal(x.state,a,x.user,issued,leaders.find(l=>l.id===a.leaderId));
+  if(a.type==='go'){
+   const dossier=changed.state.catering!.find(item=>item.id===changed.id)!;
+   dossier.shoppingList=await shoppingListForPlan(dossier.productionPlan??[]);
+  }
   const payload=serializeState(changed.state);
   if(new TextEncoder().encode(payload).length>1_800_000)return send({error:'Capacité de stockage atteinte. Préviens Le Cercle.'},507);
   const db=x.row

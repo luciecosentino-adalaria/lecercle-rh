@@ -1,0 +1,7 @@
+.shopping-list{width:min(100%,850px);margin:0 auto;padding:clamp(16px,4vw,36px);color:var(--ink,#151615);background:var(--ivoire,#f1efec);overflow-wrap:anywhere}
+.shopping-list section{margin:22px 0;padding:16px;background:white;border:1px solid #dbd3bc}
+.shopping-list .shopping-review{border-left:4px solid #a1202d}
+.shopping-actions{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+.shopping-list table{width:100%;text-align:left;border-collapse:collapse}
+.shopping-list :is(th,td){padding:8px 4px;border-bottom:1px solid #e4e0d4}
+@media print{.shopping-list{background:white;color:black;padding:0;width:100%}.shopping-actions{display:none}.shopping-list tr{break-inside:avoid}.shopping-list h2{break-after:avoid}}
