@@ -2,7 +2,8 @@
 import { DossierPayments } from './dossier-payments';
 import PaymentsOverview from './payments-overview';
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
-import {allFields,parts,pieceLinks,offers,occasions,brochures,templateText,dossierFields,cocktailFor,suggestions,starterPlanned,type Field} from '../../lib/portal-fields';
+import {catalogueCocktailLabels, piecesWithoutFiche, soldPieces, suggestedFiche, withPieceIds} from '../../lib/pieces-production';
+import {allFields,parts,offers,occasions,brochures,templateText,dossierFields,cocktailFor,suggestions,starterPlanned,type Field} from '../../lib/portal-fields';
 import {staffingTargets} from '../../lib/model';
 import {contractFields} from '../../lib/contrat';
 import {backupFileName,confirmedBackup,mayBackup,renderRoadbookBackup} from '../../lib/roadbook-backup';
@@ -18,9 +19,9 @@ import {dossierSearchTerms,matchesDossierSearch,dossierCalendarDates,dossierCale
 import {RoadbookAutosave} from '../../lib/roadbook-autosave';
 import './portal.css';
 type Screen='team'|'admin'|'client';
-type D={serviceNote?:string;starterIncluded?:boolean;laboBirthday?:boolean;tasting?:boolean;ownerId?:string;leaderLabel?:string;planToReview?:boolean;canGo?:boolean;approvedAt?:string;approvedBy?:string;reopened?:boolean;ratios?:{kitchen:number;service:number;hosts:number;drivers:number};editable?:boolean;occasion?:string;title?:string;displayTitle?:string;brochure?:string;custom?:boolean;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:{chauffeurs?:number;chefs:number;serveurs:number|null;maitreHotel:number};stage:'signature'|'signed'|'ready';guestSource?:{total?:number;label?:string};productionPlan?:{recipe?:string;catalogVersion?:number;label:string;unit:string;quantity:number;plannedDate?:string}[];id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string};
+type D={serviceNote?:string;starterIncluded?:boolean;laboBirthday?:boolean;tasting?:boolean;ownerId?:string;leaderLabel?:string;planToReview?:boolean;canGo?:boolean;approvedAt?:string;approvedBy?:string;reopened?:boolean;ratios?:{kitchen:number;service:number;hosts:number;drivers:number};editable?:boolean;occasion?:string;title?:string;displayTitle?:string;brochure?:string;custom?:boolean;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:{chauffeurs?:number;chefs:number;serveurs:number|null;maitreHotel:number};stage:'signature'|'signed'|'ready';guestSource?:{total?:number;label?:string};productionPlan?:{pieceId?:string;purchased?:boolean;recipe?:string;catalogVersion?:number;label:string;unit:string;quantity:number;plannedDate?:string}[];id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string};
  events:{id:string;at:string;by:string;text:string}[];proposals:{id:string;at:string;field:string;value:string;status:string;by:string}[];access?:{a?:string;b?:string};accord:{a?:string;b?:string};contracts?:{id:string;serial:number;createdAt:string}[]};
-type Data={canReassign?:boolean;leaders?:{id:string;label:string}[];leader?:boolean;laboPrep?:{missing:number;blocked:number};logisticsMissing?:number;adoption?:{stamp:string;count:number;reused:number;missing:number};dossiers:D[];mode:Screen;actor:string;slot?:'a'|'b';invite?:string;id?:string;teamEvents?:{id:string;name:string;date:string;place:string}[]};
+type Data={pieceRecipes?:Record<string,string>;canReassign?:boolean;leaders?:{id:string;label:string}[];leader?:boolean;laboPrep?:{missing:number;blocked:number};logisticsMissing?:number;adoption?:{stamp:string;count:number;reused:number;missing:number};dossiers:D[];mode:Screen;actor:string;slot?:'a'|'b';invite?:string;id?:string;teamEvents?:{id:string;name:string;date:string;place:string}[]};
 
 const df=(d:string)=>d?new Intl.DateTimeFormat('fr-FR',{dateStyle:'long',timeZone:'UTC'}).format(new Date(d.slice(0,10)+'T12:00:00Z')):'À préciser';
 const when=(d:string)=>new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Paris'}).format(new Date(d));
@@ -100,9 +101,18 @@ export default function Portal({screen}:{screen:Screen}){
  const searchingCalendar=dossierView==='calendar'&&terms.length>0;
  const filteredCases=cases.filter(x=>(searchingCalendar||filter==='Tous'||queue(x)===filter)&&matchesDossierSearch(x,terms,df));
  const dossierResults=<div className="pc-list pc-dossiers-list">{filteredCases.map(x=><button type="button" key={x.id} onClick={()=>open(x.id,searchingCalendar?dossierCalendarMonth(x):undefined)} aria-controls="pc-dossier-pane" aria-pressed={x.id===d?.id}><div><strong>{dossierTitle(x)}</strong><small>{df(x.values.date)} · {x.values.place}</small></div>{canCreate?<small>{queue(x)}{x.staffingAlerts?.length?' · Équipe à vérifier':''}</small>:x.laboBirthday?<span className="pc-status">Atelier anniversaire</span>:<Status status={x.stage} tasting={x.tasting}/>}</button>)}</div>;
- const selections=d?['bites','starter','main','sides','dessert','soft','wine','station','brunch'].flatMap(k=>split(d.values[k]||'')).filter(Boolean):[];
- const defaults=selections.map(label=>({label,recipe:Object.hasOwn(pieceLinks,label)?pieceLinks[label]:'',unit:split(d?.values.bites||'').includes(label)?'pièces':'',quantity:undefined,plannedDate:undefined}));
- const plan=d?.productionPlan??defaults;
+ const pieces=d?soldPieces(d.values):[];
+ const savedPlan=withPieceIds(pieces,d?.productionPlan??[]);
+ const currentPieceIds=new Set(pieces.map(piece=>piece.id));
+ const uncovered=piecesWithoutFiche(pieces,savedPlan);
+ const activeFiche=(id?:string)=>catalog.items.find(f=>f.id===id);
+ const defaults=uncovered.filter(piece=>!savedPlan.some(line=>line.pieceId===piece.id)).map(piece=>({
+  pieceId:piece.id,purchased:undefined,label:piece.label.slice(0,160),
+  recipe:activeFiche(suggestedFiche(piece,data?.pieceRecipes))?.id,
+  unit:piece.field==='bites'?'pièces':'',quantity:undefined,plannedDate:undefined
+ }));
+ const plan=[...savedPlan,...defaults];
+ const planRows=Math.min(80,Math.max(prodRows,plan.length+1));
  const writeAllowed=(screen==='client'&&data?.mode==='client')||administrator;
  async function call(a?:object){
    if(screen==='client'&&!access.current)throw Error('Ouvre le lien privé que Le Cercle t’a remis.');
@@ -356,6 +366,21 @@ export default function Portal({screen}:{screen:Screen}){
      <button type="submit" disabled={busy}>Installer le pack privé</button></form>
     </details>}
     {screen!=='client'&&<section className="pc-presta-totals" aria-label="Dossiers à venir, options incluses"><p>Dossiers à venir · options incluses</p><dl><div><dt>Mariages</dt><dd>{upcomingCounts.weddings}</dd></div><div><dt>Brunchs</dt><dd>{upcomingCounts.brunches}</dd></div></dl></section>}
+    {responsible&&<details className="pc-card pc-wide"><summary>Fiches du catalogue cocktail</summary>
+     {catalog.version?<>
+      <p>Les correspondances proposées se vérifient ensuite dans le plan de chaque prestation.</p>
+      <form className="pc-grid" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'link-piece-recipe',label:f.get('piece'),recipe:f.get('recipe'),catalogVersion:catalog.version},'Correspondance enregistrée.')}}>
+       <label>Pièce de la carte<select required name="piece"><option value="">Choisir…</option>{catalogueCocktailLabels().map(label=><option key={label}>{label}</option>)}</select></label>
+       <label>Fiche technique<select required name="recipe"><option value="">Choisir…</option>{catalog.items.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>
+       <button disabled={busy||pending||prodDirty}>Enregistrer la correspondance</button>
+       <a href="/fiches-equipe" target="_blank" rel="noreferrer">Ouvrir la bibliothèque des fiches</a>
+      </form>
+      <ul>{catalogueCocktailLabels().map(label=>{
+       const fiche=activeFiche(suggestedFiche({id:'',label,field:'bites',section:''},data?.pieceRecipes));
+       return <li key={label}>{label} · {fiche?<a href={'/fiches-equipe?id='+fiche.id+'&version='+catalog.version} target="_blank" rel="noreferrer">{fiche.title}</a>:<strong>Fiche à relier</strong>}</li>;
+      })}</ul>
+     </>:<p>Chargement de la bibliothèque…</p>}
+    </details>}
     {canCreate&&<section className="pc-dashboard" aria-label="Suivi des dossiers">{['Tous','À signer','À arbitrer','Accord attendu','Prêts au GO','Ateliers','Dégustations','En révision','Transmis'].map(k=><button key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}><strong>{cases.filter(x=>k==='Tous'||queue(x)===k).length}</strong>{k}</button>)}</section>}
     {screen!=='client'&&<aside className="pc-dossiers-rail" ref={dossiersRail} aria-label="Choisir une prestation">
      {dossierView==='calendar'&&d&&<button type="button" className="pc-toggle-calendar" aria-controls="pc-dossiers-controls" aria-expanded={!collapsed} onClick={()=>setCalendarCollapsed(!collapsed)}>{collapsed?'Afficher le calendrier':'Replier le calendrier'}</button>}
@@ -501,12 +526,29 @@ export default function Portal({screen}:{screen:Screen}){
        {!!d.staffingAlerts?.length&&<div className="pc-alert"><strong>Besoins d’équipe à arbitrer</strong><ul>{d.staffingAlerts.map(x=><li key={x.date+'-'+x.role}>{df(x.date)} · {x.role} : {x.remaining} places préservées pour {x.needed} nécessaires (missions manuelles ou inscriptions existantes).</li>)}</ul></div>}
        {d.planToReview&&<p className="pc-alert">Le dossier a changé. Vérifie les lignes et enregistre à nouveau le plan.</p>}
        <h3>Lignes prévues au Labo</h3>
-       {!!selections.length&&<ul>{selections.map((v,i)=><li key={i}>{v} · {pieceLinks[v]&&catalog.items.some(f=>f.id===pieceLinks[v])?<a target="_blank" rel="noreferrer" href={'/fiches-equipe?id='+pieceLinks[v]+'&version='+catalog.version}>Voir la fiche</a>:'Fiche à préciser ou achat'}</li>)}</ul>}<p>Contrôle chaque fiche et sa quantité. Pour une pièce achetée, efface tous les champs de la ligne. Les suggestions sont à vérifier avant envoi. Enregistrer ce tableau ne lance pas la production.</p>
-       <form key={d.id+'-production-'+d.rev+'-'+catalog.version} onChange={()=>setProdDirty(true)} onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const lines=Array.from({length:Math.min(40,Math.max(prodRows,plan.length+1))},(_,i)=>({recipe:String(f.get('recipe'+i)||''),catalogVersion:catalog.version,label:String(f.get('label'+i)||'').trim(),unit:String(f.get('unit'+i)||'').trim(),quantity:Number(f.get('qty'+i)||0),plannedDate:String(f.get('date'+i)||'')})).filter(r=>r.recipe||r.label||r.unit||r.quantity||r.plannedDate);if(await mutate({type:'save-production-plan',lines},'Lignes prévues enregistrées, pas encore envoyées au Labo.'))setProdDirty(false);}}>
-        {Array.from({length:Math.min(40,Math.max(prodRows,plan.length+1))},(_,i)=><div className="pc-grid pc-prod-row" key={i}><label className="pc-wide">Fiche technique {i+1}<select name={'recipe'+i} defaultValue={plan[i]?.recipe||''}><option value="">Choisir la fiche…</option>{catalog.items.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select>{plan[i]?.recipe&&<a href={'/fiches-equipe?id='+plan[i]?.recipe+'&version='+catalog.version} target="_blank" rel="noreferrer">Vérifier la fiche</a>}</label><label>Produit {i+1}<input name={'label'+i} maxLength={160} defaultValue={plan[i]?.label}/></label><label>Quantité<input name={'qty'+i} type="number" min="0.001" max="99999" step="any" defaultValue={plan[i]?.quantity}/></label><label>Unité<input name={'unit'+i} maxLength={32} placeholder="pièces, kg…" defaultValue={plan[i]?.unit}/></label><label>Date de production (facultative)<input name={'date'+i} type="date" defaultValue={plan[i]?.plannedDate}/></label></div>)}
-        <div className="pc-actions"><button type="button" disabled={Math.max(prodRows,plan.length+1)>=40} onClick={()=>setProdRows(n=>Math.max(n,plan.length+1)+1)}>Ajouter une ligne</button><button type="submit" disabled={busy}>Enregistrer les lignes prévues</button></div>
+       {!!pieces.length&&<details open={!!uncovered.length}><summary>Couverture du menu · {pieces.length-uncovered.length}/{pieces.length} pièces vérifiées dans le plan</summary>
+        <ul>{pieces.map(piece=>{
+         const saved=savedPlan.find(line=>line.pieceId===piece.id&&line.recipe&&line.catalogVersion);
+         const suggestion=activeFiche(suggestedFiche(piece,data?.pieceRecipes));
+         const ficheId=saved?.recipe??suggestion?.id;
+         return <li key={piece.id}><strong>{piece.label}</strong> · {piece.section} · {saved?(saved.purchased?'Fiche liée · achat':'Fiche liée au plan'):suggestion?'Fiche suggérée, à confirmer':'Correspondance à renseigner'}
+          {ficheId&&<> · <a target="_blank" rel="noreferrer" href={'/fiches-equipe?id='+ficheId+'&version='+(saved?.catalogVersion??catalog.version)}>Ouvrir la fiche</a></>}
+         </li>;
+        })}</ul>
+       </details>}
+       {responsible&&!!pieces.length&&<details><summary>Enregistrer une correspondance pour les prochains dossiers</summary>
+        <form className="pc-grid" key={d.id} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'link-piece-recipe',label:f.get('piece'),recipe:f.get('recipe'),catalogVersion:catalog.version},'Correspondance enregistrée pour les prochains dossiers.')}}>
+         <label>Pièce vendue<select required name="piece"><option value="">Choisir…</option>{[...new Set(pieces.map(p=>p.label))].map(label=><option key={label}>{label}</option>)}</select></label>
+         <label>Fiche technique<select required name="recipe"><option value="">Choisir…</option>{catalog.items.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>
+         <button disabled={busy||pending||prodDirty||!catalog.version}>Enregistrer la correspondance</button>
+        </form>
+       </details>}
+       <p>Associe chaque pièce à sa fiche et renseigne les quantités vérifiées. Indique une préparation par ligne dans les champs libres du menu. La validation envoie le plan au Labo.</p>
+       <form key={d.id+'-production-'+d.rev+'-'+catalog.version} onChange={()=>setProdDirty(true)} onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const lines=Array.from({length:planRows},(_,i)=>({pieceId:String(f.get('piece'+i)||''),purchased:f.get('purchase'+i)==='on',recipe:String(f.get('recipe'+i)||''),catalogVersion:catalog.version,label:String(f.get('label'+i)||'').trim(),unit:String(f.get('unit'+i)||'').trim(),quantity:Number(f.get('qty'+i)||0),plannedDate:String(f.get('date'+i)||'')})).filter(r=>r.purchased||r.recipe||r.label||r.unit||r.quantity||r.plannedDate);if(await mutate({type:'save-production-plan',lines},'Lignes prévues enregistrées, pas encore envoyées au Labo.'))setProdDirty(false);}}>
+        {Array.from({length:planRows},(_,i)=><div className="pc-grid pc-prod-row" key={i}>{plan[i]?.pieceId&&currentPieceIds.has(plan[i].pieceId!)&&<input type="hidden" name={'piece'+i} value={plan[i].pieceId}/>}{plan[i]?.pieceId&&!currentPieceIds.has(plan[i].pieceId!)&&<p className="pc-alert pc-wide">Ce choix a été retiré du menu. Efface la ligne si cette préparation est annulée.</p>}<label className="pc-wide">Fiche technique {i+1}<select name={'recipe'+i} defaultValue={plan[i]?.recipe||''}><option value="">Choisir la fiche…</option>{catalog.items.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select>{plan[i]?.recipe&&<a href={'/fiches-equipe?id='+plan[i]?.recipe+'&version='+catalog.version} target="_blank" rel="noreferrer">Vérifier la fiche</a>}</label><label>Produit {i+1}<input name={'label'+i} maxLength={160} defaultValue={plan[i]?.label}/></label><label>Quantité<input name={'qty'+i} type="number" min="0.001" max="99999" step="any" defaultValue={plan[i]?.quantity}/></label><label>Unité<input name={'unit'+i} maxLength={32} placeholder="pièces, kg…" defaultValue={plan[i]?.unit}/></label><label className="pc-confirm-contract pc-wide"><input type="checkbox" name={'purchase'+i} defaultChecked={plan[i]?.purchased}/>Produit acheté prêt à servir · garder la fiche, sans préparation au labo</label><label>Date de production (facultative)<input name={'date'+i} type="date" defaultValue={plan[i]?.plannedDate}/></label></div>)}
+        <div className="pc-actions"><button type="button" disabled={planRows>=80} onClick={()=>setProdRows(n=>Math.max(n,plan.length+1)+1)}>Ajouter une ligne</button><button type="submit" disabled={busy}>Enregistrer les lignes prévues</button></div>
        </form>
-       <button type="button" className="pc-primary" disabled={d.planToReview||!d.canGo||!d.approvedAt||busy||pending||prodDirty||(!d.productionPlan&&!!selections.length)||d.proposals.some(p=>p.status==='open')} onClick={()=>{const has=!!d.productionPlan?.length;if(confirm(has?'Valider l’ordonnancement et transmettre les lignes enregistrées au Labo ?':'Confirmer que cette prestation n’a pas de production au Labo et valider l’ordonnancement ?'))void mutate({type:'go',noProduction:!has},'Ordonnancement OK. Le planning et la production sont à jour.')}}>Valider l’ordonnancement</button>
+       <button type="button" className="pc-primary" disabled={d.planToReview||!d.canGo||!d.approvedAt||busy||pending||prodDirty||!!uncovered.length||d.proposals.some(p=>p.status==='open')} onClick={()=>{const has=!!d.productionPlan?.some(line=>!line.purchased);if(confirm(has?'Valider l’ordonnancement et transmettre les lignes enregistrées au Labo ?':'Confirmer que cette prestation n’a pas de production au Labo et valider l’ordonnancement ?'))void mutate({type:'go',noProduction:!has},'Ordonnancement OK. Le planning et la production sont à jour.')}}>Valider l’ordonnancement</button>
       </>}
       {d.status==='confirmed'&&<div className="pc-actions"><button onClick={()=>window.print()}>Imprimer / enregistrer en PDF</button>
        </div>}

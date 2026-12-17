@@ -77,8 +77,9 @@ export async function POST(req:Request){
   if(req.headers.get('origin')!==new URL(req.url).origin)return send({error:'Origine invalide.'},403);
   if(!req.headers.get('content-type')?.toLowerCase().startsWith('application/json'))return send({error:'Format invalide.'},415);
   const x=await load(req);if(!x)return send({error:'Connexion requise ou lien expiré.'},401);
-  const raw=await req.text();if(raw.length>24_000)return send({error:'Contenu trop volumineux.'},413);
+  const raw=await req.text();if(raw.length>120_000)return send({error:'Contenu trop volumineux.'},413);
   let a;try{a=JSON.parse(raw)}catch{return send({error:'Requête invalide.'},400)}
+  if(raw.length>24_000&&a?.type!=='save-production-plan')return send({error:'Contenu trop volumineux.'},413);
   if(!a||typeof a.type!=='string')return send({error:'Action invalide.'},400);
   let token:string|undefined,issued;
   if(a.type==='issue'&&(x.user.admin||x.user.leader)){
@@ -92,9 +93,16 @@ export async function POST(req:Request){
    if(a.type==='prepare-planning')return send({...await portalView(x.state,x.user),adoption:{stamp,count:preview.length,reused:preview.filter(x=>x.dossier).length,missing:preview.filter(x=>!x.event.place||!x.event.guests||!x.event.formula||!x.event.serviceHours).length}});
    if(a.stamp!==stamp)return send({error:'Le planning a changé depuis l’aperçu. Recommence la prévisualisation.'},409);
   }
+  if(a.type==='link-piece-recipe'){
+   if(!x.user.siteAdmin)return send({error:'Correspondances réservées à l’administration Traiteur.'},403);
+   const c=await catalog();
+   if(a.catalogVersion!==c.version||!c.items.some(f=>f.id===a.recipe))return send({error:'Choisir une fiche actuelle du catalogue.'},409);
+  }
   if(a.type==='save-production-plan'&&Array.isArray(a.lines)){
+   if(a.lines.length>80)return send({error:'Plan de production trop long.'},400);
    const c=await catalog();
    for(const line of a.lines){
+    if(!line||typeof line!=='object')return send({error:'Ligne de production invalide.'},400);
     const fiche=c.items.find(f=>f.id===line.recipe);
     if(!fiche||line.catalogVersion!==c.version)return send({error:'Sélectionne une fiche actuelle pour chaque préparation. Actualise si la bibliothèque a changé.'},409);
     if(!line.label)line.label=fiche.title;
