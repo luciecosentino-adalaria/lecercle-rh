@@ -44,8 +44,8 @@ async function errorMessage(res:Response){
  return payload.error??'La photo est temporairement indisponible.';
 }
 
-export default function DossierClientPhoto({dossierId}:{dossierId:string}){
- const endpoint='/api/traiteur/photo?dossier='+encodeURIComponent(dossierId);
+export default function DossierClientPhoto({dossierId,source,title='Photo des clients',description='Réservée au responsable du dossier. Elle n’apparaît ni côté client ni dans les PDF.',editable=true}:{dossierId?:string;source?:string;title?:string;description?:string;editable?:boolean}){
+ const endpoint=source??('/api/traiteur/photo?dossier='+encodeURIComponent(dossierId??''));
  const [open,setOpen]=useState(false),[attempt,setAttempt]=useState(0),[asset,setAsset]=useState<Asset|null>(null);
  const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[fault,setFault]=useState(''),[notice,setNotice]=useState('');
  const mutation=useRef<AbortController|null>(null);
@@ -91,14 +91,15 @@ export default function DossierClientPhoto({dossierId}:{dossierId:string}){
   finally{if(!controller.signal.aborted){mutation.current=null;setBusy(false)}}
  }
  return <details className="pc-card" open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
-  <summary>Photo des clients</summary>
+  <summary>{title}</summary>
   <div>
-   <p className="pc-note">Réservée au responsable du dossier. Elle n’apparaît ni côté client ni dans les PDF.</p>
+   {description&&<p className="pc-note">{description}</p>}
    {fault&&<p role="alert">{fault}</p>}
    {notice&&<p role="status">{notice}</p>}
    {loading&&<p role="status">Chargement de la photo…</p>}
-   {asset?.url&&<img src={asset.url} alt="Photo des clients de ce dossier" style={{display:'block',maxHeight:176,maxWidth:'100%',objectFit:'contain',marginBlock:12,borderRadius:8}}/>}
-   {asset&&<div className="pc-actions">
+   {asset?.url&&<img src={asset.url} alt={title} style={{display:'block',maxHeight:176,maxWidth:'100%',objectFit:'contain',marginBlock:12,borderRadius:8}}/>}
+   {asset&&!asset.url&&<p>Aucune photo.</p>}
+   {editable&&asset&&<div className="pc-actions">
     <label className="pc-field">{asset.url?'Remplacer la photo':'Ajouter une photo'}<input type="file" accept="image/jpeg,image/png,image/webp,.jpeg,.jpg,.png,.webp" disabled={busy}
      onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void save(file)}}/></label>
     {asset.url&&<button type="button" disabled={busy} onClick={()=>void save()}>Retirer la photo</button>}

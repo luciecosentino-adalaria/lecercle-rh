@@ -1,3 +1,4 @@
+import {chouxText} from './book-details.ts';
 import {clientExtraGuests} from './client-roadbook-recap';
 import {allFields,starterPlanned} from './portal-fields';
 
@@ -91,9 +92,9 @@ export function renderRoadbookBackup(d:DossierSnapshot,{at,local=false}:{at:Date
  }
  for(const f of allFields.filter(f=>f.id.startsWith('part')))field(f.label,d.values[f.id]);
  section('Date, lieu et déroulé');
- for(const f of allFields.filter(f=>!attendance.has(f.id)&&!menu.has(f.id)&&(f.id!=='starterTime'||d.starterIncluded||starterPlanned(d.values))))field(f.label,f.kind==='date'?fmtDate(d.values[f.id]||''):d.values[f.id]);
+ for(const f of allFields.filter(f=>!attendance.has(f.id)&&!menu.has(f.id)&&(!['starterTime','starterTimeEnd'].includes(f.id)||d.starterIncluded||starterPlanned(d.values))))field(f.label,f.kind==='date'?fmtDate(d.values[f.id]||''):d.values[f.id]);
  section('Choix culinaires');
- for(const f of allFields.filter(f=>menu.has(f.id)))field(f.label,d.values[f.id]);
+ for(const f of allFields.filter(f=>menu.has(f.id)))field(f.label,f.id==='chouxFlavours'?chouxText(d.values):d.values[f.id]);
  if(d.serviceNote?.trim()){section('Note de service interne · confidentielle');field('Réservée aux équipes',d.serviceNote);}
  pages.push(stream);
  const objects=['<< /Type /Catalog /Pages 2 0 R >>','',
@@ -113,4 +114,4 @@ export function renderRoadbookBackup(d:DossierSnapshot,{at,local=false}:{at:Date
  return new TextEncoder().encode(pdf).buffer as ArrayBuffer;
 }
 
-const menu=new Set(['customTitle','customDetails','formula','bites','wine','soft','station','starter','main','sides','cheese','dessert','brunch','portions','diet']);
+const menu=new Set(['customTitle','customDetails','formula','bites','wine','soft','station','starter','main','sides','cheese','dessert','chouxFlavours','brunch','portions','diet']);

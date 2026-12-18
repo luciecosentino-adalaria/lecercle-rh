@@ -1,3 +1,4 @@
+import {bookHours,chouxText} from './book-details.ts';
 import {parts,starterPlanned} from './portal-fields';
 import {backupFormula} from './backup-template-key';
 export type ModelSnapshot={
@@ -21,11 +22,11 @@ export function roadbookModelFields(d:ModelSnapshot,at:Date):Record<string,strin
   m_wp:v.planner||'',m_vai:v.tableware||'',m_prest:v.external||'',m_deco:joined([['Nappage',v.linen],v.decor]),m_planb:v.planB||'',
   f_general:joined([['Formule',backupFormula(d)],['Animation',v.station]]),f_welcomer:v.soft||'',f_cocktail:joined([v.bites,['Boissons',v.wine]]),
   f_diner:joined([['Entrée',v.starter],['Plat',v.main],['Accompagnements',v.sides],['Fromage',v.cheese]]),
-  f_gateau:v.dessert||'',f_brunch:v.brunch||'',f_savoir:v.diet||'',f_confirmer:v.portions||'',
-  t_00_h:v.mairie||'',t_00_n:v.mairiePlace||'',t_02_h:v.welcome||'',t_02_n:v.welcomePlace||'',t_03_h:v.ceremony||'',t_03_n:v.ceremonyPlace||'',
-  t_04_h:v.photo||'',t_04_n:joined([v.photosOnSite==='Oui'?'Sur le lieu de réception':'',v.photoLocation]),t_05_h:v.cocktail||'',t_05_n:v.cocktailPlace||'',t_06_h:v.stationTime||'',t_06_n:v.station||'',
-  t_09_h:v.dinner||'',t_09_n:v.dinnerPlace||'',t_10_h:starter?v.starterTime||'':'',t_11_h:v.mainTime||'',t_12_h:v.cheeseTime||'',t_13_h:v.cakeTime||'',
-  t_14_h:v.dance||'',t_15_h:v.night||'',t_16_h:v.brunchTime||'',t_notes:v.notes||'',t_photographe:v.photographer||'',
+  f_gateau:joined([v.dessert,['Arômes des choux',chouxText(v).replaceAll('\n',', ')]]),f_brunch:v.brunch||'',f_savoir:v.diet||'',f_confirmer:v.portions||'',
+  t_00_h:bookHours(v,'mairie'),t_00_n:v.mairiePlace||'',t_02_h:bookHours(v,'welcome'),t_02_n:v.welcomePlace||'',t_03_h:bookHours(v,'ceremony'),t_03_n:v.ceremonyPlace||'',
+  t_04_h:bookHours(v,'photo'),t_04_n:joined([v.photosOnSite==='Oui'?'Sur le lieu de réception':'',v.photoLocation]),t_05_h:bookHours(v,'cocktail'),t_05_n:v.cocktailPlace||'',t_06_h:bookHours(v,'stationTime'),t_06_n:v.station||'',
+  t_09_h:bookHours(v,'dinner'),t_09_n:v.dinnerPlace||'',t_10_h:starter?bookHours(v,'starterTime'):'',t_11_h:bookHours(v,'mainTime'),t_12_h:bookHours(v,'cheeseTime'),t_13_h:bookHours(v,'cakeTime'),
+  t_14_h:bookHours(v,'dance'),t_15_h:bookHours(v,'night'),t_16_h:bookHours(v,'brunchTime'),t_notes:v.notes||'',t_photographe:v.photographer||'',
   t_ceremonie_laique_sur_site:v.secularOnSite==='Oui',
   v_doc:new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Paris'}).format(at),v_rdv:formatModelDate(v.council),
  };

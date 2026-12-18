@@ -1,3 +1,4 @@
+import {chouxText} from '../../lib/book-details';
 import {clientExtraGuests,clientTimeline} from '../../lib/client-roadbook-recap';
 import {allFields,parts} from '../../lib/portal-fields';
 const labels=new Map(allFields.map(f=>[f.id,f.label]));
@@ -18,9 +19,9 @@ export default function ClientRecap({values,names,wedding,starter,referenceTotal
   </section>}
   <section><h3><span>01</span> Votre réception</h3><Rows values={values} keys={['adults','children','providers','tableware','linen','decor','planB','council',...parts.filter(f=>!extraIds.has(f.id)).map(f=>f.id)]}/></section>
   <section><h3><span>02</span> Le déroulé de la journée</h3>
-   {timeline.length?<ol className="pc-recap-timeline">{timeline.map(s=><li key={s.id}>{s.when?<time dateTime={s.when}>{s.when.replace(':',' h ')}</time>:<span>À préciser</span>}<div><strong>{s.label}</strong>{s.place&&<small>{s.place}</small>}</div></li>)}</ol>:<p className="pc-recap-empty">Les horaires et lieux apparaîtront ici une fois renseignés.</p>}
+   {timeline.length?<ol className="pc-recap-timeline">{timeline.map(s=><li key={s.id}>{s.when?<span aria-label={s.end?'Début et fin du temps fort':undefined}>{s.hours}</span>:<span>À préciser</span>}<div><strong>{s.label}</strong>{s.place&&<small>{s.place}</small>}</div></li>)}</ol>:<p className="pc-recap-empty">Les horaires et lieux apparaîtront ici une fois renseignés.</p>}
    {(values.photographer||values.notes)&&<Rows values={values} keys={['photographer','notes']}/>}
   </section>
-  <section><h3><span>03</span> Boissons et restauration</h3><Rows values={values} keys={['customTitle','customDetails','formula','soft','wine','bites','station','starter','main','sides','cheese','dessert','brunch','portions','diet']}/></section>
+  <section><h3><span>03</span> Boissons et restauration</h3><Rows values={{...values,chouxFlavours:chouxText(values).replaceAll('\n',', ')}} keys={['customTitle','customDetails','formula','soft','wine','bites','station','starter','main','sides','cheese','dessert','chouxFlavours','brunch','portions','diet']}/></section>
  </div>;
 }

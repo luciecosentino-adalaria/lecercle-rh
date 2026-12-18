@@ -1,3 +1,4 @@
+import {chouxText, canonicalChouxFlavours, isChouxDessert, validateGuestFood, type GuestFood} from './book-details.ts';
 import type {ShoppingList} from './shopping-list';
 import {pieceLabelKey, piecesWithoutFiche, soldPieces, withPieceIds} from './pieces-production.ts';
 import {missingLogistics} from './logistics.ts';
@@ -9,7 +10,7 @@ type Key={digest:string;expires:string};
 type Entry={id:string;at:string;by:string;text:string};
 type Suggestion={id:string;at:string;by:string;field:string;value:string;status:'open'|'accepted'|'rejected'};
 type Ratios={kitchen:number;service:number;hosts:number;drivers:number};
-export type Dossier={shoppingList?:ShoppingList;serviceNote?:string;planToReview?:boolean;ratios?:Ratios;approvedAt?:string;approvedBy?:string;reopened?:boolean;ownerId?:string;occasion?:string;title?:string;displayTitle?:string;brochure?:string;custom?:boolean;id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';linkedEventId?:string;eventId?:string;goAt?:string;signedAt?:string;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:StaffingNeeds;productionPlan?:{pieceId?:string;purchased?:boolean;recipe?:string;catalogVersion?:number;label:string;unit:string;quantity:number;plannedDate?:string}[];keys:Partial<Record<'a'|'b',Key>>;events:Entry[];proposals:Suggestion[];accord:Partial<Record<'a'|'b',string>>;contracts?:Contract[];planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string}};
+export type Dossier={guestFood?:GuestFood[];shoppingList?:ShoppingList;serviceNote?:string;planToReview?:boolean;ratios?:Ratios;approvedAt?:string;approvedBy?:string;reopened?:boolean;ownerId?:string;occasion?:string;title?:string;displayTitle?:string;brochure?:string;custom?:boolean;id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';linkedEventId?:string;eventId?:string;goAt?:string;signedAt?:string;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:StaffingNeeds;productionPlan?:{pieceId?:string;purchased?:boolean;recipe?:string;catalogVersion?:number;label:string;unit:string;quantity:number;plannedDate?:string}[];keys:Partial<Record<'a'|'b',Key>>;events:Entry[];proposals:Suggestion[];accord:Partial<Record<'a'|'b',string>>;contracts?:Contract[];planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string}};
 export type PortalState=State&{pieceRecipes?:Record<string,string>;catering?:Dossier[];portalOptions?:State['portalOptions']};
 
 export class PortalError extends Error{constructor(message:string,public status=400){super(message)}}
@@ -140,7 +141,7 @@ const name=(d:Dossier)=>d.title||d.planningSource?.title||'Mariage de '+names(d)
 const pending=(d:Dossier)=>d.proposals.some(p=>p.status==='open');
 function fieldValue(key:string,val:unknown,d?:Dossier){
  const f=fieldMap.get(key);requirePortal(f,'Champ inconnu.');
- const v=safeText(val,f.kind==='long'||f.kind==='checklist'?1400:230);
+ let v=safeText(val,f.kind==='long'||f.kind==='checklist'?1400:230);
  if(f.kind==='date'&&(v||f.required))requirePortal(safeDate(v),'La date est invalide.');
  if(f.kind==='time'&&v)requirePortal(/^([01]\d|2[0-3]):[0-5]\d$/.test(v),'Horaire invalide.');
  if(f.kind==='checkbox')requirePortal(!v||v==='Oui','Valeur de case à cocher invalide.');
@@ -150,6 +151,7 @@ function fieldValue(key:string,val:unknown,d?:Dossier){
   requirePortal([...fields.road,...fields.culinary].some(x=>x.id===key),'Champ indisponible pour cette prestation.');
   if(key==='customTitle'||key==='customDetails')requirePortal(v,'Préciser la prestation personnalisée.');
  }
+ if(key==='chouxFlavours'){try{v=canonicalChouxFlavours(v)}catch(e){throw new PortalError((e as Error).message)}}
  if(f.kind==='menu')requirePortal(offers(d?.brochure).includes(v),'Formule inconnue.');
  if(f.required)requirePortal(v,'Ce champ est obligatoire.');
  return v;
@@ -193,8 +195,8 @@ export function view(s:PortalState,a:Actor,leaders:LeaderRef[]=[]){
  const ds=(s.catering??[]).filter(d=>d.status!=='archived'&&(a.staff||a.caseId===d.id));
  return {pieceRecipes:a.staff?s.pieceRecipes??{}:undefined,leader:!!a.leader,canReassign:!!a.siteAdmin,leaders:a.siteAdmin?leaders:undefined,laboPrep:a.siteAdmin?laboPrepSummary(s):undefined,logisticsMissing:a.siteAdmin?logisticsSummary(s):undefined,teamEvents:a.siteAdmin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{
    const admin=managesDossier(a,d),teamReadOnly=a.staff&&!admin;
-   const {shoppingList:internalShoppingList,serviceNote,displayTitle,ratios,ownerId,keys,events,proposals,contracts,planningSource,productionPlan,staffingNeeds,missionsOpenedAt,staffingAlerts,approvedBy,...rest}=d;
-   return {...rest,...(a.staff?{serviceNote}:{}),displayTitle:a.staff?displayTitle:undefined,goAt:a.staff?d.goAt:undefined,tasting:isTasting(d),starterIncluded:!isTasting(d)&&starterPlanned(d.values,planningSource?.formula),laboBirthday:birthdayDossier(s,d),values:teamReadOnly?Object.fromEntries(Object.entries(d.values).filter(([k])=>!teamPrivateFields.has(k))):d.values,approvedBy:teamReadOnly?undefined:approvedBy,ownerId:a.siteAdmin?ownerId:undefined,leaderLabel:a.staff&&ownerId?(leaders.find(x=>x.id===ownerId)?.label??'Leader désigné'):undefined,canGo:admin,ratios:admin?ratios:undefined,editable:admin,stage:planningStage(d),missionsOpenedAt:admin?missionsOpenedAt:undefined,staffingAlerts:admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.siteAdmin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:admin?events:[],proposals:admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:admin?{a:clientLinkExpiry(d,keys.a),b:clientLinkExpiry(d,keys.b)}:undefined};
+   const {guestFood,shoppingList:internalShoppingList,serviceNote,displayTitle,ratios,ownerId,keys,events,proposals,contracts,planningSource,productionPlan,staffingNeeds,missionsOpenedAt,staffingAlerts,approvedBy,...rest}=d;
+   return {...rest,...(admin?{guestFood}:{}),...(a.staff?{serviceNote}:{}),displayTitle:a.staff?displayTitle:undefined,goAt:a.staff?d.goAt:undefined,tasting:isTasting(d),starterIncluded:!isTasting(d)&&starterPlanned(d.values,planningSource?.formula),laboBirthday:birthdayDossier(s,d),values:teamReadOnly?Object.fromEntries(Object.entries(d.values).filter(([k])=>!teamPrivateFields.has(k))):d.values,approvedBy:teamReadOnly?undefined:approvedBy,ownerId:a.siteAdmin?ownerId:undefined,leaderLabel:a.staff&&ownerId?(leaders.find(x=>x.id===ownerId)?.label??'Leader désigné'):undefined,canGo:admin,ratios:admin?ratios:undefined,editable:admin,stage:planningStage(d),missionsOpenedAt:admin?missionsOpenedAt:undefined,staffingAlerts:admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.siteAdmin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:admin?events:[],proposals:admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:admin?{a:clientLinkExpiry(d,keys.a),b:clientLinkExpiry(d,keys.b)}:undefined};
  })};
 }
 export function actorFromDigest(s:PortalState,digest:string,at=now()):Actor|undefined{
@@ -209,6 +211,8 @@ export async function digestKey(key:string){
 export function randomKey(){
  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
+const teamTimelineAliases:Record<string,string>={'Photo':'Photos','Welcome':'Accueil','Entrée en salle':'Dîner','Ouverture de bal':'Bal'};
+const teamTimelineLabel=(s:string)=>fold(teamTimelineAliases[s]||s);
 function notifyKitchen(s:PortalState,d:Dossier,text:string){
  if(!d.eventId)return;
  (s.kitchenAlerts??=[]).unshift({id:crypto.randomUUID(),event:d.eventId,at:now(),text});
@@ -302,6 +306,16 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
  requirePortal(manager||actor.caseId===d.id,actor.staff?'Ce dossier est en lecture seule.':'Dossier introuvable.',actor.staff?403:404);
  actor={...actor,admin:manager};
  requirePortal(action.rev===d.rev,'Le dossier a changé. Recharge les données avant d’enregistrer.',409);
+ if(action.type==='save-guest-food'){
+  requirePortal(actor.staff&&manager,'Fiche convives réservée au responsable du dossier.',403);
+  let rows:GuestFood[];
+  try{rows=validateGuestFood(action.rows)}catch(e){throw new PortalError((e as Error).message)}
+  if(JSON.stringify(rows)!==JSON.stringify(d.guestFood??[])){
+   if(rows.length)d.guestFood=rows;else delete d.guestFood;
+   add(d,actor,'Fiche interne des spécificités alimentaires et allergies mise à jour');d.rev++;
+  }
+  return {state:s,id:d.id};
+ }
  if(action.type==='save-service-note'){
   requirePortal(actor.staff&&manager,'Note de service réservée au responsable du dossier.',403);
   const note=safeText(action.note,2000);
@@ -428,7 +442,8 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    requirePortal(action.fields&&typeof action.fields==='object'&&!Array.isArray(action.fields),'Modifications invalides.');
    const list=Object.entries(action.fields);requirePortal(list.length<=allFields.length,'Modifications invalides.');
    for(const [k,v] of list){requirePortal(actor.admin||!d.locks.includes(k),'Ce champ est verrouillé.',403);update(d,k,fieldValue(k,v,d),actor);}
-   if(action.fields.starterTime)requirePortal(!isTasting(d)&&starterPlanned(d.values,d.planningSource?.formula),'Prévoir une entrée dans le menu avant de renseigner son heure.');
+   if(action.fields.chouxFlavours)requirePortal(isChouxDessert(d.values.dessert||''),'Choisir une pièce montée de choux avant de renseigner les arômes.');
+   if(action.fields.starterTime||action.fields.starterTimeEnd)requirePortal(!isTasting(d)&&starterPlanned(d.values,d.planningSource?.formula),'Prévoir une entrée dans le menu avant de renseigner son heure.');
   }else if(action.type==='lock'){
    requirePortal(actor.admin,'Accès administrateur requis.',403);requirePortal(fieldMap.has(action.field),'Champ inconnu.');requirePortal(!d.linkedEventId||!['date','place'].includes(action.field),'Champ fixé par le planning.',409);
    if(d.locks.includes(action.field)){d.locks=d.locks.filter(k=>k!==action.field);add(d,actor,'Champ déverrouillé : '+fieldMap.get(action.field)!.label)}
@@ -444,7 +459,11 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    requirePortal(actor.admin,'Accès administrateur requis.',403);
    const p=d.proposals.find(p=>p.id===action.proposal&&p.status==='open');requirePortal(p,'Proposition introuvable.');
    requirePortal(typeof action.accept==='boolean','Décision invalide.');
-   if(action.accept)update(d,p.field,fieldValue(p.field,p.value,d),actor);
+   if(action.accept){
+    if(p.value&&p.field==='chouxFlavours')requirePortal(isChouxDessert(d.values.dessert||''),'Choisir une pièce montée de choux avant de renseigner les arômes.');
+    if(p.value&&['starterTime','starterTimeEnd'].includes(p.field))requirePortal(!isTasting(d)&&starterPlanned(d.values,d.planningSource?.formula),'Prévoir une entrée dans le menu avant de renseigner son heure.');
+    update(d,p.field,fieldValue(p.field,p.value,d),actor);
+   }
    p.status=action.accept?'accepted':'rejected';add(d,actor,'Proposition '+(action.accept?'acceptée':'refusée')+' : '+fieldMap.get(p.field)!.label);
   }else if(action.type==='archive'){
    requirePortal(actor.admin,'Accès administrateur requis.',403);requirePortal(!d.signedAt,'Un dossier signé ne peut pas être archivé comme un brouillon.',409);d.keys={};d.status='archived';add(d,actor,'Dossier archivé, option retirée');
@@ -477,7 +496,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
     for(const k of ['vaisselle','nappages','deco','prestataire','photographer','photoLocation','mairiePlace','ceremonyPlace','planB','camion','autres'])rb.comments[k]='';
     rb.planner='';
     const times=['Mairie','Cérémonie','Photos','Début de prestation','Accueil','Cocktail','Animation','Dîner','Entrée','Plat','Fromage','Dessert','Bal','Bar de nuit','Brunch'];
-    for(const t of rb.timeline)if(times.includes(t.label)||t.label==='Photo'){t.time='';t.note=t.note.split('\n').filter(line=>!line.startsWith('Lieu du roadbook : ')).join('\n');}
+    for(const t of rb.timeline)if(times.some(label=>teamTimelineLabel(label)===teamTimelineLabel(t.label))){t.time='';t.note=t.note.split('\n').filter(line=>!line.startsWith('Lieu du roadbook : ')&&!line.startsWith('Fin du temps fort : ')).join('\n');}
    }
    rb.clients=names(d);if(v.planner)rb.planner=v.planner;
    const assignFilled=(record:Record<string,string>,data:Record<string,string>)=>{for(const [k,value] of Object.entries(data))if(value)record[k]=value;};
@@ -486,15 +505,18 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    const counts=parts.filter(p=>v[p.id]).map(p=>p.label+' '+v[p.id]).join(' · ');
    if(counts)rb.comments.autres=[rb.comments.autres,counts].filter(Boolean).join('\n');
    const join=(...keys:string[])=>keys.map(k=>v[k]).filter(Boolean).join(' · ');
-   assignFilled(rb.food,{welcomer:join('soft'),cocktail:join('bites','wine','station'),diner:join('customTitle','customDetails','formula','starter','main','sides','cheese'),gateau:join('dessert'),brunch:join('brunch'),aSavoir:join('diet','portions')});
+   assignFilled(rb.food,{welcomer:join('soft'),cocktail:join('bites','wine','station'),diner:join('customTitle','customDetails','formula','starter','main','sides','cheese'),gateau:[v.dessert,chouxText(v)&&'Arômes des choux : '+chouxText(v).replaceAll('\n',', ')].filter(Boolean).join(' · '),brunch:join('brunch'),aSavoir:join('diet','portions')});
    const clientTimeline=[['Mairie','mairie'],['Cérémonie','ceremony'],['Photos','photo'],[d.title?'Début de prestation':'Accueil','welcome'],['Cocktail','cocktail'],['Animation','stationTime'],['Dîner','dinner'],...(starterPlanned(v,d.planningSource?.formula)?[['Entrée','starterTime']]:[]),['Plat','mainTime'],['Fromage','cheeseTime'],['Dessert','cakeTime'],['Bal','dance'],['Bar de nuit','night'],['Brunch','brunchTime']]
-     .map(([label,k])=>({label,time:v[k]||'',note:({photo:v.photoLocation,welcome:v.welcomePlace,cocktail:v.cocktailPlace,dinner:v.dinnerPlace,mairie:v.mairiePlace,ceremony:v.ceremonyPlace} as Record<string,string|undefined>)[k]?.trim()||''}))
+     .map(([label,k])=>({label,time:v[k]||'',note:[
+       ({photo:v.photoLocation,welcome:v.welcomePlace,cocktail:v.cocktailPlace,dinner:v.dinnerPlace,mairie:v.mairiePlace,ceremony:v.ceremonyPlace} as Record<string,string|undefined>)[k]?.trim(),
+       v[k+'End']&&'Fin du temps fort : '+v[k+'End']+(v[k]&&v[k+'End']<v[k]?' (J+1)':''),
+     ].flatMap((line,index)=>line?[index===0&&linked?'Lieu du roadbook : '+line:line]:[]).join('\n')}))
     .filter(x=>x.time||x.note);
    if(linked){
     for(const entry of clientTimeline){
-     const old=rb.timeline.find(t=>t.label.toLowerCase()===entry.label.toLowerCase()||(t.label==='Photo'&&entry.label==='Photos'));
-     if(old){if(entry.time)old.time=entry.time;if(entry.note)old.note=[old.note.split('\n').filter(line=>!line.startsWith('Lieu du roadbook : ')).join('\n'),'Lieu du roadbook : '+entry.note].filter(Boolean).join('\n');}
-     else rb.timeline.push({...entry,note:entry.note?'Lieu du roadbook : '+entry.note:''});
+     const old=rb.timeline.find(t=>teamTimelineLabel(t.label)===teamTimelineLabel(entry.label));
+     if(old){if(entry.time)old.time=entry.time;if(entry.note)old.note=[old.note.split('\n').filter(line=>(!entry.note.includes('Lieu du roadbook : ')||!line.startsWith('Lieu du roadbook : '))&&(!entry.note.includes('Fin du temps fort : ')||!line.startsWith('Fin du temps fort : '))).join('\n'),entry.note].filter(Boolean).join('\n');}
+     else rb.timeline.push(entry);
     }
    }else rb.timeline=clientTimeline;
    const prefix='traiteur-prod-'+stored.id+'-';

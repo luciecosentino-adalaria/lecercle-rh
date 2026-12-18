@@ -1,6 +1,9 @@
 'use client';
+import {bookHours,chouxDessert,chouxFlavours,chouxText,isBookStage,isChouxDessert,type GuestFood} from '../../lib/book-details';
+import GuestFoodEditor from './guest-food';
 import { DossierPayments } from './dossier-payments';
 import PaymentsOverview from './payments-overview';
+import { DossierReceptionVenue } from './reception-venues';
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {catalogueCocktailLabels, piecesWithoutFiche, soldPieces, suggestedFiche, withPieceIds} from '../../lib/pieces-production';
 import {allFields,parts,offers,occasions,brochures,templateText,dossierFields,cocktailFor,suggestions,starterPlanned,type Field} from '../../lib/portal-fields';
@@ -19,7 +22,7 @@ import {dossierSearchTerms,matchesDossierSearch,dossierCalendarDates,dossierCale
 import {RoadbookAutosave} from '../../lib/roadbook-autosave';
 import './portal.css';
 type Screen='team'|'admin'|'client';
-type D={serviceNote?:string;starterIncluded?:boolean;laboBirthday?:boolean;tasting?:boolean;ownerId?:string;leaderLabel?:string;planToReview?:boolean;canGo?:boolean;approvedAt?:string;approvedBy?:string;reopened?:boolean;ratios?:{kitchen:number;service:number;hosts:number;drivers:number};editable?:boolean;occasion?:string;title?:string;displayTitle?:string;brochure?:string;custom?:boolean;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:{chauffeurs?:number;chefs:number;serveurs:number|null;maitreHotel:number};stage:'signature'|'signed'|'ready';guestSource?:{total?:number;label?:string};productionPlan?:{pieceId?:string;purchased?:boolean;recipe?:string;catalogVersion?:number;label:string;unit:string;quantity:number;plannedDate?:string}[];id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string};
+type D={guestFood?:GuestFood[];serviceNote?:string;starterIncluded?:boolean;laboBirthday?:boolean;tasting?:boolean;ownerId?:string;leaderLabel?:string;planToReview?:boolean;canGo?:boolean;approvedAt?:string;approvedBy?:string;reopened?:boolean;ratios?:{kitchen:number;service:number;hosts:number;drivers:number};editable?:boolean;occasion?:string;title?:string;displayTitle?:string;brochure?:string;custom?:boolean;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:{chauffeurs?:number;chefs:number;serveurs:number|null;maitreHotel:number};stage:'signature'|'signed'|'ready';guestSource?:{total?:number;label?:string};productionPlan?:{pieceId?:string;purchased?:boolean;recipe?:string;catalogVersion?:number;label:string;unit:string;quantity:number;plannedDate?:string}[];id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string};
  events:{id:string;at:string;by:string;text:string}[];proposals:{id:string;at:string;field:string;value:string;status:string;by:string}[];access?:{a?:string;b?:string};accord:{a?:string;b?:string};contracts?:{id:string;serial:number;createdAt:string}[]};
 type Data={pieceRecipes?:Record<string,string>;canReassign?:boolean;leaders?:{id:string;label:string}[];leader?:boolean;laboPrep?:{missing:number;blocked:number};logisticsMissing?:number;adoption?:{stamp:string;count:number;reused:number;missing:number};dossiers:D[];mode:Screen;actor:string;slot?:'a'|'b';invite?:string;id?:string;teamEvents?:{id:string;name:string;date:string;place:string}[]};
 
@@ -47,7 +50,7 @@ export default function Portal({screen}:{screen:Screen}){
  const busy=actionBusy||autoSaving;
  const auto=useRef(new RoadbookAutosave());
  const autoRun=useRef<Promise<void>|null>(null);
- const [active,setActive]=useState(''),[tab,setTab]=useState<'road'|'culinary'|'review'|'links'|'contract'|'payments'>('road'),[proposal,setProposal]=useState<string|null>(null),[invite,setInvite]=useState('');
+ const [active,setActive]=useState(''),[tab,setTab]=useState<'road'|'culinary'|'review'|'links'|'contract'|'payments'|'venue'>('road'),[proposal,setProposal]=useState<string|null>(null),[invite,setInvite]=useState('');
  const [linkEvent,setLinkEvent]=useState('');
  const [prodRows,setProdRows]=useState(3),[prodDirty,setProdDirty]=useState(false);
  const dossierPane=useRef<HTMLElement|null>(null);
@@ -59,15 +62,17 @@ export default function Portal({screen}:{screen:Screen}){
  const pending=Object.keys(changed).length>0;
  function syncDraft(){setChanged(auto.current.draft);}
  function clearDraft(){auto.current.clear();syncDraft();setAutoSaved(false);}
+ const [foodDirty,setFoodDirty]=useState(false);
  const [serviceDraft,setServiceDraft]=useState<{id:string;value:string}|null>(null);
  const d=data?.dossiers.find(x=>x.id===active)??(screen==='client'?data?.dossiers[0]:undefined);
  const [kind,setKind]=useState('Mariage'),[choice,setChoice]=useState(''),[mode,setMode]=useState('standard'),[formula,setFormula]=useState('À définir');
  const brochure=kind==='Dégustation'?'Traiteur':brochures[occasions.indexOf(kind)]??choice;
  const {road:roadFields,culinary}=dossierFields(!d?.title,!!d?.custom);
  const menuValues={...d?.values,...changed};
+ const mealFields=culinary.filter(f=>f.id!=='chouxFlavours'||isChouxDessert(menuValues.dessert||''));
  const showStarterTime=!!d&&!d.tasting&&(screen==='client'&&d.starterIncluded||starterPlanned(menuValues,d.planningSource?.formula));
  const roadExtras=screen!=='client'&&d&&!d.tasting&&!d.laboBirthday?clientExtraGuests(menuValues,d.guestSource?.total):[];
- const road=roadFields.filter(f=>f.id!=='starterTime'||showStarterTime);
+ const road=roadFields.filter(f=>!['starterTime','starterTimeEnd'].includes(f.id)||showStarterTime);
  const responsible=screen!=='client'&&!!data?.canReassign;
  const canCreate=responsible||(screen==='team'&&data?.leader);
  const administrator=screen!=='client'&&!!d?.editable;
@@ -125,7 +130,7 @@ export default function Portal({screen}:{screen:Screen}){
    return j as Data;
  }
  async function refresh(){
-  setError('');setNote('');try{const j=await call();setData(j);setStatus('ok');clearDraft();setBackupFailed(false);setServiceDraft(null);}
+  setError('');setNote('');try{const j=await call();setData(j);setStatus('ok');clearDraft();setBackupFailed(false);setServiceDraft(null);setFoodDirty(false);}
   catch(e){setError(e instanceof Error?e.message:'Chargement impossible.');setStatus('closed');}
  }
  useEffect(()=>{
@@ -304,14 +309,14 @@ export default function Portal({screen}:{screen:Screen}){
   if(event.currentTarget.validity.valid)queueRoadbook([key]);
  }
  useEffect(()=>{
-  if(!pending&&!autoSaving)return;
+  if(!pending&&!autoSaving&&!foodDirty)return;
   const onLeave=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
   window.addEventListener('beforeunload',onLeave);
   return ()=>window.removeEventListener('beforeunload',onLeave);
- },[pending,autoSaving]);
- function nav(to:typeof tab){if(backupInFlight.current)return;if(autoRun.current){void autoRun.current.then(()=>nav(to));return}if((Object.keys(auto.current.draft).length||prodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer d’onglet ?'))return;setTab(to);setProdDirty(false);clearDraft();setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
- function open(id:string,month?:string,to:typeof tab='road'){if(backupInFlight.current||actionBusy)return;if(autoRun.current){void autoRun.current.then(()=>open(id,month,to));return}if(id===active){if(to==='payments'&&tab!==to){if(serviceDirty&&!confirm('La note de service n’est pas enregistrée. Changer d’onglet ?'))return;nav(to)}if(month)setCalendarMonth(month);if(dossierView==='calendar'){setCalendarCollapsed(true);if(window.matchMedia('(max-width: 760px)').matches)window.requestAnimationFrame(()=>dossierPane.current?.scrollIntoView({block:'start'}))}return}if((Object.keys(auto.current.draft).length||prodDirty||serviceDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer de dossier ?'))return;if(month)setCalendarMonth(month);setServiceDraft(null);if(dossierView==='calendar')setCalendarCollapsed(true);setActive(id);setOverride(null);setProdRows(3);setProdDirty(false);setTab(to);clearDraft();setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
- function field(f:Field){
+ },[pending,autoSaving,foodDirty]);
+ function nav(to:typeof tab){if(backupInFlight.current||to===tab)return;if(autoRun.current){void autoRun.current.then(()=>nav(to));return}if(to!==tab&&(Object.keys(auto.current.draft).length||prodDirty||foodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer d’onglet ?'))return;setTab(to);setFoodDirty(false);setProdDirty(false);clearDraft();setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
+ function open(id:string,month?:string,to:typeof tab='road'){if(backupInFlight.current||actionBusy)return;if(autoRun.current){void autoRun.current.then(()=>open(id,month,to));return}if(id===active){if(to==='payments'&&tab!==to){if(serviceDirty&&!confirm('La note de service n’est pas enregistrée. Changer d’onglet ?'))return;nav(to)}if(month)setCalendarMonth(month);if(dossierView==='calendar'){setCalendarCollapsed(true);if(window.matchMedia('(max-width: 760px)').matches)window.requestAnimationFrame(()=>dossierPane.current?.scrollIntoView({block:'start'}))}return}if((Object.keys(auto.current.draft).length||prodDirty||serviceDirty||foodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer de dossier ?'))return;if(month)setCalendarMonth(month);setServiceDraft(null);setFoodDirty(false);if(dossierView==='calendar')setCalendarCollapsed(true);setActive(id);setOverride(null);setProdRows(3);setProdDirty(false);setTab(to);clearDraft();setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
+ function field(f:Field,shortLabel?:string){
   if(!d)return null;
   const current=changed[f.id]??d.values[f.id]??'';
   const locked=d.locks.includes(f.id);
@@ -321,6 +326,16 @@ export default function Portal({screen}:{screen:Screen}){
    <label className="pc-confirm-contract"><input type="checkbox" checked={current==='Oui'} disabled={inactive} onChange={e=>set(f.id,e.target.checked?'Oui':'')} onBlur={e=>queueOnBlur(f.id,e)}/> {f.label}{locked&&<span className="pc-lock">Verrouillé</span>}</label>
    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
   </div>;
+  if(f.id==='chouxFlavours'){
+   const selected=split(current);
+   return <fieldset key={f.id} className="pc-bites pc-wide"><legend>Arômes des choux {locked&&<span className="pc-lock">Verrouillé</span>}</legend>
+    <div className="pc-checks">{chouxFlavours.map(flavour=><label key={flavour}><input type="checkbox" checked={selected.includes(flavour)} disabled={inactive} onChange={e=>{
+     set(f.id,(e.target.checked?[...selected,flavour]:selected.filter(x=>x!==flavour)).join('\n'));
+     queueRoadbook(['dessert',f.id]);
+    }}/>{flavour}</label>)}</div>
+    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
+   </fieldset>;
+  }
   if(f.kind==='checklist'){
    const catalog=cocktailFor(changed.formula??d.values.formula??'');
    const selected=[...new Set(split(current))];
@@ -341,20 +356,28 @@ export default function Portal({screen}:{screen:Screen}){
    </div>
   }
   return <div key={f.id} className={'pc-field '+(f.kind==='long'?'full':'')}>
-   <label htmlFor={'f-'+f.id}>{f.label}{locked&&<span className="pc-lock">Verrouillé</span>}</label>
+   <label htmlFor={'f-'+f.id}>{shortLabel||f.label}{locked&&<span className="pc-lock">Verrouillé</span>}</label>
    {f.kind==='long'?<textarea id={'f-'+f.id} disabled={inactive} rows={3} maxLength={1400} value={current} onChange={e=>set(f.id,e.target.value)} onBlur={e=>queueOnBlur(f.id,e)}/>
    :f.kind==='menu'?<select id={'f-'+f.id} disabled={inactive} value={current||'À définir'} onChange={e=>set(f.id,e.target.value)} onBlur={e=>queueOnBlur(f.id,e)}>{offers(d.brochure).map(s=><option key={s}>{s}</option>)}</select>
-   :<><input id={'f-'+f.id} type={f.kind} min={f.kind==='number'?0:undefined} max={f.kind==='number'?2000:undefined} disabled={inactive} value={current} required={f.required&&!inactive} maxLength={230}
+   :<><input id={'f-'+f.id} aria-label={shortLabel?f.label+(!f.id.endsWith('End')?' · début':''):undefined} type={f.kind} min={f.kind==='number'?0:undefined} max={f.kind==='number'?2000:undefined} disabled={inactive} value={current} required={f.required&&!inactive} maxLength={230}
       list={d.values.formula==='Osmose'&&suggestions[f.id]?'options-'+f.id:undefined} onChange={e=>set(f.id,e.target.value)} onBlur={e=>queueOnBlur(f.id,e)}/>
+      {f.id==='dessert'&&!inactive&&!isChouxDessert(current)&&<button type="button" className="pc-inline" onClick={()=>{set(f.id,chouxDessert);queueRoadbook([f.id])}}>Choisir une pièce montée de choux</button>}
       {d.values.formula==='Osmose'&&suggestions[f.id]&&<datalist id={'options-'+f.id}>{suggestions[f.id].map(x=><option key={x} value={x}/>)}</datalist>}</>}
    {administrator&&!fixed&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
    {screen==='client'&&!fixed&&locked&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>setProposal(proposal===f.id?null:f.id)}>Proposer une modification</button>}
   </div>
  }
+ function roadField(f:Field){
+  if(isBookStage(f.id)){
+   const end=road.find(t=>t.id===f.id+'End');
+   if(end)return <fieldset key={f.id} className="pc-time-pair"><legend>{f.label}</legend><div className="pc-grid">{field(f,'Début')}{field(end,'Fin')}</div></fieldset>;
+  }
+  return f.kind==='time'&&f.id.endsWith('End')?null:field(f);
+ }
  function save(e:FormEvent){e.preventDefault();queueRoadbook(Object.keys(auto.current.draft),true);}
  const hero=screen==='admin'?'Administration Traiteur':screen==='team'?'Espace expérience culinaire':'Votre réception';
  return <main className={"pc "+(screen==='client'?'pc-client':'pc-staff')}>
-  <div className="pc-banner"><div className="pc-brand"><img src="/traiteur-marque/le-cercle.png" alt="Le Cercle-Project" width="56" height="56"/><span aria-hidden="true">LE CERCLE-PROJECT</span></div>{screen!=='client'&&<nav aria-label="Espaces du Cercle"><a href="/traiteur" aria-current={screen==='team'?'page':undefined}>Espace expérience culinaire</a><a href="/">Espace équipe</a>{data?.mode==='admin'&&<a href="/geoffroy" aria-current={screen==='admin'?'page':undefined}>Administration Traiteur</a>}</nav>}</div>
+  <div className="pc-banner"><div className="pc-brand"><img src="/traiteur-marque/le-cercle.png" alt="Le Cercle-Project" width="56" height="56"/><span aria-hidden="true">LE CERCLE-PROJECT</span></div>{screen!=='client'&&<nav aria-label="Espaces du Cercle"><a href="/traiteur" aria-current={screen==='team'?'page':undefined}>Espace expérience culinaire</a><a href="/">Espace équipe</a>{(responsible||data?.leader)&&<a href="/traiteur/lieux">Lieux de réception</a>}{data?.mode==='admin'&&<a href="/geoffroy" aria-current={screen==='admin'?'page':undefined}>Administration Traiteur</a>}</nav>}</div>
   <div className="pc-container">
    <div className="pc-hero"><p className={screen==='client'?'pc-script':undefined}>{screen==='client'?'Votre espace privé':<>LE CERCLE-PROJECT · TRAITEUR</>}</p><h1>{hero}</h1><p>{screen==='client'?'Préparez votre réception avec Le Cercle. Retrouvez ici le déroulé et vos choix culinaires.':screen==='admin'?'Supervisez tous les dossiers et gérez les contrats, les accès clients et les actions en lot.':canCreate?'Consultez tous les dossiers, puis pilotez les prestations qui vous sont attribuées.':'Consultez les prestations, le déroulé et les choix culinaires en lecture seule.'}</p></div>
    {status==='load'&&<p role="status">Ouverture de l’espace…</p>}
@@ -451,6 +474,7 @@ export default function Portal({screen}:{screen:Screen}){
        <button aria-pressed={tab==='road'} onClick={()=>nav('road')}>Roadbook</button>
        <button aria-pressed={tab==='culinary'} onClick={()=>nav('culinary')}>Expérience culinaire</button>
        <button aria-pressed={tab==='review'} onClick={()=>nav('review')}>{administrator?'Validation et historique':'Récapitulatif'}</button>
+       {(responsible||data.leader)&&!d.tasting&&!d.laboBirthday&&<button aria-pressed={tab==='venue'} onClick={()=>nav('venue')}>Lieu de réception</button>}
        {administrator&&<button aria-pressed={tab==='links'} onClick={()=>nav('links')}>Accès clients</button>}
        {responsible&&!d.tasting&&!d.laboBirthday&&d.status!=='archived'&&!/^atelier(?:$|[ ·:\-])/i.test(d.planningSource?.title||d.title||d.occasion||'')&&<button aria-pressed={tab==='payments'} onClick={()=>nav('payments')}>Paiements</button>}
        {responsible&&!d.tasting&&!d.laboBirthday&&<button aria-pressed={tab==='contract'} onClick={()=>nav('contract')}>Contrat PDF</button>}
@@ -462,9 +486,9 @@ export default function Portal({screen}:{screen:Screen}){
       {tab==='road'&&roadExtras.length>0&&<div role="region" aria-label="Convives supplémentaires" className="pc-road-extras"><strong>Convives supplémentaires</strong><ul>{roadExtras.map(v=><li key={v.id}>{v.label} <strong>+{v.extra}</strong> <span>({v.total} au total)</span></li>)}</ul></div>}
       {tab==='road'&&administrator&&<DossierClientPhoto key={d.id} dossierId={d.id}/>}
       {writeAllowed&&d.status==='draft'&&<small role="status">{autoSaving?'Enregistrement en cours…':pending?'Modifications pas encore enregistrées.':autoSaved?'Modifications enregistrées.':'Les modifications sont enregistrées en quittant un champ.'}</small>}
-      <form id="pc-roadbook-edit" onSubmit={save}><div className="pc-grid">{(tab==='road'?road.filter(f=>!f.id.startsWith('part')):culinary).map(field)}
+      <form id="pc-roadbook-edit" onSubmit={save}><div className="pc-grid">{tab==='road'?road.filter(f=>!f.id.startsWith('part')).map(roadField):mealFields.map(f=>field(f))}
        {tab==='road'&&<><label className="pc-confirm-contract pc-wide"><input type="checkbox" checked={separate} disabled={actionBusy||!writeAllowed||d.status!=='draft'} onChange={e=>{setOverride(e.target.checked?d.id:'');if(!e.target.checked){const cleared=parts.filter(p=>(auto.current.draft[p.id]??d.values[p.id])&&!d.locks.includes(p.id));for(const p of cleared)set(p.id,'');queueRoadbook(cleared.map(p=>p.id));}}}/>Nombre de convives différent selon les temps forts</label>
-       {separate&&<><small className="pc-wide">Renseignez les parties concernées.{screen!=='client'&&' Le dimensionnement de l’équipe utilise le nombre global de convives du dossier.'}</small>{parts.map(field)}</>}</>}</div>
+       {separate&&<><small className="pc-wide">Renseignez les parties concernées.{screen!=='client'&&' Le dimensionnement de l’équipe utilise le nombre global de convives du dossier.'}</small>{parts.map(f=>field(f))}</>}</>}</div>
        <div className="pc-actions">
         {writeAllowed&&d.status==='draft'&&<button className="pc-primary" disabled={busy||!pending}>Enregistrer les modifications</button>}
         {mayBackup(d,screen)&&<button type="button" disabled={busy} onClick={()=>void saveBackup()}>Sauvegarder l’entretien</button>}
@@ -477,6 +501,9 @@ export default function Portal({screen}:{screen:Screen}){
        {mayBackup(d,screen)&&<p className="pc-note">{backupFailed&&pending?'Les saisies sont encore à l’écran. Télécharge la copie locale avant de recharger ou de quitter le dossier.':'Enregistre les modifications en cours, puis télécharge un PDF de secours confidentiel.'}</p>}
       </form>
       {proposal&&screen==='client'&&<form className="pc-proposal" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'propose',field:proposal,value:f.get('value')},'Proposition enregistrée pour Le Cercle.')}}><label>Proposition : {label(proposal)}<input name="value" required maxLength={230} defaultValue={d.values[proposal]||''}/></label><button className="pc-primary" disabled={busy}>Envoyer la proposition</button></form>}
+     </Card>}
+     {tab==='culinary'&&administrator&&!d.laboBirthday&&<Card title="Spécificités et allergies par convive">
+      <GuestFoodEditor key={d.id} value={d.guestFood??[]} onDirty={setFoodDirty} disabled={busy||pending} onSave={rows=>mutate({type:'save-guest-food',rows},'Informations alimentaires enregistrées.')}/>
      </Card>}
      {tab==='road'&&screen!=='client'&&<Card title="Note de service interne">
       <p>Pour les équipes du Cercle uniquement. Cette note n’est pas visible par les mariés.</p>
@@ -493,6 +520,7 @@ export default function Portal({screen}:{screen:Screen}){
        {d.access?.[slot]&&<button disabled={busy} onClick={()=>{if(confirm('Révoquer ce lien ?'))void mutate({type:'revoke',slot},'Accès révoqué.')}}>Révoquer</button>}</div>)}
       {invite&&<div className="pc-invite"><label>Lien privé<input readOnly value={invite} onClick={e=>e.currentTarget.select()}/></label><button type="button" onClick={()=>void navigator.clipboard.writeText(invite).then(()=>setNote('Lien copié.'),()=>setNote('Sélectionne le lien et copie-le.'))}>Copier</button></div>}
      </Card>}
+     {tab==='venue'&&(responsible||data.leader)&&!d.tasting&&!d.laboBirthday&&<Card title="Lieu de réception"><DossierReceptionVenue key={d.id} dossierId={d.id} place={d.values.place||''} selectable={administrator} autofill={administrator&&d.status==='draft'&&(!d.linkedEventId||!!(responsible&&d.planningSource&&!d.values.place))} onSelect={place=>mutate({type:'edit',fields:{place}},'Lieu de réception enregistré.')}/></Card>}
      {tab==='payments'&&responsible&&!d.tasting&&!d.laboBirthday&&d.status!=='archived'&&<DossierPayments key={d.id} dossierId={d.id}/>}
      {tab==='contract'&&responsible&&!d.tasting&&!d.laboBirthday&&<Card title="Contrat de prestation à signer">
       <p>Recopie les éléments du devis approuvé. Le montant n’est pas calculé à partir des cases cochées. Joins le devis et les CGV référencés lors de l’envoi : le PDF ne part pas automatiquement et ne signe rien.</p>
@@ -510,7 +538,7 @@ export default function Portal({screen}:{screen:Screen}){
       {administrator&&d.status==='draft'&&<button disabled={busy||pending} onClick={()=>void mutate({type:'plan-tasting'},'Dégustation planifiée, sans signature ni accord client.')}>Planifier la dégustation</button>}
      </Card>}
      {tab==='review'&&!d.tasting&&!d.laboBirthday&&<Card title={screen==='client'&&d.stage==='ready'?'Dossier finalisé':'Validation du roadbook'}>
-      {screen==='client'?<ClientRecap names={d.names} values={d.values} wedding={!d.occasion||d.occasion==='Mariage'} starter={showStarterTime} referenceTotal={d.guestSource?.total}/>:<details><summary>Déroulé et choix à valider</summary><dl>{[...road,...culinary].filter(f=>d.values[f.id]).map(f=><div key={f.id}><dt><strong>{f.label}</strong></dt><dd style={{whiteSpace:'pre-line'}}>{d.values[f.id]}</dd></div>)}</dl></details>}
+      {screen==='client'?<ClientRecap names={d.names} values={d.values} wedding={!d.occasion||d.occasion==='Mariage'} starter={showStarterTime} referenceTotal={d.guestSource?.total}/>:<details><summary>Déroulé et choix à valider</summary><dl>{[...road.filter(f=>!f.id.endsWith('End')),...culinary].filter(f=>isBookStage(f.id)?bookHours(d.values,f.id):f.id==='chouxFlavours'?chouxText(d.values):d.values[f.id]).map(f=><div key={f.id}><dt><strong>{f.label}</strong></dt><dd style={{whiteSpace:'pre-line'}}>{isBookStage(f.id)?bookHours(d.values,f.id,true):d.values[f.id]}</dd></div>)}</dl></details>}
       {d.approvedAt&&<p className="pc-note">Accord de {d.approvedBy} le {when(d.approvedAt)}.</p>}
       {d.stage==='signed'&&!d.approvedAt&&(screen==='client'?<button className="pc-primary" disabled={busy||pending} onClick={()=>{if(confirm('Valider le déroulé et les choix culinaires de cette version ?'))void mutate({type:'approve'},'Votre accord est enregistré. Le Cercle finalise votre dossier.')}}>Je valide le roadbook et les choix culinaires</button>:<p>Accord client requis avant le GO.</p>)}
       {administrator&&d.canGo&&d.stage==='ready'&&<button disabled={busy} onClick={()=>{if(confirm('Suspendre la préparation et prévenir la cuisine ? Un nouvel accord client sera nécessaire.'))void mutate({type:'reopen'},'Cuisine alertée. Dossier en révision.')}}>Rouvrir et alerter la cuisine</button>}

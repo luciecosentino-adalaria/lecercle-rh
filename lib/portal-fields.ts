@@ -1,3 +1,4 @@
+import {isBookStage} from './book-details.ts';
 export type Field = {id:string; label:string; kind:'text'|'date'|'number'|'time'|'long'|'menu'|'checklist'|'checkbox'; required?:boolean};
 export const road:Field[]=[
  {id:'date',label:'Date de l’événement',kind:'date',required:true},{id:'place',label:'Lieu de réception',kind:'text',required:true},
@@ -11,7 +12,7 @@ export const road:Field[]=[
  {id:'photo',label:'Heure des photos',kind:'time'},
  {id:'photographer',label:'Photographe',kind:'text'},{id:'photoLocation',label:'Lieu des photos',kind:'text'},{id:'photosOnSite',label:'Photos sur le lieu de réception',kind:'checkbox'},
  {id:'welcome',label:'Accueil des invités',kind:'time'},{id:'welcomePlace',label:'Lieu de l’accueil',kind:'text'},{id:'cocktail',label:'Cocktail',kind:'time'},{id:'cocktailPlace',label:'Lieu du cocktail',kind:'text'},{id:'stationTime',label:'Animation culinaire',kind:'time'},
- {id:'dinner',label:'Passage à table',kind:'time'},{id:'dinnerPlace',label:'Lieu de l’entrée en salle',kind:'text'},{id:'starterTime',label:'Heure de service de l’entrée',kind:'time'},{id:'mainTime',label:'Heure de service du plat',kind:'time'},{id:'cheeseTime',label:'Heure de service du fromage',kind:'time'},{id:'cakeTime',label:'Dessert / gâteau',kind:'time'},{id:'dance',label:'Ouverture de bal',kind:'time'},{id:'night',label:'Bar de nuit',kind:'time'},{id:'brunchTime',label:'Brunch',kind:'time'},
+ {id:'dinner',label:'Repas / entrée en salle',kind:'time'},{id:'dinnerPlace',label:'Lieu de l’entrée en salle',kind:'text'},{id:'starterTime',label:'Heure de service de l’entrée',kind:'time'},{id:'mainTime',label:'Heure de service du plat',kind:'time'},{id:'cheeseTime',label:'Heure de service du fromage',kind:'time'},{id:'cakeTime',label:'Dessert / gâteau',kind:'time'},{id:'dance',label:'Ouverture de bal',kind:'time'},{id:'night',label:'Bar de nuit',kind:'time'},{id:'brunchTime',label:'Brunch',kind:'time'},
  {id:'notes',label:'Autres détails du déroulé',kind:'long'},
 ];
 export const culinary:Field[]=[
@@ -20,11 +21,12 @@ export const culinary:Field[]=[
  {id:'formula',label:'Formule du devis',kind:'menu'},
  {id:'bites',label:'Pièces cocktail',kind:'checklist'},{id:'wine',label:'Boissons / cocktail de vin',kind:'text'},{id:'soft',label:'Boissons sans alcool',kind:'text'},
  {id:'station',label:'Animation culinaire',kind:'text'},{id:'starter',label:'Entrée',kind:'text'},{id:'main',label:'Plat',kind:'text'},{id:'sides',label:'Accompagnements',kind:'text'},
- {id:'cheese',label:'Fromages',kind:'text'},{id:'dessert',label:'Dessert',kind:'text'},{id:'brunch',label:'Brunch',kind:'text'},{id:'portions',label:'Quantités et options à préciser',kind:'long'},
+ {id:'cheese',label:'Fromages',kind:'text'},{id:'dessert',label:'Dessert',kind:'text'},{id:'chouxFlavours',label:'Arômes des choux',kind:'checklist'},{id:'brunch',label:'Brunch',kind:'text'},{id:'portions',label:'Quantités et options à préciser',kind:'long'},
  {id:'diet',label:'Besoins alimentaires (sans préciser de noms)',kind:'long'}, 
 ];
 export const parts:Field[]=['Accueil','Cocktail','Animation','Repas','Dessert','Bar de nuit','Brunch','Petit-déjeuner','Collation','Déjeuner','Livraison','Autre temps fort'].map((label,i)=>({id:'part'+i,label:'Convives · '+label,kind:'number'}));
-road.push(...parts);
+const boundedRoad=road.flatMap(f=>isBookStage(f.id)?[f,{id:f.id+'End',label:f.label+' · fin',kind:'time' as const}]:[f]);
+road.splice(0,road.length,...boundedRoad,...parts);
 export const allFields=[...road,...culinary];
 export const formulas=['À définir','Osmose','Symbiose','Fusion','Infini','Flora','Gaïa','Eden','Brasero Starter','Brasero Premium','Brasero Haut de gamme','Welcome Party','Bars à Food','Brunch Banquet','Brunch Party','Brunch Banquet + Party','Plateau Grazing','Sur mesure'];
 const essentials=['Choux fromager','Mini pissaladière','Croissant au saumon','Focaccia tomate et burrata','Mini burger chèvre pané, miel','Mini bagel saumon et cream cheese','Brochettes de crevettes et combawa','Chips de sarrasin, crème de carotte et noisette','Stick de gaufre de patate douce, fromage frais','Gaspacho de légumes de saison'];
@@ -93,7 +95,7 @@ export function starterPlanned(values:Record<string,string>,fallback?:string){
  return !!values.starter?.trim()||formulasWithStarter.has(!formula||formula==='a definir'?menuKey(fallback||''):formula);
 }
 export function dossierFields(wedding:boolean,custom:boolean){
- return {road:wedding?road:road.filter(f=>!['mairie','mairiePlace','ceremony','ceremonyPlace','secularOnSite','dance'].includes(f.id)).map(f=>f.id==='planner'?{...f,label:'Organisation / contact sur place'}:f.id==='welcome'?{...f,label:'Début de prestation ou livraison'}:f),
+ return {road:wedding?road:road.filter(f=>!['mairie','mairieEnd','mairiePlace','ceremony','ceremonyEnd','ceremonyPlace','secularOnSite','dance','danceEnd'].includes(f.id)).map(f=>f.id==='planner'?{...f,label:'Organisation / contact sur place'}:f.id==='welcome'?{...f,label:'Début de prestation ou livraison'}:f),
  culinary:culinary.filter(f=>custom?f.id!=='formula':!f.id.startsWith('custom'))};
 }
 

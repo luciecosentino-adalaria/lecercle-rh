@@ -1,3 +1,4 @@
+import {chouxText} from './book-details.ts';
 import {PDFDocument,decodePDFRawStream,PDFRawStream,PDFCheckBox,PDFName,PDFString,PDFHexString,PDFTextField,StandardFonts,rgb,type PDFFont} from 'pdf-lib';
 import {backupFormula,backupTemplateKey,type BackupKind} from './backup-template-key';
 import {clientExtraGuests} from './client-roadbook-recap';
@@ -96,7 +97,7 @@ export async function renderBackupModel(template:ArrayBuffer|undefined,d:ModelSn
  }
  const fieldValues:Record<string,string|boolean>=kind==='roadbook'?roadbookModelFields(d,at):template
   ?{...culinaryBackupFields(d.values,formula,widgets),maries:partyName(d),total:guestTotal(d)}
-  :{...Object.fromEntries(categories.map(([k])=>[k,d.values[k]||''])),...culinaryBackupFields(d.values,formula),maries:partyName(d),total:guestTotal(d)};
+  :{...Object.fromEntries(categories.map(([k])=>[k,k==='dessert'?[d.values[k],chouxText(d.values)&&'Arômes des choux : '+chouxText(d.values).replaceAll('\n',', ')].filter(Boolean).join(' · '):d.values[k]||''])),...culinaryBackupFields(d.values,formula),maries:partyName(d),total:guestTotal(d)};
  if(kind==='culinary'&&!template)delete fieldValues.ajustements;
  const extra:[string,string][]=[];
  for(const [name,value] of Object.entries(fieldValues)){
