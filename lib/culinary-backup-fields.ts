@@ -1,8 +1,10 @@
+import {chouxText} from './book-details.ts';
 import {backupTemplateKey} from './backup-template-key';
 export type CulinaryWidget = {name:string;label:string;page:number};
 const fold=(s:string)=>s.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-const names:Record<string,string>={wine:'Boissons / cocktail de vin',soft:'Boissons sans alcool',bites:'Pièces cocktail',station:'Animation culinaire',starter:'Entrée',main:'Plat',sides:'Accompagnements',cheese:'Fromages',dessert:'Dessert',brunch:'Brunch',portions:'Quantités et options à préciser',diet:'Régimes et allergies',customTitle:'Intitulé personnalisé',customDetails:'Prestation personnalisée'};
+const names:Record<string,string>={wine:'Boissons / cocktail de vin',soft:'Boissons sans alcool',bites:'Pièces cocktail',station:'Animation culinaire',starter:'Entrée',main:'Plat',sides:'Accompagnements',cheese:'Fromages',dessert:'Dessert',chouxFlavours:'Arômes des choux',brunch:'Brunch',portions:'Quantités et options à préciser',diet:'Régimes et allergies',customTitle:'Intitulé personnalisé',customDetails:'Prestation personnalisée'};
 export function culinaryBackupFields(values:Record<string,string>,formula:string,widgets:CulinaryWidget[]=[]):Record<string,string|boolean>{
+ values={...values,chouxFlavours:chouxText(values).replaceAll('\n',', ')};
  const key=backupTemplateKey('culinary',formula),out:Record<string,string|boolean>={},notes=new Map<number,string[]>(),used=new Set<string>();
  const sig=['osmose','symbiose','fusion'].includes(key)||key.startsWith('brasero-');
  const veg=['flora','gaia','eden'].includes(key);

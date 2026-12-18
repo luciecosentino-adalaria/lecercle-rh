@@ -1,0 +1,85 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {bookHours,bookStages,chouxDessert} from '../lib/book-details';
+import {emptyProductionState,blankRoadbook,normalizeState,serializeState} from '../lib/model';
+import {dossierFields} from '../lib/portal-fields';
+import {applyPortal,publicTeamState,view,type Actor,type PortalState} from '../lib/portal';
+import {clientTimeline} from '../lib/client-roadbook-recap';
+import {buildClientInterview} from '../lib/client-interview-pdf';
+import {roadbookModelFields} from '../lib/roadbook-model-fields';
+
+const admin:Actor={key:'p',label:'Responsable',staff:true,admin:true,siteAdmin:true};
+const lead:Actor={key:'l',label:'Leader',staff:true,admin:false,leader:true};
+const staff:Actor={key:'s',label:'Autre équipier',staff:true,admin:false};
+const client:Actor={key:'d:a',label:'Lucie fictive',staff:false,admin:false,caseId:'d',slot:'a'};
+const event={id:'event-fixture',name:'Mariage test',date:'2027-07-12',place:'Lieu fictif',guests:40,budget:0,lat:null,lng:null};
+function fixture():PortalState{
+ const s=emptyProductionState();
+ s.events.push(event);s.roadbooks.push(blankRoadbook(event.id));
+ return {...s,catering:[{id:'d',rev:1,names:['Camille','Sacha'],ownerId:'l',occasion:'Mariage',values:{
+  date:event.date,place:event.place,adults:'40',formula:'Osmose',welcome:'17:00',dinner:'20:00',photo:'18:00',cakeTime:'23:30',
+ },linkedEventId:event.id,eventId:event.id,locks:[],status:'draft',signedAt:'2026-12-01',approvedAt:'2026-12-02',keys:{},events:[],proposals:[],accord:{}}]};
+}
+const act=(s:PortalState,body:Record<string,unknown>,actor:Actor=admin)=>applyPortal(s,{id:'d',rev:s.catering![0].rev,...body},actor).state;
+
+test('Les anciens débuts restent lisibles; chaque temps fort reçoit une fin facultative',()=>{
+ const initial=fixture();
+ assert.equal(bookHours(initial.catering![0].values,'photo'),'18:00');
+ const ids=dossierFields(true,false).road.map(f=>f.id);
+ assert.ok(bookStages.every(stage=>ids.includes(stage)&&ids.includes(stage+'End')));
+ assert.ok(!dossierFields(false,false).road.some(f=>f.id==='ceremonyEnd'));
+ const reloaded=normalizeState(JSON.parse(serializeState(act(initial,{type:'edit',fields:{
+  photoEnd:'18:30',ceremonyEnd:'17:20',cocktail:'18:45',cocktailEnd:'19:45',dinnerEnd:'22:15',cakeTimeEnd:'00:10',
+ }},client)))) as PortalState;
+ const v=reloaded.catering![0].values;
+ assert.equal(bookHours(v,'photo'),'18:00 – 18:30');
+ assert.equal(bookHours(v,'cakeTime'),'23:30 – 00:10 (J+1)');
+ assert.equal(clientTimeline(v,{wedding:true,starter:true}).find(x=>x.id==='ceremony')?.when,'Fin : 17:20');
+ assert.match(roadbookModelFields(reloaded.catering![0],new Date()).t_04_h as string,/18:00.*18:30/);
+ assert.throws(()=>act(initial,{type:'edit',fields:{cocktailEnd:'24:10'}}),{status:400});
+});
+
+test('Les fins sont transmises au roadbook équipe, même pour les étapes qui traversent minuit',()=>{
+ const edited=act(fixture(),{type:'edit',fields:{dinnerEnd:'22:10',cakeTimeEnd:'00:10'}});
+ const approved=act(edited,{type:'approve'},client);
+ const s=act(approved,{type:'go',noProduction:true});
+ const rows=s.roadbooks[0].timeline;
+ const meal=rows.find(x=>x.label==='Entrée en salle');
+ assert.equal(meal?.time,'20:00');
+ assert.match(meal?.note||'',/Fin du temps fort : 22:10/);
+ assert.match(rows.find(x=>x.label==='Dessert')?.note||'',/00:10 \(J\+1\)/);
+ assert.ok(!rows.some(x=>x.label==='Dîner'));
+ const reopened=act(s,{type:'reopen'});
+ const cleared=act(reopened,{type:'edit',fields:{dinnerEnd:''}});
+ const refreshed=act(act(cleared,{type:'approve'},client),{type:'go',noProduction:true});
+ assert.doesNotMatch(refreshed.roadbooks[0].timeline.find(x=>x.label==='Entrée en salle')?.note||'',/22:10/);
+});
+
+test('Les arômes sélectionnés, distincts des pièces cocktail, sont visibles en PDF client',()=>{
+ const s=act(fixture(),{type:'edit',fields:{dessert:chouxDessert,chouxFlavours:'Framboise\nVanille\nVanille'}},client);
+ const d=view(s,client).dossiers[0];
+ assert.equal(d.values.chouxFlavours,'Vanille\nFramboise');
+ assert.match(JSON.stringify(buildClientInterview(d)),/Vanille, Framboise/);
+ assert.throws(()=>act(s,{type:'edit',fields:{chouxFlavours:'Inexistant'}}),{status:400});
+ const other=act(s,{type:'edit',fields:{dessert:'Wedding cake'}});
+ assert.doesNotMatch(JSON.stringify(buildClientInterview(view(other,client).dossiers[0])),/Framboise/);
+});
+
+test('Les prénoms, tables, régimes et allergies restent dans le dossier du responsable',()=>{
+ const rows=[
+  {kind:'diet',firstName:' Camille test ',table:'8',diet:'Végan'},
+  {kind:'allergy',firstName:'Max-fixture',table:'12 bis',allergen:'Arachide-fixture',details:'Traces-fixture'},
+ ];
+ const state=act(fixture(),{type:'save-guest-food',rows},lead);
+ const s=normalizeState(JSON.parse(serializeState(state))) as PortalState;
+ assert.deepEqual(view(s,lead).dossiers[0].guestFood,[{...rows[0],firstName:'Camille test'},rows[1]]);
+ for(const output of [view(s,client),view(s,staff),publicTeamState(s),buildClientInterview(view(s,admin).dossiers[0])]){
+  assert.doesNotMatch(JSON.stringify(output),/Camille test|Max-fixture|12 bis|Arachide-fixture|Traces-fixture/);
+ }
+ assert.doesNotMatch(JSON.stringify(s.catering![0].events),/Max-fixture|Arachide-fixture/);
+ assert.equal(s.catering![0].approvedAt,'2026-12-02');
+ assert.throws(()=>act(s,{type:'save-guest-food',rows},client),{status:403});
+ assert.throws(()=>act(s,{type:'save-guest-food',rows},staff),{status:403});
+ assert.throws(()=>act(s,{type:'save-guest-food',rows:[{...rows[1],allergen:''}]},lead),{status:400});
+ assert.equal(act(s,{type:'save-guest-food',rows:[]},lead).catering![0].guestFood,undefined);
+});

@@ -80,7 +80,7 @@ export async function POST(req:Request){
   const x=await load(req);if(!x)return send({error:'Connexion requise ou lien expiré.'},401);
   const raw=await req.text();if(raw.length>120_000)return send({error:'Contenu trop volumineux.'},413);
   let a;try{a=JSON.parse(raw)}catch{return send({error:'Requête invalide.'},400)}
-  if(raw.length>24_000&&a?.type!=='save-production-plan')return send({error:'Contenu trop volumineux.'},413);
+  if(raw.length>24_000&&!['save-production-plan','save-guest-food'].includes(a?.type))return send({error:'Contenu trop volumineux.'},413);
   if(!a||typeof a.type!=='string')return send({error:'Action invalide.'},400);
   let token:string|undefined,issued;
   if(a.type==='issue'&&(x.user.admin||x.user.leader)){

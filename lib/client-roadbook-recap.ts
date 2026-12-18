@@ -1,5 +1,6 @@
+import {bookHours} from './book-details.ts';
 import {parts} from './portal-fields';
-export type RecapStep={id:string;label:string;when:string;place:string};
+export type RecapStep={id:string;label:string;when:string;place:string;begin:string;end:string;hours:string};
 const normalize=(s:string)=>s.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 export function photosOnReceptionSite(v:Record<string,string>){
  if(v.photosOnSite==='Oui')return true;
@@ -17,11 +18,11 @@ export function clientTimeline(v:Record<string,string>,opts:{wedding:boolean;sta
   ]:[]),
   ...(atVenue?[welcome,photo]:[photo,welcome]),
   ['cocktail','Cocktail',v.cocktailPlace],['stationTime','Animation culinaire',''],
-  ['dinner','Entrée en salle',v.dinnerPlace],...(opts.starter?[['starterTime','Service de l’entrée','']]:[]),
+  ['dinner','Repas / entrée en salle',v.dinnerPlace],...(opts.starter?[['starterTime','Service de l’entrée','']]:[]),
   ['mainTime','Service du plat',''],['cheeseTime','Service du fromage',''],['cakeTime','Dessert / gâteau',''],
   ...(opts.wedding?[['dance','Ouverture du bal','']]:[]),['night','Bar de nuit',''],['brunchTime','Brunch',''],
  ] as string[][];
- return steps.map(([id,label,place])=>({id,label,when:v[id]||'',place:place||''})).filter(s=>s.when||s.place);
+ return steps.map(([id,label,place])=>({id,label,when:bookHours(v,id),begin:v[id]||'',end:v[id+'End']||'',hours:bookHours(v,id,true),place:place||''})).filter(s=>s.when||s.place);
 }
 
 const count=(v:string|undefined)=>typeof v==='string'&&/^\d{1,4}$/.test(v.trim())&&Number(v)<=2000?Number(v):undefined;

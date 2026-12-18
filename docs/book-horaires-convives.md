@@ -1,0 +1,6 @@
+# Book : horaires et besoins alimentaires
+
+- Les horaires déjà saisis restent les débuts. Les fins sont facultatives. Lorsqu’une fin précède le début, elle est affichée au lendemain (J+1). Les deux horaires figurent dans le récapitulatif mariés et son PDF. Au GO, la fin est transmise dans la note de l’étape côté Équipe, sans changer l’heure de début ni les horaires de missions.
+- Dans **Expérience culinaire**, la pièce montée de choux peut être choisie sans remplacer le champ de dessert libre. Les arômes proposés sont vanille, chocolat, passion et framboise. Ils n’apparaissent dans les récapitulatifs et notes de production que pour une pièce montée de choux.
+- La fiche des convives se trouve sous **Expérience culinaire**. On y ajoute une ligne par régime ou allergie, avec le prénom et la table si elle est connue. Plusieurs allergies du même convive peuvent être distinguées sur plusieurs lignes. Seuls l’administrateur Traiteur et le Leader désigné consultent et modifient ces lignes; ne pas recopier ces détails dans les champs libres destinés au client.
+- Aucun prénom, régime ou allergène issu de cette fiche n’est copié dans le calendrier, le roadbook partagé, l’historique des modifications, le PDF client ou le PDF de secours. La suppression d’une ligne prend effet à l’enregistrement.

@@ -1,3 +1,4 @@
+import {bookStages,chouxText} from './book-details.ts';
 import {PDFDocument,StandardFonts,rgb,type PDFFont} from 'pdf-lib';
 import {clientInterviewLogo} from './client-interview-brand';
 import {clientExtraGuests,clientTimeline} from './client-roadbook-recap';
@@ -9,7 +10,7 @@ export type ClientInterview={names:string,date:string,place:string,extras:Row[],
 
 const reception=['adults','children','providers','tableware','linen','decor','planB','council',...parts.map(f=>f.id)] as const;
 const times=['mairie','mairiePlace','ceremony','ceremonyPlace','secularOnSite','photo','photoLocation','photosOnSite','welcome','welcomePlace','cocktail','cocktailPlace','stationTime','dinner','dinnerPlace','starterTime','mainTime','cheeseTime','cakeTime','dance','night','brunchTime','photographer','notes'] as const;
-const food=['customTitle','customDetails','formula','soft','wine','bites','station','starter','main','sides','cheese','dessert','brunch','portions','diet'] as const;
+const food=['customTitle','customDetails','formula','soft','wine','bites','station','starter','main','sides','cheese','dessert','chouxFlavours','brunch','portions','diet'] as const;
 const labels=new Map(allFields.map(f=>[f.id,f.label]));
 const dateText=(iso:string)=>iso.replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3/$2/$1');
 const withoutGeneric=(v:string)=>v==='À définir'?'':v;
@@ -17,9 +18,10 @@ const withoutGeneric=(v:string)=>v==='À définir'?'':v;
 export function buildClientInterview(d:Snapshot):ClientInterview{
  // Never forward the original object or enumerate all dossier fields; only
  // fields already intended for the couple enter this export.
- const v=Object.fromEntries(['date','place',...reception,...times,...food].map(k=>[k,d.values[k]?.trim()||'']));
+ const v=Object.fromEntries(['date','place',...reception,...times,...bookStages.map(k=>k+'End'),...food].map(k=>[k,d.values[k]?.trim()||'']));
  const wedding=!d.occasion||d.occasion==='Mariage';
  if(!wedding)for(const k of ['council','mairie','mairiePlace','ceremony','ceremonyPlace','secularOnSite','dance'])delete v[k];
+ v.chouxFlavours=chouxText(v).replaceAll('\n',', ');
  v.formula=withoutGeneric(v.formula||'');
  const extra=clientExtraGuests(v,d.guestSource?.total);
  const extraIds=new Set(extra.map(x=>x.id));
@@ -33,7 +35,7 @@ export function buildClientInterview(d:Snapshot):ClientInterview{
   extras:extra.map(e=>({label:e.label,value:'+'+e.extra+' ('+e.total+' au total)'})),
   sections:[
    {title:'Votre réception',rows:receptionRows},
-   {title:'Le déroulé de la journée',rows:[...timeline.map(s=>({label:s.label,value:[s.when?.replace(':',' h '),s.place].filter(Boolean).join(' · '),when:s.when?.replace(':',' h ')??'',place:s.place??''})),...rows(['photographer','notes'])]},
+   {title:'Le déroulé de la journée',rows:[...timeline.map(s=>({label:s.label,value:[s.hours,s.place].filter(Boolean).join(' · '),when:s.hours??'',place:s.place??''})),...rows(['photographer','notes'])]},
    {title:'Boissons et restauration',rows:rows(food.filter(k=>k!=='formula'||v.formula!=='Sur mesure'||!v.customTitle))},
   ],
  };
@@ -126,11 +128,11 @@ export async function renderClientInterview(d:ClientInterview,at:Date){
   });
   y-=labelH+valueH+13;
  };
- const timelineWidths=[200,72,WIDTH-272];
+ const timelineWidths=[167,120,WIDTH-287];
  const tableHeads=()=>{
   write('ÉTAPE',strong,8,X+8,y,gold);
-  write('HEURE',strong,8,X+208,y,gold);
-  write('LIEU / REPÈRE',strong,8,X+280,y,gold);
+  write('DÉBUT / FIN',strong,8,X+175,y,gold);
+  write('LIEU / REPÈRE',strong,8,X+295,y,gold);
   y-=8;rule(y);
  };
  const timelineRows=(rows:Row[])=>{

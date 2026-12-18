@@ -149,7 +149,7 @@
 .pc-recap-pairs dt,.pc-recap-timeline small{font-size:.77rem;color:#d1cdc2}
 .pc-recap-pairs dd{margin:3px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:#f4f1e9}
 .pc-recap-timeline{display:grid;gap:6px;list-style:none;padding:0;margin:0}
-.pc-recap-timeline li{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:baseline;gap:8px}
+.pc-recap-timeline li{display:grid;grid-template-columns:minmax(104px,130px) minmax(0,1fr);align-items:baseline;gap:8px}
 .pc-recap-timeline time,.pc-recap-timeline li>span{font-size:.82rem;color:#dfcf88;font-variant-numeric:tabular-nums}
 .pc-recap-timeline small{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 .pc-template-install{grid-column:1/-1;padding:8px 12px;border:1px solid var(--pc-line);border-radius:8px}
@@ -194,3 +194,16 @@
 .pc-payment-quote input{max-width:145px}
 .pc-payment-amount{display:block;font-variant-numeric:tabular-nums}
 .pc-payment-monthly table{min-width:465px}
+
+.pc-time-pair,.pc-food-guest{min-width:0;margin:0;padding:12px;border:1px solid var(--pc-line,#dacbad);border-radius:8px}
+.pc-time-pair legend,.pc-food-guest legend{padding:0 6px;font-weight:600}
+.pc-time-pair .pc-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pc-time-pair input{min-width:0;width:100%;box-sizing:border-box}
+.pc-food-guest{margin-bottom:8px}
+.pc-food-guest .pc-grid{margin-bottom:6px}
+@media (max-width:380px){.pc-time-pair .pc-grid{grid-template-columns:1fr}}
+.pc .pc-venue-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:.75rem}
+.pc .pc-venue-details div{min-width:0}
+.pc .pc-venue-details dt{font-weight:700}
+.pc .pc-venue-details dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.pc .pc-venue-photos .pc-card{margin:.5rem 0}
