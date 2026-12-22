@@ -8,7 +8,7 @@ function Rows({keys,values}:{keys:string[];values:Record<string,string>}){
  const rows=keys.filter(k=>values[k]?.trim());
  return rows.length?<dl className="pc-recap-pairs">{rows.map(k=><div key={k}><dt>{labels.get(k)||k}</dt><dd>{k==='council'?displayDate(values[k]):values[k]}</dd></div>)}</dl>:<p className="pc-recap-empty">Rien à renseigner pour le moment.</p>;
 }
-export default function ClientRecap({values,names,wedding,starter,referenceTotal}:{values:Record<string,string>;names:readonly string[];wedding:boolean;starter:boolean;referenceTotal?:number}){
+export default function ClientRecap({values,names,wedding,starter,referenceTotal,tasting}:{values:Record<string,string>;names:readonly string[];wedding:boolean;tasting?:boolean;starter:boolean;referenceTotal?:number}){
  const timeline=clientTimeline(values,{wedding,starter});
  const extras=clientExtraGuests(values,referenceTotal);
  const extraIds=new Set(extras.map(v=>v.id));
@@ -24,7 +24,7 @@ export default function ClientRecap({values,names,wedding,starter,referenceTotal
    {(values.photographer||values.notes)&&<Rows values={values} keys={['photographer','notes']}/>}
   </section>
   <section><h3><span>03</span> Boissons et restauration</h3>{serviceSections.map(stage=>{
-   const recorded=activeServiceValues({...values,chouxFlavours:chouxText(values).replaceAll('\n', ', ')});
+   const recorded=activeServiceValues({...values,chouxFlavours:chouxText(values).replaceAll('\n', ', ')},tasting);
    const keys=[...stage.ids].filter(k=>k!=='distinctSpecialMealCount'&&recorded[k]?.trim());
    return keys.length?<div key={stage.title}><h4>{stage.title}</h4><Rows values={recorded} keys={keys}/></div>:null;
   })}</section>

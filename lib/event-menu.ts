@@ -1,3 +1,10 @@
+// These formulas have a separate starter in the Cercle menu; an optional amuse-bouche is not a starter.
+const formulasWithStarter=new Set(['osmose','fusion','flora','eden','buffet energie gourmande','menu vitalite','soiree d excellence','plateaux repas','murmure','ivresse','eclipse']);
+const menuKey=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+export function starterInFormula(values:Record<string,string>,fallback?:string){
+ const formula=menuKey(values.formula||'');
+ return formulasWithStarter.has(!formula||formula==='a definir'?menuKey(fallback||''):formula);
+}
 /** Fields in service order. A dependent choice can be kept for later edits without
  * appearing in the customer's recap or in production when its parent is off. */
 export const serviceChoiceOptions:Partial<Record<string,readonly string[]>>={
@@ -12,11 +19,10 @@ export const serviceChoiceOptions:Partial<Record<string,readonly string[]>>={
 export const serviceSections=[
  {title:'Formule du devis',ids:['formula','customTitle','customDetails']},
  {title:'Welcomer · accueil',ids:['welcomeFountains','welcomeLemonadeStyle','welcomeTeaFlavour','welcomeOther']},
- {title:'Cocktail',ids:['cocktailAdultCount','bites','extraBitesEnabled','extraBites','doubledBitesEnabled','doubledBites','station','cocktailWine','wineColours','cocktailWineProvided','soft','wine','extraFountains','cocktailLemonadeStyle','drinkOptions','cocktailSoftChoices','cocktailJuiceFlavours','cocktailSoftOther','cocktailChampagne','cocktailChampagneOther']},
- {title:'Repas',ids:['starter','main','sides','childMenus','childMenuCount','childMenuDetails','vegetarianMenuCount','veganMenuCount','allergyGuestCount','distinctSpecialMealCount','dinnerWine','dinnerWineSupplier','dinnerWineColours','dinnerWater','dinnerWaterSupplier']},
+ {title:'Cocktail',ids:['cocktailAdultCount','bites','extraBitesEnabled','extraBites','doubledBitesEnabled','doubledBites','station','cocktailWine','wineColours','cocktailWineProvided','soft','wine','extraFountains','cocktailLemonadeStyle','drinkOptions','cocktailSoftChoices','cocktailJuiceFlavours','cocktailSoftOther','cocktailBarNotes','nightService','nightAlcoholSupplier','nightBarNotes','cocktailChampagne','cocktailChampagneOther']},
+ {title:'Repas',ids:['amuseOptionEnabled','optionalAmuse','starter','starterOptionEnabled','optionalStarter','main','sides','childMenus','childMenuCount','childMenuDetails','vegetarianMenuCount','veganMenuCount','allergyGuestCount','distinctSpecialMealCount','dinnerWine','dinnerWineSupplier','dinnerWineColours','dinnerWater','dinnerWaterSupplier']},
  {title:'Fromage',ids:['cheese','cheeseWine']},
  {title:'Dessert',ids:['dessertByCouple','dessert','dessertFlavour','chouxFlavours','dessertChampagne','dessertChampagneOther']},
- {title:'Bar de nuit',ids:['nightBar','nightService','nightAlcoholSupplier']},
  {title:'Brunch et précisions',ids:['brunch','portions','diet']},
 ] as const;
 export const serviceFields=serviceSections.flatMap(s=>[...s.ids]);
@@ -25,8 +31,9 @@ export const serviceDependencies:Record<string,string[]>={
  doubledBites:['doubledBitesEnabled','extraBitesEnabled','extraBites','bites'],
  cocktailSoftChoices:['drinkOptions'],cocktailJuiceFlavours:['drinkOptions','cocktailSoftChoices'],cocktailSoftOther:['drinkOptions','cocktailSoftChoices'],
  wineColours:['cocktailWine'],cocktailWineProvided:['cocktailWine'],cocktailChampagneOther:['cocktailChampagne'],
+ optionalAmuse:['amuseOptionEnabled'],optionalStarter:['starterOptionEnabled'],
  dinnerWineSupplier:['dinnerWine'],dinnerWineColours:['dinnerWine'],dinnerWaterSupplier:['dinnerWater'],
- dessertChampagneOther:['dessertChampagne'],nightService:['nightBar'],nightAlcoholSupplier:['nightBar'],
+ dessertChampagneOther:['dessertChampagne'],nightService:['drinkOptions'],nightAlcoholSupplier:['drinkOptions'],nightBarNotes:['drinkOptions'],cocktailBarNotes:['drinkOptions'],
 };
 export const chopLines=(value='')=>[...new Set(value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
 
@@ -37,11 +44,16 @@ function hasCocktailSofts(v:Record<string,string>){
 }
 // Existing documents that used the former checkbox display the new option as
 // checked without changing any saved document until someone edits the options.
-export function withLegacyCocktailSofts(v:Record<string,string>){
- if(v.cocktailSoftProvided!=='Oui'||chopLines(v.drinkOptions).includes('Softs'))return v;
- return {...v,drinkOptions:[...chopLines(v.drinkOptions),'Softs'].join('\n')};
+export function withLegacyDrinkOptions(v:Record<string,string>){
+ const options=new Set(chopLines(v.drinkOptions).flatMap(item=>item==='Eaux plates et gazeuses'?['Eau plate','Eau gazeuse']:[item]));
+ if(v.cocktailSoftProvided==='Oui')options.add('Softs');
+ if(v.nightBar==='Oui')options.add('Bar de nuit');
+ const drinkOptions=[...options].join('\n');
+ return drinkOptions===(v.drinkOptions||'')?v:{...v,drinkOptions};
 }
-export function serviceFieldVisible(field:string,v:Record<string,string>){
+const hasDrinkOption=(v:Record<string,string>,option:string)=>chopLines(v.drinkOptions).includes(option);
+export function nightBarSelected(v:Record<string,string>){return hasDrinkOption(v,'Bar de nuit')||v.nightBar==='Oui';}
+export function serviceFieldVisible(field:string,v:Record<string,string>,tasting=false,fallbackFormula?:string){
  switch(field){
   case 'cocktailSoftChoices':return hasCocktailSofts(v);
   case 'cocktailJuiceFlavours':return hasCocktailSofts(v)&&chopLines(v.cocktailSoftChoices).includes('Jus de fruits');
@@ -54,9 +66,14 @@ export function serviceFieldVisible(field:string,v:Record<string,string>){
   case 'wineColours':case 'cocktailWineProvided':return v.cocktailWine==='Oui';
   case 'cocktailChampagneOther':return v.cocktailChampagne==='Autre';
   case 'dessertChampagneOther':return v.dessertChampagne==='Autre';
+  case 'starterOptionEnabled':return !tasting&&!starterInFormula(v,fallbackFormula);
+  case 'amuseOptionEnabled':return !tasting;
+  case 'optionalStarter':return tasting||(!starterInFormula(v,fallbackFormula)&&v.starterOptionEnabled==='Oui');
+  case 'optionalAmuse':return tasting||v.amuseOptionEnabled==='Oui';
   case 'dinnerWineSupplier':case 'dinnerWineColours':return v.dinnerWine==='Oui';
   case 'dinnerWaterSupplier':return v.dinnerWater==='Oui';
-  case 'nightService':case 'nightAlcoholSupplier':return v.nightBar==='Oui';
+  case 'nightService':case 'nightAlcoholSupplier':case 'nightBarNotes':return nightBarSelected(v);
+  case 'cocktailBarNotes':return hasDrinkOption(v,'Bar à cocktails');
   default:return true;
  }
 }
@@ -65,10 +82,13 @@ export const cocktailSelection=(v:Record<string,string>)=>[...new Set([
 ])];
 export const doubledCocktailSelection=(v:Record<string,string>)=>v.doubledBitesEnabled==='Oui'
  ?chopLines(v.doubledBites).filter(x=>cocktailSelection(v).includes(x)):[];
-export function activeServiceValues(values:Record<string,string>){
- const v={...withLegacyCocktailSofts(values)};
+export function activeServiceValues(values:Record<string,string>,tasting=false,fallbackFormula?:string){
+ const v={...withLegacyDrinkOptions(values)};
+ if(nightBarSelected(v))v.nightBar='Oui';
  delete v.cocktailSoftProvided;
- for(const label of Object.keys(serviceDependencies))if(!serviceFieldVisible(label,values))delete v[label];
+ for(const label of Object.keys(serviceDependencies))if(!serviceFieldVisible(label,values,tasting,fallbackFormula))delete v[label];
+ if(!serviceFieldVisible('starterOptionEnabled',values,tasting,fallbackFormula))delete v.starterOptionEnabled;
+ if(tasting)delete v.amuseOptionEnabled;
  if(v.doubledBites)v.doubledBites=doubledCocktailSelection(values).join('\n');
  if(v.childMenus?.trim())delete v.childMenuCount;
  if(v.dessertByCouple!=='Oui')delete v.dessertByCouple;
