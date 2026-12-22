@@ -8,3 +8,5 @@
 - « Dessert fourni par les mariés » est modifiable uniquement par l’équipe habilitée sur le dossier et n’est visible côté client que lorsque coché.
 - Le champagne, le crémant, le prosecco ou les autres bulles sont indépendants au cocktail et au dessert.
 - Dégustations : catalogue complet sans formule pour pièces, plats, accompagnements et desserts. Le parcours de dégustation reste sans signature et sans GO de mariage.
+
+- Au repas, nombres indépendants de menus enfants, végétariens, végans et de convives ayant une allergie. Ils restent vides tant qu’ils ne sont pas renseignés ; zéro peut être enregistré explicitement. Les détails nominatifs restent dans la fiche d’équipe dédiée.
