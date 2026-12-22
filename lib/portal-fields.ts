@@ -26,6 +26,7 @@ export const culinary:Field[]=[
  menuSelectionField('station'),{id:'starter',label:'Entrée',kind:'text'},menuSelectionField('main'),menuSelectionField('sides'),
  {id:'cheese',label:'Fromages',kind:'text'},menuSelectionField('dessert'),{id:'chouxFlavours',label:'Arômes des choux',kind:'checklist'},{id:'brunch',label:'Brunch',kind:'text'},{id:'portions',label:'Quantités et options à préciser',kind:'long'},
  ...(['welcomeFountains','wine','soft','extraFountains','drinkOptions','wineColours','dinnerWineColours'] as const).map(menuSelectionField),
+ serviceField('welcomeLemonadeStyle','Citronnade au welcome · variante'),serviceField('cocktailLemonadeStyle','Citronnade au cocktail · variante'),
  serviceField('welcomeTeaFlavour','Parfum du thé glacé','text'),serviceField('welcomeOther','Autre fontaine ou boisson d’accueil','text'),
  serviceField('extraBitesEnabled','Pièces cocktail supplémentaires'),serviceField('extraBites','Choisir les pièces supplémentaires','checklist'),
  serviceField('doubledBitesEnabled','Certaines pièces sont doublées'),serviceField('doubledBites','Sélectionner les pièces à doubler','checklist'),

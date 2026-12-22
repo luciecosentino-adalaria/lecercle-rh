@@ -536,8 +536,8 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    const service=activeServiceValues(v);
    const join=(...keys:string[])=>keys.map(k=>service[k]).filter(Boolean).join(' · ');
    const summary=(...keys:string[])=>keys.filter(k=>service[k]).map(k=>fieldMap.get(k)?.label+' : '+service[k]).join(' · ');
-   assignFilled(rb.food,{welcomer:join('welcomeFountains','welcomeTeaFlavour','welcomeOther',...(v.welcomeFountains?[]:['soft'])),
-    cocktail:[join('bites','extraBites','wine',...(v.welcomeFountains||v.cocktailSoftProvided?['soft']:[]),'extraFountains','station'),summary('doubledBites','cocktailWine','wineColours','cocktailWineProvided','cocktailSoftProvided','drinkOptions','cocktailChampagne','cocktailChampagneOther')].filter(Boolean).join(' · '),
+   assignFilled(rb.food,{welcomer:[join('welcomeFountains','welcomeTeaFlavour','welcomeOther',...(v.welcomeFountains?[]:['soft'])),summary('welcomeLemonadeStyle')].filter(Boolean).join(' · '),
+    cocktail:[join('bites','extraBites','wine',...(v.welcomeFountains||v.cocktailSoftProvided?['soft']:[]),'extraFountains','station'),summary('cocktailLemonadeStyle','doubledBites','cocktailWine','wineColours','cocktailWineProvided','cocktailSoftProvided','drinkOptions','cocktailChampagne','cocktailChampagneOther')].filter(Boolean).join(' · '),
     diner:[join('customTitle','customDetails','formula','starter','main','sides','cheese'),summary('childMenuCount','childMenuDetails','vegetarianMenuCount','veganMenuCount','allergyGuestCount','dinnerWine','dinnerWineColours','dinnerWineSupplier','dinnerWater','dinnerWaterSupplier','cheeseWine')].filter(Boolean).join(' · '),
     gateau:[v.dessert,chouxText(v)&&'Arômes des choux : '+chouxText(v).replaceAll('\n',', '),summary('dessertByCouple','dessertFlavour','dessertChampagne','dessertChampagneOther')].filter(Boolean).join(' · '),
     brunch:join('brunch'),aSavoir:[join('diet','portions'),summary('nightBar','nightService','nightAlcoholSupplier')].filter(Boolean).join(' · ')});
