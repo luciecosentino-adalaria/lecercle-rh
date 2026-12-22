@@ -371,8 +371,7 @@ export default function Portal({screen}:{screen:Screen}){
     set(f.id,(checked?[...selected,item]:selected.filter(x=>x!==item)).join('\n'));
     queueRoadbook(['formula',...(serviceDependencies[f.id]??[]),f.id]);
    };
-   return <div key={f.id} className="pc-field full pc-cocktail">
-    <h3>{f.label} {locked&&<span className="pc-lock">Verrouillé</span>}</h3>
+   const options=<>
     {menu.notice&&<p className="pc-cocktail-note">{menu.notice}</p>}
     {menu.mode==='free'&&<textarea rows={3} maxLength={1400} aria-label={f.label} disabled={inactive} value={current} onChange={e=>set(f.id,e.target.value)} onBlur={e=>queueOnBlur(f.id,e)}/>}
     {menu.mode==='catalog'&&menu.groups.map(group=>{
@@ -384,6 +383,13 @@ export default function Portal({screen}:{screen:Screen}){
      </fieldset>;
     })}
     {!!previous.length&&<fieldset className="pc-bites"><legend>Choix précédents, hors carte actuelle</legend><div className="pc-checks">{previous.map(item=><label key={item}><input type="checkbox" checked disabled={inactive} onChange={()=>toggle(item,false)}/>{item}</label>)}</div></fieldset>}
+   </>;
+   return <div key={f.id} className="pc-field full pc-cocktail">
+    <h3>{f.label} {locked&&<span className="pc-lock">Verrouillé</span>}</h3>
+    {f.id==='station'&&menu.mode==='catalog'?<>
+     <details className="pc-bites"><summary>Choisir les animations {selected.length>0&&('('+selected.length+' sélectionnée'+(selected.length===1?'':'s')+')')}</summary>{options}</details>
+     {!!selected.length&&<p className="pc-cocktail-note">{selected.join(' · ')}</p>}
+    </>:options}
     {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
    </div>;
   }

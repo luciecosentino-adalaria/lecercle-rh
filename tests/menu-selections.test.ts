@@ -62,3 +62,18 @@ test('une dégustation propose les menus de toutes les cartes sans limite de for
  assert(allowedMenuSelection('dessert','','Pièce montée de choux et nougatine\nAnanas rôti et flambé au brasero','',false,true));
  assert(!allowedMenuSelection('dessert','','Invention hors carte','',false,true));
 });
+
+test('les animations reprennent la bonne carte et la dotation selon la formule',()=>{
+ assert(items('station','Osmose').includes('Bar à pâtes dans la meule'));
+ assert(!items('station','Osmose').includes('Bar à hot-dogs'));
+ assert(items('station','Bars à Food').includes('Bar à hot-dogs'));
+ assert(items('station','Flora').includes('Bar à gnocchis'));
+ assert(!items('station','Flora').includes('Bar à jambon'));
+ assert(items('station','Brasero Premium').includes('Poulpe'));
+ assert.equal(menuSelectionFor('station','Brunch Banquet').mode,'none');
+ assert.equal(menuSelectionFor('station','Infini').mode,'free');
+ assert(allowedMenuSelection('station','Osmose','bar a sushi\nBar à œuf parfait','bar a sushi'));
+ assert(!allowedMenuSelection('station','Flora','Bar à jambon',''));
+ const symbiose=menuSelectionFor('station','Symbiose');
+ assert.equal(symbiose.mode==='catalog'?symbiose.groups[0].limit:null,2);
+});
