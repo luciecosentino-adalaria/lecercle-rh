@@ -15,7 +15,7 @@ export function buildReceptionMenu(d:Snapshot):ReceptionMenu{
   {title:'Mise en bouche',items:items(v.optionalAmuse)},
   {title:'Entrée',items:items(v.starter,v.optionalStarter)},
   {title:'Plat',items:items(v.main,v.sides)},
-  {title:'Fromage',items:items(v.cheese)},
+  {title:'Fromage',items:items(v.cheese,v.veganCheese==='Oui'?'Fauxmage végan':undefined)},
   {title:'Dessert',items:dessertItems},
   {title:'Brunch',items:items(v.brunch)},
  ];

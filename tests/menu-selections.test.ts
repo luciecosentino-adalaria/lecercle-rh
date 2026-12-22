@@ -18,8 +18,11 @@ test('la formule signée détermine plats, garnitures et desserts sans remplir l
  assert(!items('main','Brasero Starter').includes('Côte de bœuf au brasero'));
  assert(items('sides','Osmose').includes('Légumes rôtis de saison'));
  assert(items('sides','Brasero Starter').includes('Ratatouille'));
- assert.equal(menuSelectionFor('sides','Symbiose').mode,'none');
- assert.equal(menuSelectionFor('sides','Flora').mode,'free');
+ for(const formula of ['Symbiose','Flora','Gaïa','Eden','Fusion','Brasero Starter','Sur mesure',''])assert.deepEqual(items('sides',formula),items('sides','Osmose'));
+ assert.equal(items('sides','Osmose').length,9);
+ assert(allowedMenuSelection('sides','Gaïa','Ratatouille\nRiz délicatement étuvé',''));
+ assert(allowedMenuSelection('sides','Osmose','Ancienne garniture','Ancienne garniture'));
+ assert(allowedMenuSelection('sides','Sur mesure','Courge rôtie','',true));
  assert(items('dessert','Osmose').includes('Pièce montée de choux et nougatine'));
  assert(items('dessert','Brasero Starter').includes('Ananas rôti et flambé au brasero'));
  assert(!items('dessert','Osmose').includes('Ananas rôti et flambé au brasero'));

@@ -219,3 +219,9 @@
 .pc-child-rows li .pc-actions{display:inline-flex;margin:0 0 0 6px;gap:7px;flex-wrap:wrap}
 
 .pc-checks > .pc-check-separate{grid-column:1/-1}
+
+.pc-lemonade-row{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,max-content) max-content;justify-content:start;align-items:start;gap:4px clamp(8px,2vw,20px)}
+.pc-lemonade-row > label:first-child{min-width:0;overflow-wrap:anywhere}
+.pc-lemonade-row > .pc-inline{grid-column:2}
+.pc-lemonade-row .pc-lemonade-variant{display:flex;align-items:flex-start;gap:7px;white-space:nowrap;font-size:13px}
+.pc-lemonade-variant input{width:auto;accent-color:#755124;margin-top:3px}

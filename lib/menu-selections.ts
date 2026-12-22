@@ -27,7 +27,8 @@ const brasero={
 } as const;
 const flora=['Roulé fleuri de courgette','Mini-tatins d’oignons','Patates douces confites panées au sésame noir','Maki de concombre, vinaigrette mousse au citron','Mini-burgers véganes','Crème de petits pois aux herbes, œuf parfait et sarrasin kasha soufflé','Risotto de saison','Pad thaï végan','Mini-hot-dogs végétariens','Bourguignon de champignons'];
 const vegetal=['Trio de ravioles véganes, sauce aux herbes','Tataki de patates douces panées au sésame noir','Crémeux à la truffe, œuf parfait et fricassée de champignons de saison'];
-const classicSides=['Haricots verts en persillade légère','Riz délicatement étuvé','Légumes rôtis de saison','Écrasé de pomme de terre truffé','Écrasé de pomme de terre à l’huile d’olive','Écrasé de patate douce'];
+// Garnitures des deux listes Traiteur (Signature et Brasero), partagées entre les formules.
+const commonSides=['Haricots verts en persillade légère','Riz délicatement étuvé','Légumes rôtis de saison','Écrasé de pomme de terre truffé','Écrasé de pomme de terre à l’huile d’olive','Écrasé de patate douce','Ratatouille','Pommes de terre grenailles','Légumes grillés'];
 // Plaquette Traiteur, p. 6, 10, 14 et 16. Les granités du trou normand sont à part.
 export const starterOptions=[
  'Pissaladière','Tartare de truite, citron caviar','Tarte tatin de légumes de saison','Carpaccio de tomate et burrata, pesto et pignons',
@@ -81,12 +82,16 @@ export const isMenuSelectionField=(id:string):id is MenuSelectionField=>Object.h
 export const selectionLines=(value:string)=>[...new Set(value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
 
 const tastingFormulas=[...Object.keys(classic),...Object.keys(brasero),'Flora','Gaïa','Eden','Welcome Party','Bars à Food'];
-const tastingMenuFields=new Set<MenuSelectionField>(['main','sides','dessert']);
+const tastingMenuFields=new Set<MenuSelectionField>(['main','dessert']);
 export function menuSelectionFor(id:MenuSelectionField,formula:string,custom=false,tasting=false):MenuSelection {
  if(id==='optionalStarter')return catalog(group('Toutes les entrées de la plaquette',starterOptions));
  if(id==='optionalAmuse')return catalog(group('Toutes les mises en bouche de la plaquette',amuseOptions));
  if(id==='cocktailSoftChoices')return catalog(group('Boissons sans alcool au cocktail',['Eau plate','Eau gazeuse','Coca','Coca zéro','Jus de fruits','Ice Tea','Autres']));
  if(id==='drinkOptions')return catalog(group('Boissons',[...extras,...(formula==='Welcome Party'?['Bar à rosé','Bar à Spritz']:formula.startsWith('Brunch')?['Bar à rosé']:[])]));
+ if(id==='sides'){
+  const limit=tasting||custom?undefined:['Osmose','Flora'].includes(formula)?2:Object.hasOwn(brasero,formula)?1:undefined;
+  return catalog(group('Accompagnements',commonSides,limit));
+ }
  if(id==='station')return animationsFor(formula,custom,tasting);
  if(tasting&&tastingMenuFields.has(id)){
   const items=[...new Set(tastingFormulas.flatMap(option=>{const card=menuSelectionFor(id,option);return card.mode==='catalog'?card.groups.flatMap(section=>section.items):[];}))];
@@ -107,11 +112,6 @@ export function menuSelectionFor(id:MenuSelectionField,formula:string,custom=fal
    if(grill)return catalog(group('Au brasero',grill.items),group('Alternative classique',classic[grill.tier]));
    if(veg)return catalog(group(formula==='Flora'?'Buffet végétal':'Repas végétal à l’assiette',formula==='Flora'?flora:vegetal,1));
    return none('Pas de plat séparé dans cette formule. Les stands ou pièces restent dans leur rubrique.');
-  case 'sides':
-   if(formula==='Osmose')return catalog(group('Accompagnements de la formule',classicSides,2));
-   if(grill)return catalog(group('Accompagnements du brasero',['Ratatouille','Pommes de terre grenailles','Légumes grillés'],1));
-   if(formula==='Flora')return free('Deux accompagnements sont prévus. La carte ne les détaille pas : indiquez ceux convenus au devis.');
-   return none('La formule ne liste pas de garniture distincte à choisir.');
   case 'dessert':
    if(grill)return catalog(group('Dessert du brasero',['Ananas rôti et flambé au brasero','Brioche perdue, caramel au beurre salé',chouxDessert],1),group('Sur devis',['Number cake','Pièce montée en macarons']));
    if(reception)return catalog(group('Dessert prévu dans la formule',[chouxDessert]),group('Alternatives et options · si prévues au devis',veg?[...desserts,'Wedding cake végan vanille et fruits rouges','Wedding cake végan abricot et romarin']:desserts));
@@ -132,7 +132,7 @@ export function menuSelectionFor(id:MenuSelectionField,formula:string,custom=fal
 // conservée ou retirée (par exemple quand la formule change), jamais réintroduite hors carte.
 export function allowedMenuSelection(id:MenuSelectionField,formula:string,value:string,previous:string,custom=false,tasting=false){
  const menu=menuSelectionFor(id,formula,custom,tasting);
- if(menu.mode==='free')return true;
+ if(menu.mode==='free'||(id==='sides'&&(custom||['Sur mesure','Infini'].includes(formula))))return true;
  const allowed=new Set(selectionLines(previous));
  if(menu.mode==='catalog')for(const section of menu.groups)for(const item of section.items)allowed.add(item);
  return selectionLines(value).every(item=>allowed.has(item));
