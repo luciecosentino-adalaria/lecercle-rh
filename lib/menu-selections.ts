@@ -1,4 +1,4 @@
-import {chouxDessert} from './book-details.ts';
+import {chouxDessert,dessertBar,entremetsDessert} from './book-details.ts';
 
 // Source : plaquette Traiteur 2026–2027 du Cercle, p. 5–8, 11, 13–16 et 19–27.
 // Les suppléments restent soumis au devis ; aucune tarification n'est calculée ici.
@@ -40,7 +40,7 @@ export const starterOptions=[
  'Cheesecake salé au melon et aux herbes (végétarien)',
 ] as const;
 export const amuseOptions=['Œuf parfait truffé','Raviole du moment','Granité tomate-basilic'] as const;
-const desserts=['Wedding cake','Nude cake','Pièce montée en macarons','Bar à desserts : un entremets et deux desserts individuels','Candy Bar'];
+const desserts=['Wedding cake','Nude cake','Pièce montée en macarons',entremetsDessert,dessertBar,'Candy Bar'];
 const teas=['Pêche','Citron','Pamplemousse','Violette','Vanille','Pastèque','Passion'].map(x=>'Thé glacé · '+x);
 const wineCocktails=['Vin blanc, sureau et mûres','Vin rosé, hibiscus','Sangria maison','Vin chaud'];
 const extraFountains=[
@@ -130,7 +130,7 @@ export function menuSelectionFor(id:MenuSelectionField,formula:string,custom=fal
    if(veg)return catalog(group(formula==='Flora'?'Buffet végétal':'Repas végétal à l’assiette',formula==='Flora'?flora:vegetal,1));
    return none('Pas de plat séparé dans cette formule. Les stands ou pièces restent dans leur rubrique.');
   case 'dessert':
-   if(grill)return catalog(group('Dessert du brasero',['Ananas rôti et flambé au brasero','Brioche perdue, caramel au beurre salé',chouxDessert],1),group('Sur devis',['Number cake','Pièce montée en macarons']));
+   if(grill)return catalog(group('Dessert du brasero',['Ananas rôti et flambé au brasero','Brioche perdue, caramel au beurre salé',chouxDessert],1),group('Sur devis',['Number cake','Pièce montée en macarons',entremetsDessert]));
    if(reception)return catalog(group('Dessert prévu dans la formule',[chouxDessert]),group('Alternatives et options · si prévues au devis',veg?[...desserts,'Wedding cake végan vanille et fruits rouges','Wedding cake végan abricot et romarin']:desserts));
    if(formula==='Welcome Party')return catalog(group('Show sucré',['Bar à gaufres','Bar à macarons'],1),group('Options · si prévues au devis',['Bar à glaces et fruits frais','Candy Bar']));
    if(formula==='Bars à Food')return catalog(group('Bar sucré',['Bar à macarons','Bar à gaufres','Bar à pancakes','Bar à bonbons','Bar à glaces et fruits frais']));

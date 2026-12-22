@@ -38,6 +38,7 @@ export function optionPrice(field:string,formula:string,item?:string,group?:stri
   if(item==='Bar à glaces et fruits frais'&&formula==='Welcome Party')return perPerson(5);
  }
  if(field==='dessert'&&item){
+  if(item==='Entremets')return quotation;
   if(item==='Candy Bar')return perPerson(5);
   if(item==='Bar à glaces et fruits frais'&&formula==='Welcome Party')return perPerson(5);
   if(item.startsWith('Bar à desserts :'))return perPerson(12);

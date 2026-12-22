@@ -125,3 +125,15 @@ test('les arômes des macarons sont enregistrés séparément des choux et masqu
  assert.doesNotMatch(JSON.stringify(buildClientInterview(changed)),/Citron et chocolat/);
  assert.throws(()=>act(state,{type:'edit',fields:{dessert:chouxDessert,macaronFlavours:'Vanille'}},lead),/option/);
 });
+
+test('l’entremets simple a son commentaire, distinct du bar à desserts',()=>{
+ const state=act(fixture(),{type:'edit',fields:{dessert:'Entremets',entremetsNotes:'Format rectangulaire'}},lead);
+ const d=state.catering![0];
+ assert.equal(d.values.entremetsNotes,'Format rectangulaire');
+ assert.match(String(roadbookModelFields(d,new Date('2026-12-22')).f_gateau),/Commentaire pour l’entremets : Format rectangulaire/);
+ const dessertBar='Bar à desserts : un entremets et deux desserts individuels';
+ const changed=act(state,{type:'edit',fields:{dessert:dessertBar}},lead).catering![0];
+ assert.equal(changed.values.entremetsNotes,'Format rectangulaire');
+ assert.doesNotMatch(JSON.stringify(buildClientInterview(changed)),/Format rectangulaire/);
+ assert.throws(()=>act(state,{type:'edit',fields:{dessert:dessertBar,entremetsNotes:'Citron'}},lead),/option/);
+});
