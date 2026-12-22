@@ -6,12 +6,13 @@ export const serviceChoiceOptions:Partial<Record<string,readonly string[]>>={
  cocktailChampagne:['Non','Champagne','Crémant','Prosecco','Autre'],
  dessertChampagne:['Non','Champagne','Crémant','Prosecco','Autre'],
  dinnerWineSupplier:['Le Cercle','Les mariés'], dinnerWaterSupplier:['Le Cercle','Les mariés'],
+ welcomeLemonadeStyle:['Classique','Version limonade'],cocktailLemonadeStyle:['Classique','Version limonade'],
  nightBar:['Oui','Non'], nightService:['Autonome','Serveur'], nightAlcoholSupplier:['Les mariés','Le Cercle'],
 };
 export const serviceSections=[
  {title:'Formule du devis',ids:['formula','customTitle','customDetails']},
- {title:'Welcomer · accueil',ids:['welcomeFountains','welcomeTeaFlavour','welcomeOther']},
- {title:'Cocktail',ids:['bites','extraBitesEnabled','extraBites','doubledBitesEnabled','doubledBites','station','cocktailWine','wineColours','cocktailWineProvided','soft','cocktailSoftProvided','wine','extraFountains','drinkOptions','cocktailChampagne','cocktailChampagneOther']},
+ {title:'Welcomer · accueil',ids:['welcomeFountains','welcomeLemonadeStyle','welcomeTeaFlavour','welcomeOther']},
+ {title:'Cocktail',ids:['bites','extraBitesEnabled','extraBites','doubledBitesEnabled','doubledBites','station','cocktailWine','wineColours','cocktailWineProvided','soft','cocktailSoftProvided','wine','extraFountains','cocktailLemonadeStyle','drinkOptions','cocktailChampagne','cocktailChampagneOther']},
  {title:'Repas',ids:['starter','main','sides','childMenuCount','childMenuDetails','vegetarianMenuCount','veganMenuCount','allergyGuestCount','dinnerWine','dinnerWineSupplier','dinnerWineColours','dinnerWater','dinnerWaterSupplier']},
  {title:'Fromage',ids:['cheese','cheeseWine']},
  {title:'Dessert',ids:['dessertByCouple','dessert','dessertFlavour','chouxFlavours','dessertChampagne','dessertChampagneOther']},
@@ -20,7 +21,7 @@ export const serviceSections=[
 ] as const;
 export const serviceFields=serviceSections.flatMap(s=>[...s.ids]);
 export const serviceDependencies:Record<string,string[]>={
- welcomeTeaFlavour:['welcomeFountains'],extraBites:['extraBitesEnabled'],
+ welcomeTeaFlavour:['welcomeFountains'],welcomeLemonadeStyle:['welcomeFountains'],cocktailLemonadeStyle:['soft','extraFountains'],extraBites:['extraBitesEnabled'],
  doubledBites:['doubledBitesEnabled','extraBitesEnabled','extraBites','bites'],
  wineColours:['cocktailWine'],cocktailWineProvided:['cocktailWine'],cocktailChampagneOther:['cocktailChampagne'],
  dinnerWineSupplier:['dinnerWine'],dinnerWineColours:['dinnerWine'],dinnerWaterSupplier:['dinnerWater'],
@@ -28,8 +29,12 @@ export const serviceDependencies:Record<string,string[]>={
 };
 export const chopLines=(value='')=>[...new Set(value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
 
+// Keep former labels (for example « jarre citronnade ») usable without rewriting records.
+const hasLemonade=(value:string|undefined)=>chopLines(value).some(line=>/^(?:(?:fontaine|jarre)(?: de)?\s+)?citronnades?\b/i.test(line));
 export function serviceFieldVisible(field:string,v:Record<string,string>){
  switch(field){
+  case 'welcomeLemonadeStyle':return hasLemonade(v.welcomeFountains);
+  case 'cocktailLemonadeStyle':return hasLemonade(v.soft)||hasLemonade(v.extraFountains);
   case 'welcomeTeaFlavour':return chopLines(v.welcomeFountains).includes('Thé glacé');
   case 'extraBites':return v.extraBitesEnabled==='Oui';
   case 'doubledBites':return v.doubledBitesEnabled==='Oui';
