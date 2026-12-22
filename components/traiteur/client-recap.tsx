@@ -25,7 +25,7 @@ export default function ClientRecap({values,names,wedding,starter,referenceTotal
   </section>
   <section><h3><span>03</span> Boissons et restauration</h3>{serviceSections.map(stage=>{
    const recorded=activeServiceValues({...values,chouxFlavours:chouxText(values).replaceAll('\n', ', ')});
-   const keys=[...stage.ids].filter(k=>recorded[k]?.trim());
+   const keys=[...stage.ids].filter(k=>k!=='distinctSpecialMealCount'&&recorded[k]?.trim());
    return keys.length?<div key={stage.title}><h4>{stage.title}</h4><Rows values={recorded} keys={keys}/></div>:null;
   })}</section>
  </div>;

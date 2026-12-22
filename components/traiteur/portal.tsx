@@ -2,6 +2,7 @@
 import {cocktailSelection,serviceChoiceOptions,serviceDependencies,serviceFieldVisible,serviceSections} from '../../lib/event-menu';
 import {isMenuSelectionField,menuSelectionFor,selectionLines} from '../../lib/menu-selections';
 import {bookHours,chouxFlavours,chouxText,isBookStage,isChouxDessert,type GuestFood} from '../../lib/book-details';
+import ChildMenus from './child-menus';
 import GuestFoodEditor from './guest-food';
 import { DossierPayments } from './dossier-payments';
 import PaymentsOverview from './payments-overview';
@@ -21,6 +22,7 @@ import ClientPdfShare from './client-pdf-share';
 import PrestationCalendar from '../prestation-calendar';
 import {parisDay} from '../../lib/prestation-calendar';
 import {dossierSearchTerms,matchesDossierSearch,dossierCalendarDates,dossierCalendarMonth} from '../../lib/prestation-search';
+import {fountainText,quantityForPiece,serviceQuantities} from '../../lib/service-quantities';
 import {RoadbookAutosave} from '../../lib/roadbook-autosave';
 import './portal.css';
 type Screen='team'|'admin'|'client';
@@ -70,8 +72,8 @@ export default function Portal({screen}:{screen:Screen}){
  const [kind,setKind]=useState('Mariage'),[choice,setChoice]=useState(''),[mode,setMode]=useState('standard'),[formula,setFormula]=useState('À définir');
  const brochure=kind==='Dégustation'?'Traiteur':brochures[occasions.indexOf(kind)]??choice;
  const {road:roadFields,culinary}=dossierFields(!d?.title,!!d?.custom);
- const menuValues={...d?.values,...changed};
- const mealFields=culinary.filter(f=>(!d?.tasting||f.id!=='formula')&&serviceFieldVisible(f.id,menuValues)&&(f.id!=='chouxFlavours'||isChouxDessert(menuValues.dessert||'')));
+ const menuValues:Record<string,string>={...d?.values,...changed,...(Object.hasOwn(changed,'drinkOptions')?{cocktailSoftProvided:''}:{})};
+ const mealFields=culinary.filter(f=>!['childMenuCount','childMenuDetails'].includes(f.id)&&(f.id!=='distinctSpecialMealCount'||screen!=='client')&&(!d?.tasting||f.id!=='formula')&&serviceFieldVisible(f.id,menuValues)&&(f.id!=='chouxFlavours'||isChouxDessert(menuValues.dessert||'')));
  const showStarterTime=!!d&&!d.tasting&&(screen==='client'&&d.starterIncluded||starterPlanned(menuValues,d.planningSource?.formula));
  const roadExtras=screen!=='client'&&d&&!d.tasting&&!d.laboBirthday?clientExtraGuests(menuValues,d.guestSource?.total):[];
  const road=roadFields.filter(f=>!['starterTime','starterTimeEnd'].includes(f.id)||showStarterTime);
@@ -109,6 +111,8 @@ export default function Portal({screen}:{screen:Screen}){
  const filteredCases=cases.filter(x=>(searchingCalendar||filter==='Tous'||queue(x)===filter)&&matchesDossierSearch(x,terms,df));
  const dossierResults=<div className="pc-list pc-dossiers-list">{filteredCases.map(x=><button type="button" key={x.id} onClick={()=>open(x.id,searchingCalendar?dossierCalendarMonth(x):undefined)} aria-controls="pc-dossier-pane" aria-pressed={x.id===d?.id}><div><strong>{dossierTitle(x)}</strong><small>{df(x.values.date)} · {x.values.place}</small></div>{canCreate?<small>{queue(x)}{x.staffingAlerts?.length?' · Équipe à vérifier':''}</small>:x.laboBirthday?<span className="pc-status">Atelier anniversaire</span>:<Status status={x.stage} tasting={x.tasting}/>}</button>)}</div>;
  const pieces=d?soldPieces(d.values):[];
+ const calc=d?serviceQuantities(d.values,d.guestSource?.total):undefined;
+ const hints=new Map(pieces.map(piece=>[piece.id,calc&&d?quantityForPiece(piece,d.values,calc):undefined]));
  const savedPlan=withPieceIds(pieces,d?.productionPlan??[]);
  const currentPieceIds=new Set(pieces.map(piece=>piece.id));
  const uncovered=piecesWithoutFiche(pieces,savedPlan);
@@ -116,7 +120,7 @@ export default function Portal({screen}:{screen:Screen}){
  const defaults=uncovered.filter(piece=>!savedPlan.some(line=>line.pieceId===piece.id)).map(piece=>({
   pieceId:piece.id,purchased:undefined,label:piece.label.slice(0,160),
   recipe:activeFiche(suggestedFiche(piece,data?.pieceRecipes))?.id,
-  unit:piece.field==='bites'?'pièces':'',quantity:undefined,plannedDate:undefined
+  unit:hints.get(piece.id)?.unit??(piece.field==='bites'?'pièces':''),quantity:(hints.get(piece.id)?.quantity||undefined),plannedDate:undefined
  }));
  const plan=[...savedPlan,...defaults];
  const planRows=Math.min(80,Math.max(prodRows,plan.length+1));
@@ -324,6 +328,10 @@ export default function Portal({screen}:{screen:Screen}){
   const locked=d.locks.includes(f.id);
   const fixed=Boolean(d.linkedEventId&&['date','place'].includes(f.id)&&!(f.id==='place'&&administrator&&d.planningSource&&!d.values.place));
   const inactive=actionBusy||fixed||d.status!=='draft'||!writeAllowed||(locked&&!administrator);
+  if(f.id==='childMenus')return <div key={f.id} className="pc-wide">
+   <ChildMenus key={d.id} value={current} oldCount={d.values.childMenuCount} oldNote={d.values.childMenuDetails} disabled={inactive} onChange={value=>{set(f.id,value);queueRoadbook([f.id]);}}/>
+   {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller les menus enfants':'Verrouiller les menus enfants'}</button>}
+  </div>;
   if(f.id==='dessertByCouple'&&!administrator)return current==='Oui'?<p key={f.id} className="pc-wide">{f.label}</p>:null;
   if(f.kind==='choice'){
    const choices=serviceChoiceOptions[f.id]||[];
@@ -335,7 +343,7 @@ export default function Portal({screen}:{screen:Screen}){
    </div>;
   }
   if(f.kind==='checkbox')return <div key={f.id} className="pc-field full">
-   <label className="pc-confirm-contract"><input type="checkbox" checked={current==='Oui'} disabled={inactive} onChange={e=>{set(f.id,e.target.checked?'Oui':'');if(['dessertByCouple','cocktailWineProvided','cocktailSoftProvided'].includes(f.id))queueRoadbook([f.id,...(serviceDependencies[f.id]??[])]);}} onBlur={e=>queueOnBlur(f.id,e)}/> {f.label}{locked&&<span className="pc-lock">Verrouillé</span>}</label>
+   <label className="pc-confirm-contract"><input type="checkbox" checked={current==='Oui'} disabled={inactive} onChange={e=>{set(f.id,e.target.checked?'Oui':'');if(['dessertByCouple','cocktailWineProvided'].includes(f.id))queueRoadbook([f.id,...(serviceDependencies[f.id]??[])]);}} onBlur={e=>queueOnBlur(f.id,e)}/> {f.label}{locked&&<span className="pc-lock">Verrouillé</span>}</label>
    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
   </div>;
   if(f.id==='chouxFlavours'){
@@ -417,9 +425,10 @@ export default function Portal({screen}:{screen:Screen}){
    {f.kind==='long'?<textarea id={'f-'+f.id} disabled={inactive} rows={3} maxLength={1400} value={current} onChange={e=>set(f.id,e.target.value)} onBlur={e=>queueOnBlur(f.id,e)}/>
    :f.kind==='menu'?<select id={'f-'+f.id} disabled={inactive} value={current||'À définir'} onChange={e=>set(f.id,e.target.value)} onBlur={e=>queueOnBlur(f.id,e)}>{offers(d.brochure).map(s=><option key={s}>{s}</option>)}</select>
    :<><input id={'f-'+f.id} aria-label={shortLabel?f.label+(!f.id.endsWith('End')?' · début':''):undefined} type={f.kind} min={f.kind==='number'?0:undefined} max={f.kind==='number'?2000:undefined} disabled={inactive} value={current} required={f.required&&!inactive} maxLength={230}
-      aria-describedby={f.id==='allergyGuestCount'?'book-allergy-count-help':undefined} placeholder={f.id==='childMenuDetails'?'Ex. 4 burgers et 2 fish & chips':undefined}
+      aria-describedby={f.id==='allergyGuestCount'?'book-allergy-count-help':undefined}
       list={d.values.formula==='Osmose'&&suggestions[f.id]?'options-'+f.id:undefined} onChange={e=>set(f.id,e.target.value)} onBlur={e=>queueOnBlur(f.id,e)}/>
       {d.values.formula==='Osmose'&&suggestions[f.id]&&<datalist id={'options-'+f.id}>{suggestions[f.id].map(x=><option key={x} value={x}/>)}</datalist>}</>}
+   {f.id==='distinctSpecialMealCount'&&<small>Compter seulement les repas qui remplacent un plat adulte ou prestataire. Saisir 0 si aucun.</small>}
    {f.id==='allergyGuestCount'&&<small id="book-allergy-count-help">Compter chaque personne une seule fois, même si elle a plusieurs allergies ou un menu végé.</small>}
    {administrator&&!fixed&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
    {screen==='client'&&!fixed&&locked&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>setProposal(proposal===f.id?null:f.id)}>Proposer une modification</button>}
@@ -611,13 +620,21 @@ export default function Portal({screen}:{screen:Screen}){
        {(()=>{const values=d.values;const entered=Number(values.adults||0)+Number(values.children||0)+Number(values.providers||0);const t=d.staffingNeeds??staffingTargets(entered||d.guestSource?.total);return <p className="pc-note"><strong>Équipe à prévoir : </strong>{t.chefs} en cuisine · {t.serveurs??'à préciser'} en service · {t.maitreHotel} maître(s) d’hôtel · {t.chauffeurs??0} chauffeur(s)</p>})()}
        {!!d.staffingAlerts?.length&&<div className="pc-alert"><strong>Besoins d’équipe à arbitrer</strong><ul>{d.staffingAlerts.map(x=><li key={x.date+'-'+x.role}>{df(x.date)} · {x.role} : {x.remaining} places préservées pour {x.needed} nécessaires (missions manuelles ou inscriptions existantes).</li>)}</ul></div>}
        {d.planToReview&&<p className="pc-alert">Le dossier a changé. Vérifie les lignes et enregistre à nouveau le plan.</p>}
+       <h3>Quantités selon la plaquette</h3>
+       {calc&&<div className="pc-note">
+        {calc.cocktailAdults!==undefined&&pieces.some(p=>p.field==='bites')&&<p>Cocktail : {calc.cocktailAdults} par pièce, {calc.cocktailAdults*2} pour chaque pièce doublée.</p>}
+        {calc.standardMeals!==undefined&&d.values.main&&<p>Repas : {calc.standardMeals} portions standard au total, après retrait de {calc.specialMeals} repas de remplacement.</p>}
+        {!!calc.fountains.length&&<ul>{calc.fountains.map(f=><li key={f.field+':'+f.label}>{f.stage==='welcome'?'Welcome':'Cocktail'} · {f.label} : {fountainText(f.quantity)}</li>)}</ul>}
+        {!!calc.warnings.length&&<ul>{calc.warnings.map(w=><li key={w}>{w}</li>)}</ul>}
+       </div>}
        <h3>Lignes prévues au Labo</h3>
        {!!pieces.length&&<details open={!!uncovered.length}><summary>Couverture du menu · {pieces.length-uncovered.length}/{pieces.length} pièces vérifiées dans le plan</summary>
         <ul>{pieces.map(piece=>{
+         const autoHint=hints.get(piece.id);
          const saved=savedPlan.find(line=>line.pieceId===piece.id&&line.recipe&&line.catalogVersion);
          const suggestion=activeFiche(suggestedFiche(piece,data?.pieceRecipes));
          const ficheId=saved?.recipe??suggestion?.id;
-         return <li key={piece.id}><strong>{piece.label}{piece.doubled?' · quantité à doubler':''}</strong> · {piece.section} · {saved?(saved.purchased?'Fiche liée · achat':'Fiche liée au plan'):suggestion?'Fiche suggérée, à confirmer':'Correspondance à renseigner'}
+         return <li key={piece.id}><strong>{piece.label}{piece.doubled?' · quantité à doubler':''}</strong> · {piece.section}{autoHint&&<> · Repère plaquette : {autoHint.quantity} {autoHint.unit}</>} · {saved?(saved.purchased?'Fiche liée · achat':'Fiche liée au plan'):suggestion?'Fiche suggérée, à confirmer':'Correspondance à renseigner'}
           {ficheId&&<> · <a target="_blank" rel="noreferrer" href={'/fiches-equipe?id='+ficheId+'&version='+(saved?.catalogVersion??catalog.version)}>Ouvrir la fiche</a></>}
          </li>;
         })}</ul>
@@ -629,7 +646,7 @@ export default function Portal({screen}:{screen:Screen}){
          <button disabled={busy||pending||prodDirty||!catalog.version}>Enregistrer la correspondance</button>
         </form>
        </details>}
-       <p>Associe chaque pièce à sa fiche et renseigne les quantités vérifiées. Indique une préparation par ligne dans les champs libres du menu. La validation envoie le plan au Labo.</p>
+       <p>Associe chaque pièce à sa fiche. Les quantités calculées sont proposées pour les nouvelles lignes ; les quantités déjà enregistrées ne sont pas remplacées. Indique une préparation par ligne dans les champs libres du menu. La validation envoie le plan au Labo.</p>
        <form key={d.id+'-production-'+d.rev+'-'+catalog.version} onChange={()=>setProdDirty(true)} onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const lines=Array.from({length:planRows},(_,i)=>({pieceId:String(f.get('piece'+i)||''),purchased:f.get('purchase'+i)==='on',recipe:String(f.get('recipe'+i)||''),catalogVersion:catalog.version,label:String(f.get('label'+i)||'').trim(),unit:String(f.get('unit'+i)||'').trim(),quantity:Number(f.get('qty'+i)||0),plannedDate:String(f.get('date'+i)||'')})).filter(r=>r.purchased||r.recipe||r.label||r.unit||r.quantity||r.plannedDate);if(await mutate({type:'save-production-plan',lines},'Lignes prévues enregistrées, pas encore envoyées au Labo.'))setProdDirty(false);}}>
         {Array.from({length:planRows},(_,i)=><div className="pc-grid pc-prod-row" key={i}>{plan[i]?.pieceId&&currentPieceIds.has(plan[i].pieceId!)&&<input type="hidden" name={'piece'+i} value={plan[i].pieceId}/>}{plan[i]?.pieceId&&!currentPieceIds.has(plan[i].pieceId!)&&<p className="pc-alert pc-wide">Ce choix a été retiré du menu. Efface la ligne si cette préparation est annulée.</p>}<label className="pc-wide">Fiche technique {i+1}<select name={'recipe'+i} defaultValue={plan[i]?.recipe||''}><option value="">Choisir la fiche…</option>{catalog.items.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select>{plan[i]?.recipe&&<a href={'/fiches-equipe?id='+plan[i]?.recipe+'&version='+catalog.version} target="_blank" rel="noreferrer">Vérifier la fiche</a>}</label><label>Produit {i+1}<input name={'label'+i} maxLength={160} defaultValue={plan[i]?.label}/></label><label>Quantité<input name={'qty'+i} type="number" min="0.001" max="99999" step="any" defaultValue={plan[i]?.quantity}/></label><label>Unité<input name={'unit'+i} maxLength={32} placeholder="pièces, kg…" defaultValue={plan[i]?.unit}/></label><label className="pc-confirm-contract pc-wide"><input type="checkbox" name={'purchase'+i} defaultChecked={plan[i]?.purchased}/>Produit acheté prêt à servir · garder la fiche, sans préparation au labo</label><label>Date de production (facultative)<input name={'date'+i} type="date" defaultValue={plan[i]?.plannedDate}/></label></div>)}
         <div className="pc-actions"><button type="button" disabled={planRows>=80} onClick={()=>setProdRows(n=>Math.max(n,plan.length+1)+1)}>Ajouter une ligne</button><button type="submit" disabled={busy}>Enregistrer les lignes prévues</button></div>

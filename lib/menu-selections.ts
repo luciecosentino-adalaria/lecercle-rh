@@ -73,6 +73,7 @@ const tastingFormulas=[...Object.keys(classic),...Object.keys(brasero),'Flora','
 const tastingMenuFields=new Set<MenuSelectionField>(['main','sides','dessert']);
 export function menuSelectionFor(id:MenuSelectionField,formula:string,custom=false,tasting=false):MenuSelection {
  if(id==='cocktailSoftChoices')return catalog(group('Boissons sans alcool au cocktail',['Eau plate','Eau gazeuse','Coca','Coca zéro','Jus de fruits','Ice Tea','Autres']));
+ if(id==='drinkOptions')return catalog(group('Boissons',[...extras,...(formula==='Welcome Party'?['Bar à rosé','Bar à Spritz']:formula.startsWith('Brunch')?['Bar à rosé']:[])]));
  if(id==='station')return animationsFor(formula,custom,tasting);
  if(tasting&&tastingMenuFields.has(id)){
   const items=[...new Set(tastingFormulas.flatMap(option=>{const card=menuSelectionFor(id,option);return card.mode==='catalog'?card.groups.flatMap(section=>section.items):[];}))];
@@ -111,7 +112,6 @@ export function menuSelectionFor(id:MenuSelectionField,formula:string,custom=fal
    if(formula.startsWith('Brunch'))return catalog(group('Boissons du brunch',['Café','Thé']));
    return reception?catalog(group('Fontaine sans alcool · cocktail d’honneur',['Citronnade','Pamplemoussade',...teas],1)):none('Pas de boisson incluse à cocher dans cette rubrique.');
   case 'extraFountains':return {mode:'catalog',groups:extraFountains};
-  case 'drinkOptions':return catalog(group('Boissons',[...extras,...(formula==='Welcome Party'?['Bar à rosé','Bar à Spritz']:formula.startsWith('Brunch')?['Bar à rosé']:[])]));
  }
 }
 
