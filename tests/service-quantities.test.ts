@@ -4,7 +4,7 @@ import {serviceQuantities,quantityForPiece,serviceQuantitySummary} from '../lib/
 import {soldPieces} from '../lib/pieces-production.ts';
 
 test('le calcul suit les effectifs du temps fort et se répercute sur les pièces doublées',()=>{
- const values={adults:'40',children:'7',providers:'3',part0:'49',part1:'51',cocktailAdultCount:'42',
+ const values={adults:'40',children:'7',providers:'3',part0:'0',part1:'1',cocktailAdultCount:'42',
   welcomeFountains:'Citronnade\nThé glacé',wine:'Sangria maison',soft:'Thé glacé · Pêche',
   extraFountains:'Fontaine de Spritz',bites:'Mini pissaladière\nChoux fromager',
   doubledBitesEnabled:'Oui',doubledBites:'Mini pissaladière',
@@ -19,7 +19,7 @@ test('le calcul suit les effectifs du temps fort et se répercute sur les pièce
 });
 
 test('pas de doublon de repas spécial, pas de répartition de plats ou de cocktail inventée',()=>{
- const values={adults:'40',children:'5',providers:'2',part1:'50',bites:'Choux fromager',main:'Dorade\nCanard',allergyGuestCount:'2',veganMenuCount:'2',vegetarianMenuCount:'0'};
+ const values={adults:'40',children:'5',providers:'2',part1:'3',bites:'Choux fromager',main:'Dorade\nCanard',allergyGuestCount:'2',veganMenuCount:'2',vegetarianMenuCount:'0'};
  let c=serviceQuantities(values);
  assert.equal(c.specialMeals,undefined);assert.equal(c.standardMeals,undefined);assert.equal(c.cocktailAdults,undefined);
  assert(c.warnings.some(w=>w.includes('sans doublon')));
@@ -37,4 +37,17 @@ test('les quantités ne sortent pas de simples boissons hors fontaine ni d’un 
  assert.deepEqual(c.fountains.map(x=>[x.label,x.quantity]),[['Citronnade',2],['Fontaine de Spritz',2]]);
  assert.deepEqual(serviceQuantities(values).fountains,[]);
  assert.equal(serviceQuantities({adults:'10',children:'0',providers:'2',main:'Dorade',vegetarianMenuCount:'0',veganMenuCount:'0',allergyGuestCount:'0'}).standardMeals,12);
+});
+
+test('les champs de l’accueil et du cocktail ajoutent des personnes au repas de référence',()=>{
+ const values={adults:'80',children:'10',providers:'0',part3:'90',part0:'12',part1:'22',bites:'Mini pissaladière',welcomeFountains:'Citronnade',extraFountains:'Fontaine de Spritz'};
+ const c=serviceQuantities(values);
+ assert.equal(c.welcomeGuests,102);assert.equal(c.cocktailGuests,112);
+ assert.deepEqual(c.fountains.map(f=>f.quantity),[5,5]);
+ assert.equal(c.cocktailAdults,undefined);
+ assert.equal(serviceQuantities({...values,cocktailAdultCount:'98'}).cocktailAdults,98);
+ assert.match(serviceQuantitySummary(c,values).welcome,/\+12 convives supplémentaires · 102 au total/);
+ const missing=serviceQuantities({part0:'12',welcomeFountains:'Citronnade'});
+ assert.equal(missing.welcomeGuests,undefined);
+ assert.match(serviceQuantitySummary(missing,{}).welcome,/\+12.*total à confirmer/);
 });

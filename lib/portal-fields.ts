@@ -47,14 +47,15 @@ export const culinary:Field[]=[
  serviceField('veganMenuCount','Menus végans · nombre','number'),
  serviceField('allergyGuestCount','Allergies · nombre de convives','number'),
  serviceField('distinctSpecialMealCount','Repas adultes ou prestataires de remplacement · sans doublon','number'),
- serviceField('cocktailAdultCount','Adultes au cocktail · si différent du total adultes','number'),
+ serviceField('cocktailAdultCount','Adultes au cocktail · total, invités supplémentaires compris','number'),
+ serviceField('veganCheese','Fauxmage','checkbox'),serviceField('veganCheeseCount','Nombre de portions de fauxmage végan','number'),
  serviceField('cheeseWine','Vin servi avec le fromage'),
  serviceField('dessertByCouple','Dessert fourni par les mariés','checkbox'),serviceField('dessertFlavour','Parfum et précisions du dessert','text'),
  serviceField('dessertChampagne','Bulles au dessert'),serviceField('dessertChampagneOther','Autres bulles au dessert','text'),
  serviceField('nightBar','Bar de nuit'),serviceField('nightService','Service du bar de nuit'),serviceField('nightAlcoholSupplier','Qui fournit l’alcool du bar de nuit ?'),
  {id:'diet',label:'Besoins alimentaires (sans préciser de noms)',kind:'long'}, 
 ];
-export const parts:Field[]=['Accueil','Cocktail','Animation','Repas','Dessert','Bar de nuit','Brunch','Petit-déjeuner','Collation','Déjeuner','Livraison','Autre temps fort'].map((label,i)=>({id:'part'+i,label:'Convives · '+label,kind:'number'}));
+export const parts:Field[]=['Accueil','Cocktail','Animation','Repas','Dessert','Bar de nuit','Brunch','Petit-déjeuner','Collation','Déjeuner','Livraison','Autre temps fort'].map((label,i)=>({id:'part'+i,label:(i<2?'Convives supplémentaires · ':'Convives · ')+label,kind:'number'}));
 const boundedRoad=road.flatMap(f=>isBookStage(f.id)?[f,{id:f.id+'End',label:f.label+' · fin',kind:'time' as const}]:[f]);
 road.splice(0,road.length,...boundedRoad,...parts);
 export const allFields=[...road,...culinary];

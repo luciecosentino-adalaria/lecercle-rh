@@ -25,3 +25,8 @@
 - Les deux eaux sont dissociées ; les anciens choix groupés sont présentés cochés sur les deux lignes, sans réécriture automatique. Les cases des bars ouvrent des précisions libres, et les animations se cochent directement sans volet à ouvrir.
 - Les options entrée et mise en bouche affichent les listes des pages 6, 10, 14 et 16 de la plaquette. Une entrée incluse reste distincte ; une mise en bouche seule ne rend pas visible l’horaire de l’entrée.
 - Après validation client, l’expérience culinaire permet de télécharger le menu des mariés, PDF A4 sans données internes, effectifs ni prix.
+- Au Welcomer et au Cocktail, les effectifs du Roadbook sont des **suppléments**, pas des totaux. Ils s’ajoutent au repas de référence et suivent chacun son temps fort ; aucun effectif adulte n’est déduit des suppléments.
+- « Version limonade » est une case de la ligne citronnade dans chaque temps fort ; les valeurs précédentes restent compatibles.
+- Les neuf accompagnements des listes Signature et Brasero sont proposés dans toutes les formules. Seule la dotation annoncée au devis peut varier ; une ancienne garniture saisie reste visible.
+- Les champs de l’eau au repas sont retirés de la saisie ; les dossiers déjà renseignés ne sont pas modifiés et les choix d’eau du cocktail restent disponibles.
+- Dans Fromage, la case Fauxmage ouvre une quantité de portions véganes, indépendante du nombre de menus végans. Le GO transmet cette quantité quand le fauxmage est choisi.

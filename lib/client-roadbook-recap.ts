@@ -1,3 +1,4 @@
+import {serviceAttendance} from './service-attendance.ts';
 import {bookHours} from './book-details.ts';
 import {parts} from './portal-fields';
 export type RecapStep={id:string;label:string;when:string;place:string;begin:string;end:string;hours:string};
@@ -28,12 +29,18 @@ export function clientTimeline(v:Record<string,string>,opts:{wedding:boolean;sta
 const count=(v:string|undefined)=>typeof v==='string'&&/^\d{1,4}$/.test(v.trim())&&Number(v)<=2000?Number(v):undefined;
 export function clientExtraGuests(values:Record<string,string>,referenceTotal?:number){
  const counts=[values.adults,values.children,values.providers].map(count);
+ const service=serviceAttendance(values,referenceTotal);
  const meal=count(values.part3);
  const full=counts.every(n=>n!==undefined)?counts.reduce<number>((sum,n)=>sum+(n??0),0):undefined;
  const reported=counts.every(n=>n===undefined)&&typeof referenceTotal==='number'&&Number.isInteger(referenceTotal)&&referenceTotal>0&&referenceTotal<=2000?referenceTotal:undefined;
  const base=meal??full??reported;
- if(base==null||base<=0)return [];
  return parts.flatMap(f=>{
+  if(f.id==='part0'||f.id==='part1'){
+   const extra=f.id==='part0'?service.welcomeExtra:service.cocktailExtra;
+   const total=f.id==='part0'?service.welcomeTotal:service.cocktailTotal;
+   return extra&&total!==undefined?[{id:f.id,label:f.id==='part0'?'Accueil':'Cocktail',total,extra}]:[];
+  }
+  if(base==null||base<=0)return [];
   const total=count(values[f.id]);
   return total!=null&&total>base?[{id:f.id,label:f.label.replace('Convives · ',''),total,extra:total-base}]:[];
  });

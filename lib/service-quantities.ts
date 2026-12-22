@@ -1,20 +1,17 @@
 import {activeServiceValues,chopLines} from './event-menu.ts';
+import {serviceAttendance,serviceExtraText} from './service-attendance.ts';
 import type {Piece} from './pieces-production.ts';
 
 type Quantity={quantity:number;unit:'pièces'|'portions'|'fontaines'};
 type Fountain=Quantity&{label:string;stage:'welcome'|'cocktail';field:'welcomeFountains'|'wine'|'soft'|'extraFountains'};
-type Counts={adults?:number;cocktailAdults?:number;welcomeGuests?:number;cocktailGuests?:number;standardMeals?:number;specialMeals?:number;warnings:string[];fountains:Fountain[]};
+type Counts={adults?:number;cocktailAdults?:number;welcomeGuests?:number;cocktailGuests?:number;welcomeExtra?:number;cocktailExtra?:number;standardMeals?:number;specialMeals?:number;warnings:string[];fountains:Fountain[]};
 const count=(value:string|undefined)=>typeof value==='string'&&/^\d{1,4}$/.test(value)&&Number(value)<=2000?Number(value):undefined;
-const referenceCount=(value:number|undefined)=>typeof value==='number'&&Number.isInteger(value)&&value>0&&value<=6000?value:undefined;
-
 export function serviceQuantities(values:Record<string,string>,referenceTotal?:number):Counts {
  const v=activeServiceValues(values);
- const adults=count(v.adults),children=count(v.children),providers=count(v.providers);
- const explicitTotal=adults!==undefined&&children!==undefined&&providers!==undefined?adults+children+providers:undefined;
- const total=explicitTotal??referenceCount(referenceTotal);
- const welcomeOverride=count(v.part0),cocktailOverride=count(v.part1);
- const welcomeGuests=welcomeOverride??total,cocktailGuests=cocktailOverride??total;
- const customCocktail=cocktailOverride!==undefined&&cocktailOverride!==total;
+ const adults=count(v.adults),providers=count(v.providers);
+ const {base,welcomeTotal:welcomeGuests,cocktailTotal:cocktailGuests,welcomeExtra,cocktailExtra}=serviceAttendance(v,referenceTotal);
+ const explicitAdultTotal=adults!==undefined&&count(v.children)!==undefined&&providers!==undefined?adults+count(v.children)!+providers:undefined;
+ const customCocktail=(cocktailExtra??0)>0||(explicitAdultTotal!==undefined&&base!==undefined&&base!==explicitAdultTotal);
  const cockpitAdults=count(v.cocktailAdultCount)??(customCocktail?undefined:adults);
  // Protect against double-counting an adult who is both allergic and végan.
  // The three dietary counts are not known to be disjoint when multiple
@@ -27,7 +24,7 @@ export function serviceQuantities(values:Record<string,string>,referenceTotal?:n
  const standardMeals=adultMeals!==undefined&&specialMeals!==undefined&&specialMeals<=adultMeals?adultMeals-specialMeals:undefined;
  const warnings:string[]=[];
  if(chopLines(v.bites).length||chopLines(v.extraBites).length){
-  if(cockpitAdults===undefined)warnings.push(customCocktail?'Préciser le nombre d’adultes au cocktail : l’effectif du cocktail diffère de l’effectif général.':'Renseigner le nombre d’adultes pour calculer les pièces cocktail.');
+  if(cockpitAdults===undefined)warnings.push(customCocktail?'Préciser le total d’adultes au cocktail, en comptant les adultes parmi les invités supplémentaires.':'Renseigner le nombre d’adultes pour calculer les pièces cocktail.');
   else if(cocktailGuests!==undefined&&cockpitAdults>cocktailGuests)warnings.push('Le nombre d’adultes au cocktail dépasse le nombre de personnes au cocktail.');
  }
  if(v.main){
@@ -47,7 +44,7 @@ export function serviceQuantities(values:Record<string,string>,referenceTotal?:n
   return guests===undefined?[]:labels.map(label=>({field,stage,label,quantity:Math.ceil(guests/25),unit:'fontaines'}));
  });
  const cocktailAdults=cockpitAdults!==undefined&&(cocktailGuests===undefined||cockpitAdults<=cocktailGuests)?cockpitAdults:undefined;
- return {adults,cocktailAdults,welcomeGuests,cocktailGuests,standardMeals,specialMeals,warnings:[...new Set(warnings)],fountains};
+ return {adults,cocktailAdults,welcomeGuests,cocktailGuests,welcomeExtra,cocktailExtra,standardMeals,specialMeals,warnings:[...new Set(warnings)],fountains};
 }
 
 const isWineFountain=(x:string)=>/^(?:fontaine|jarre)\b|(?:vin blanc.*sureau|vin rosé.*hibiscus)|^sangria\b|^vin chaud$/i.test(x);
@@ -62,8 +59,8 @@ export const fountainText=(n:number)=>n+' fontaine'+(n===1?'':'s');
 export function serviceQuantitySummary(calc:Counts,values:Record<string,string>){
  const fountains=(stage:Fountain['stage'])=>calc.fountains.filter(f=>f.stage===stage).map(f=>f.label+' : '+fountainText(f.quantity)).join(' ; ');
  return {
-  welcome:fountains('welcome'),
-  cocktail:[calc.cocktailAdults!==undefined&&(chopLines(values.bites).length||(values.extraBitesEnabled==='Oui'&&chopLines(values.extraBites).length))?calc.cocktailAdults+' exemplaire(s) de chaque pièce cocktail ; '+(calc.cocktailAdults*2)+' si doublée':'',fountains('cocktail')].filter(Boolean).join(' · '),
+  welcome:[(calc.welcomeExtra??0)>0?serviceExtraText(calc.welcomeExtra!,calc.welcomeGuests):'',fountains('welcome')].filter(Boolean).join(' · '),
+  cocktail:[calc.cocktailAdults!==undefined&&(chopLines(values.bites).length||(values.extraBitesEnabled==='Oui'&&chopLines(values.extraBites).length))?calc.cocktailAdults+' exemplaire(s) de chaque pièce cocktail ; '+(calc.cocktailAdults*2)+' si doublée':'',fountains('cocktail'),(calc.cocktailExtra??0)>0?serviceExtraText(calc.cocktailExtra!,calc.cocktailGuests):''].filter(Boolean).join(' · '),
   meal:values.main&&calc.standardMeals!==undefined?calc.standardMeals+' portion(s) standard au total, '+calc.specialMeals+' repas de remplacement':'',
  };
 }
