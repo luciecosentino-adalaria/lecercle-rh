@@ -70,7 +70,7 @@ test('Les arômes sélectionnés, distincts des pièces cocktail, sont visibles 
  assert.match(view(reduced,client).dossiers[0].values.chouxFlavours,/Chocolat/);
  assert.throws(()=>act(reduced,{type:'edit',fields:{chouxFlavours:'Praliné\nChocolat\nFramboise'}},client),/deux arômes/);
 
- const other=act(s,{type:'edit',fields:{dessert:'Wedding cake ou nude cake'}});
+ const other=act(s,{type:'edit',fields:{dessert:'Wedding cake'}});
  assert.doesNotMatch(JSON.stringify(buildClientInterview(view(other,client).dossiers[0])),/Framboise/);
 });
 
@@ -91,4 +91,37 @@ test('Les prénoms, tables, régimes et allergies restent dans le dossier du res
  assert.throws(()=>act(s,{type:'save-guest-food',rows},staff),{status:403});
  assert.throws(()=>act(s,{type:'save-guest-food',rows:[{...rows[1],allergen:''}]},lead),{status:400});
  assert.equal(act(s,{type:'save-guest-food',rows:[]},lead).catering![0].guestFood,undefined);
+});
+
+test('les effectifs des quatre régimes mettent à jour le total sans exposer les prénoms',()=>{
+ const rows=[
+  {kind:'diet',firstName:'NOM-DIETE-FICTIF',table:'TABLE-DIETE-FICTIVE',diet:'Végétarien',slot:5},
+  {kind:'allergy',firstName:'NOM-ALLERGIE-FICTIF',table:'12',allergen:'Arachide',details:''},
+ ];
+ const dietCounts={'Végétarien':'5','Végan':'2',Halal:'3',Casher:'1'};
+ const state=act(fixture(),{type:'save-guest-food',rows,dietCounts},lead);
+ const saved=state.catering![0];
+ assert.equal(saved.values.distinctSpecialMealCount,'11');
+ assert.deepEqual([saved.values.vegetarianMenuCount,saved.values.veganMenuCount,saved.values.halalMenuCount,saved.values.kosherMenuCount],['5','2','3','1']);
+ assert.equal(view(state,lead).dossiers[0].guestFood?.[0].kind,'diet');
+ assert.deepEqual(view(state,lead).dossiers[0].guestFood?.[0],rows[0]);
+ for(const output of [view(state,client),view(state,staff),publicTeamState(state),buildClientInterview(view(state,admin).dossiers[0]),roadbookModelFields(saved,new Date('2026-12-22'))]){
+  assert.doesNotMatch(JSON.stringify(output),/NOM-DIETE-FICTIF|TABLE-DIETE-FICTIVE|NOM-ALLERGIE-FICTIF/);
+ }
+ assert.throws(()=>act(state,{type:'save-guest-food',rows,dietCounts:{...dietCounts,'Végétarien':'4'}},lead),/effectif du régime/);
+ assert.throws(()=>act(state,{type:'save-guest-food',rows:[rows[0],rows[0]],dietCounts},lead),/effectif du régime/);
+ assert.throws(()=>act(state,{type:'save-guest-food',rows,dietCounts},client),{status:403});
+ const legacy=fixture();legacy.catering![0].values.distinctSpecialMealCount='12';
+ assert.equal(act(legacy,{type:'save-guest-food',rows:[rows[1]]},lead).catering![0].values.distinctSpecialMealCount,'12');
+});
+
+test('les arômes des macarons sont enregistrés séparément des choux et masqués hors option',()=>{
+ const state=act(fixture(),{type:'edit',fields:{dessert:'Pièce montée en macarons',macaronFlavours:'Citron et chocolat'}},lead);
+ const d=state.catering![0];
+ assert.equal(d.values.macaronFlavours,'Citron et chocolat');
+ assert.match(String(roadbookModelFields(d,new Date('2026-12-22')).f_gateau),/Arômes des macarons : Citron et chocolat/);
+ const changed=act(state,{type:'edit',fields:{dessert:chouxDessert}},lead).catering![0];
+ assert.equal(changed.values.macaronFlavours,'Citron et chocolat');
+ assert.doesNotMatch(JSON.stringify(buildClientInterview(changed)),/Citron et chocolat/);
+ assert.throws(()=>act(state,{type:'edit',fields:{dessert:chouxDessert,macaronFlavours:'Vanille'}},lead),/option/);
 });

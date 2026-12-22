@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {childMenuTotal,formatChildMenus,readChildMenus} from '../lib/child-menus.ts';
+import {childMenuTotal,formatChildMenus,readChildMenus,setChildMenuPortions} from '../lib/child-menus.ts';
 import {activeServiceValues} from '../lib/event-menu.ts';
 
 test('plusieurs tranches et menus enfants gardent chacun leur nombre de portions',()=>{
@@ -20,4 +20,12 @@ test('la liste remplace le total manuel dans le récapitulatif sans l’effacer 
  assert.equal(activeServiceValues(newValues).childMenuCount,undefined);
  assert.equal(activeServiceValues(newValues).childMenus,newValues.childMenus);
  assert.equal(activeServiceValues(newValues).childMenuDetails,'Précision ancienne');
+});
+
+test('un même menu prend deux nombres de portions sans écraser un autre choix déjà saisi',()=>{
+ const old=readChildMenus('3–9 ans · Fish and chips × 1\n9–14 ans · Burger-frites × 2');
+ const next=setChildMenuPortions(old,'Burger-frites',['3','4']);
+ assert.equal(formatChildMenus(next),'3–9 ans · Fish and chips × 1\n3–9 ans · Burger-frites × 3\n9–14 ans · Burger-frites × 4');
+ assert.equal(formatChildMenus(setChildMenuPortions(next,'Burger-frites',['0','5'])),'3–9 ans · Fish and chips × 1\n9–14 ans · Burger-frites × 5');
+ assert.throws(()=>setChildMenuPortions(next,'Burger-frites',['-1','1']),/nombre entier/);
 });

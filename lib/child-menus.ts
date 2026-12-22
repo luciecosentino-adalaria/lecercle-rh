@@ -31,3 +31,14 @@ export function readChildMenus(value:string):ChildMenuRow[]{
  if(childMenuTotal(rows)>2000)throw Error('Le nombre total de menus enfants ne peut pas dépasser 2 000.');
  return rows;
 }
+
+// One menu choice can feed both age bands; the stored rows still preserve prior mixed menus.
+export function setChildMenuPortions(rows:readonly ChildMenuRow[],meal:string,counts:readonly [string,string]){
+ if(!(childMealChoices as readonly string[]).includes(meal))throw Error('Choisir un menu enfant.');
+ const replacement=childAgeBands.flatMap((age,i)=>{
+  const value=counts[i].trim();
+  return value===''||value==='0'?[]:[parseChildMenuRow(age,meal,value)];
+ });
+ const next=[...rows.filter(row=>row.meal!==meal),...replacement];
+ return readChildMenus(formatChildMenus(next));
+}
