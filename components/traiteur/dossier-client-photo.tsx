@@ -44,9 +44,9 @@ async function errorMessage(res:Response){
  return payload.error??'La photo est temporairement indisponible.';
 }
 
-export default function DossierClientPhoto({dossierId,source,title='Photo des clients',description='Réservée au responsable du dossier. Elle n’apparaît ni côté client ni dans les PDF.',editable=true}:{dossierId?:string;source?:string;title?:string;description?:string;editable?:boolean}){
+export default function DossierClientPhoto({dossierId,source,clientToken,initiallyOpen=false,title='Photo des clients',description='Réservée au responsable du dossier. Elle n’apparaît ni côté client ni dans les PDF.',editable=true}:{dossierId?:string;source?:string;clientToken?:string;initiallyOpen?:boolean;title?:string;description?:string;editable?:boolean}){
  const endpoint=source??('/api/traiteur/photo?dossier='+encodeURIComponent(dossierId??''));
- const [open,setOpen]=useState(false),[attempt,setAttempt]=useState(0),[asset,setAsset]=useState<Asset|null>(null);
+ const [open,setOpen]=useState(initiallyOpen),[attempt,setAttempt]=useState(0),[asset,setAsset]=useState<Asset|null>(null);
  const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[fault,setFault]=useState(''),[notice,setNotice]=useState('');
  const mutation=useRef<AbortController|null>(null);
  useEffect(()=>()=>{mutation.current?.abort()},[]);
@@ -56,7 +56,7 @@ export default function DossierClientPhoto({dossierId,source,title='Photo des cl
   setLoading(true);setAsset(null);
   void (async()=>{
    try{
-    const res=await fetch(endpoint,{cache:'no-store',credentials:'same-origin',signal:controller.signal});
+    const res=await fetch(endpoint,{cache:'no-store',credentials:clientToken?'omit':'same-origin',headers:clientToken?{Authorization:'Bearer '+clientToken}:undefined,signal:controller.signal});
     if(!res.ok)throw Error(await errorMessage(res));
     const version=res.headers.get('etag');
     if(!version||!photoVersion(version))throw Error('Version de la photo indisponible. Recharge le champ.');
@@ -71,7 +71,7 @@ export default function DossierClientPhoto({dossierId,source,title='Photo des cl
    finally{if(!controller.signal.aborted)setLoading(false)}
   })();
   return ()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl)};
- },[open,attempt,endpoint]);
+ },[open,attempt,endpoint,clientToken]);
  async function save(file?:File){
   if(!asset||busy||mutation.current)return;
   if(asset.url&&!window.confirm(file?'Remplacer la photo actuelle ?':'Retirer définitivement cette photo du dossier ?'))return;
@@ -80,8 +80,8 @@ export default function DossierClientPhoto({dossierId,source,title='Photo des cl
   try{
    const blob=file?await toUpload(file):undefined;
    if(controller.signal.aborted)return;
-   const res=await fetch(endpoint,{method:file?'PUT':'DELETE',body:blob,signal:controller.signal,cache:'no-store',credentials:'same-origin',
-    headers:{'If-Match':asset.version,...(blob?{'Content-Type':blob.type}:{})}});
+   const res=await fetch(endpoint,{method:file?'PUT':'DELETE',body:blob,signal:controller.signal,cache:'no-store',credentials:clientToken?'omit':'same-origin',
+    headers:{...(clientToken?{Authorization:'Bearer '+clientToken}:{}),'If-Match':asset.version,...(blob?{'Content-Type':blob.type}:{})}});
    if(!res.ok){
     if(res.status===412)setAttempt(x=>x+1);
     throw Error(await errorMessage(res));

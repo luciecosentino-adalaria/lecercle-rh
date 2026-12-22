@@ -1,7 +1,8 @@
 import {env} from 'cloudflare:workers';
 import {accountCanAdminCatering} from '../../../../lib/account-roles';
 import {currentUser,hasRole} from '../../../../lib/auth';
-import {managesDossier,type PortalState} from '../../../../lib/portal';
+import {actorFromDigest,digestKey,managesDossier,type PortalState} from '../../../../lib/portal';
+import {hasCakeInspiration} from '../../../../lib/book-details';
 import {DossierPhotoError,DOSSIER_PHOTO_EMPTY,photoVersion,isDossierPhotoType,readDossierPhoto} from '../../../../lib/dossier-photo';
 
 const privateHeaders={
@@ -10,36 +11,48 @@ const privateHeaders={
  'Referrer-Policy':'no-referrer',
  'Cross-Origin-Resource-Policy':'same-origin',
  'Content-Security-Policy':"default-src 'none'; sandbox",
- 'Vary':'Cookie',
+ 'Vary':'Cookie, Authorization',
 };
 function err(message:string,status:number){
  return Response.json({error:message},{status,headers:privateHeaders});
 }
-async function authorize(req:Request){
- // A client link must never inherit staff rights even if opened on a staff browser.
- if(req.headers.has('authorization'))throw new DossierPhotoError('Photo réservée au responsable du dossier.',403);
- const user=await currentUser(req);
- if(!user)throw new DossierPhotoError('Connexion requise.',401);
- const id=new URL(req.url).searchParams.get('dossier');
+type PhotoTable='dossier_client_photos'|'dossier_dessert_photos';
+async function authorize(req:Request,write=false){
+ const params=new URL(req.url).searchParams;
+ const usage=params.get('usage');
+ if(usage!==null&&usage!=='inspiration-dessert')throw new DossierPhotoError('Type de photo inconnu.',404);
+ const inspiration=usage==='inspiration-dessert';
+ const table:PhotoTable=inspiration?'dossier_dessert_photos':'dossier_client_photos';
+ const authorization=req.headers.get('authorization');
+ // An inspiration photo can be shared only inside its specific couple’s dossier.
+ // A visitor link must never inherit staff rights or access the private client portrait.
+ if(authorization&&!inspiration)throw new DossierPhotoError('Photo réservée au responsable du dossier.',403);
+ const token=authorization?.match(/^Bearer ([0-9a-f]{64}|[A-Za-z0-9_-]{22})$/)?.[1];
+ if(authorization&&!token)throw new DossierPhotoError('Lien privé invalide ou expiré.',403);
+ const user=token?undefined:await currentUser(req);
+ if(!user&&!token)throw new DossierPhotoError('Connexion requise.',401);
+ const id=params.get('dossier');
  if(!id||!/^[a-zA-Z0-9._:-]{1,128}$/.test(id))throw new DossierPhotoError('Dossier introuvable.',404);
  const row=await env.DB.prepare('SELECT revision,payload FROM demo_state WHERE id=1').first<{revision:number;payload:string}>();
- const dossier=row&&(JSON.parse(row.payload) as PortalState).catering?.find(d=>d.id===id&&d.status!=='archived');
- const actor={staff:true,admin:hasRole(user,'Responsable'),siteAdmin:accountCanAdminCatering(user.username,user.roles),leader:hasRole(user,'Leader expérience'),label:user.displayName,key:user.id};
- if(!row||!dossier||!managesDossier(actor,dossier))throw new DossierPhotoError('Photo réservée au responsable du dossier.',403);
- return {id,revision:row.revision};
+ const state=row&&JSON.parse(row.payload) as PortalState|undefined;
+ const dossier=state?.catering?.find(d=>d.id===id&&d.status!=='archived');
+ const actor=token&&state?actorFromDigest(state,await digestKey(token)):user?{staff:true,admin:hasRole(user,'Responsable'),siteAdmin:accountCanAdminCatering(user.username,user.roles),leader:hasRole(user,'Leader expérience'),label:user.displayName,key:user.id}:undefined;
+ if(!row||!dossier||!actor||!(actor.staff?managesDossier(actor,dossier):inspiration&&actor.caseId===id))throw new DossierPhotoError('Cette photo est réservée aux personnes qui ont accès au dossier.',403);
+ if(inspiration&&(!hasCakeInspiration(dossier.values?.dessert||'')||(write&&dossier.status!=='draft')))throw new DossierPhotoError('La photo d’inspiration est disponible lorsque ce gâteau est sélectionné et le dossier ouvert en modification.',409);
+ return {id,revision:row.revision,table};
 }
-async function ensureTable(){
+async function ensureTable(table:PhotoTable){
  // Never add the bytes, a data URL or a photo URL to the shared portal snapshot.
- await env.DB.prepare('CREATE TABLE IF NOT EXISTS dossier_client_photos (dossier_id TEXT PRIMARY KEY NOT NULL, version TEXT NOT NULL, mime TEXT, bytes BLOB, CHECK ((mime IS NULL AND bytes IS NULL) OR (mime IS NOT NULL AND bytes IS NOT NULL)))').run();
+ await env.DB.prepare(`CREATE TABLE IF NOT EXISTS ${table} (dossier_id TEXT PRIMARY KEY NOT NULL, version TEXT NOT NULL, mime TEXT, bytes BLOB, CHECK ((mime IS NULL AND bytes IS NULL) OR (mime IS NOT NULL AND bytes IS NOT NULL)))`).run();
 }
 function handle(error:unknown){
  return error instanceof DossierPhotoError?err(error.message,error.status):err('Photo temporairement indisponible.',503);
 }
 export async function GET(req:Request){
  try{
-  const {id,revision}=await authorize(req);
-  await ensureTable();
-  const row=await env.DB.prepare('SELECT photo.version,photo.mime,photo.bytes FROM demo_state ds LEFT JOIN dossier_client_photos photo ON photo.dossier_id=? WHERE ds.id=1 AND ds.revision=?')
+  const {id,revision,table}=await authorize(req);
+  await ensureTable(table);
+  const row=await env.DB.prepare(`SELECT photo.version,photo.mime,photo.bytes FROM demo_state ds LEFT JOIN ${table} photo ON photo.dossier_id=? WHERE ds.id=1 AND ds.revision=?`)
    .bind(id,revision).first<{version:string|null;mime:string|null;bytes:ArrayBuffer|number[]|null}>();
   if(!row)return err('Le dossier a changé. Recharge avant de continuer.',409);
   const headers={...privateHeaders,ETag:row.version?'"'+row.version+'"':DOSSIER_PHOTO_EMPTY};
@@ -52,17 +65,17 @@ export async function GET(req:Request){
 async function mutate(req:Request,remove:boolean){
  try{
   if(req.headers.get('origin')!==new URL(req.url).origin)return err('Action non autorisée.',403);
-  const {id,revision}=await authorize(req);
+  const {id,revision,table}=await authorize(req,true);
   const expected=photoVersion(req.headers.get('if-match'));
   if(!expected)return err('Recharge la photo avant de la modifier.',428);
   if(remove&&expected==='absent')return err('Aucune photo à retirer.',412);
   const photo=remove?null:await readDossierPhoto(req);
-  await ensureTable();
+  await ensureTable(table);
   const version=crypto.randomUUID();
   const result=expected==='absent'
-   ?await env.DB.prepare('INSERT OR IGNORE INTO dossier_client_photos(dossier_id,version,mime,bytes) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM demo_state WHERE id=1 AND revision=?)')
+   ?await env.DB.prepare(`INSERT OR IGNORE INTO ${table}(dossier_id,version,mime,bytes) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM demo_state WHERE id=1 AND revision=?)`)
       .bind(id,version,photo?.mime??null,photo?.bytes??null,revision).run()
-   :await env.DB.prepare('UPDATE dossier_client_photos SET version=?,mime=?,bytes=? WHERE dossier_id=? AND version=? AND EXISTS(SELECT 1 FROM demo_state WHERE id=1 AND revision=?)')
+   :await env.DB.prepare(`UPDATE ${table} SET version=?,mime=?,bytes=? WHERE dossier_id=? AND version=? AND EXISTS(SELECT 1 FROM demo_state WHERE id=1 AND revision=?)`)
       .bind(version,photo?.mime??null,photo?.bytes??null,id,expected,revision).run();
   if(!result.meta.changes)return err('Le dossier ou sa photo a changé. Recharge avant de réessayer.',412);
   return new Response(null,{status:204,headers:{...privateHeaders,ETag:'"'+version+'"'}});

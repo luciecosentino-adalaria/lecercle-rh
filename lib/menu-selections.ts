@@ -3,7 +3,7 @@ import {chouxDessert} from './book-details.ts';
 // Source : plaquette Traiteur 2026–2027 du Cercle, p. 5–8, 11, 13–16 et 19–27.
 // Les suppléments restent soumis au devis ; aucune tarification n'est calculée ici.
 export const menuSelectionLabels = {
- station:'Animations culinaires', optionalStarter:'Entrée à choisir', optionalAmuse:'Mise en bouche à choisir', main:'Plat', sides:'Accompagnements', dessert:'Dessert',
+ station:'Animations culinaires', brunch:'Brunch', snackChoices:'Choix du snacking de nuit', optionalStarter:'Entrée à choisir', optionalAmuse:'Mise en bouche à choisir', main:'Plat', sides:'Accompagnements', dessert:'Dessert',
  welcomeFountains:'Fontaines d’accueil', wine:'Fontaine de cocktail de vin',
  soft:'Boissons sans alcool', extraFountains:'Fontaines en option',
  cocktailSoftChoices:'Softs fournis par Le Cercle', drinkOptions:'Boissons en option', wineColours:'Couleurs de vin au cocktail', dinnerWineColours:'Couleurs de vin au repas',
@@ -53,6 +53,11 @@ const signatureBars=['Plancha terre / mer','Bar à pâtes dans la meule','Bar à
 const veggieBars=['Bar à sushis','Bar à macarons','Bar à burgers','Bar à gnocchis'];
 const braseroBars=['Mini cheeseburger au brasero','Brochette de chorizo','Figatelli','Gambas','Saint-Jacques au brasero','Poulpe'];
 const savouryBars=['Bar à pizzas','Bar à burgers','Bar à ceviche','Bar à hot-dogs','Bar à charcuteries et fromages','Bar tomates et burrata','Bar terre et mer','Bar à pâtes dans la meule','Bar à sushis'];
+// Plaquette Traiteur, p. 23 (et carte des Bars à Food pour le Party).
+const brunchSavoury=['Bagel de saison','Avocado toast','Duo de gaspachos en fontaine','Œuf façon meurette','Assortiment de croissants fourrés','Planches de charcuteries et de fromages'];
+const brunchSweet=['Brioche perdue','Assortiment de pains, confitures et beurre','Plateaux de fruits coupés','Cake au citron glacé','Gaufres gourmandes et pancakes','Assortiment de cakes','Tartelette de saison'];
+export const isBrunchFormula=(formula:string)=>['Brunch Banquet','Brunch Party','Brunch Banquet + Party'].includes(formula);
+export const brunchFormula=(formula:string,brunchType?:string)=>isBrunchFormula(formula)?formula:isBrunchFormula(brunchType||'')?brunchType!:'';
 const sweetBars=['Bar à macarons','Bar à gaufres','Bar à pancakes','Bar à bonbons','Bar à glaces et fruits frais'];
 const braseroShowOptions=['Show brasero Starter','Show brasero Premium','Show brasero Haut de gamme'];
 const tastingsBars=[...new Set([...signatureBars,...veggieBars,...braseroBars,...braseroShowOptions,...savouryBars,...sweetBars])];
@@ -84,6 +89,18 @@ export const selectionLines=(value:string)=>[...new Set(value.split(/\r?\n/).map
 const tastingFormulas=[...Object.keys(classic),...Object.keys(brasero),'Flora','Gaïa','Eden','Welcome Party','Bars à Food'];
 const tastingMenuFields=new Set<MenuSelectionField>(['main','dessert']);
 export function menuSelectionFor(id:MenuSelectionField,formula:string,custom=false,tasting=false):MenuSelection {
+ if(id==='snackChoices')return {mode:'catalog',groups:[
+  group('Froid',['Club sandwichs terre et mer','Cakes salés','Brochettes de fromage','Brochettes de charcuterie','Brochettes végétariennes']),
+  group('Chaud',['Mini hot-dogs et sauces','Croque-monsieur','Cornets de frites de patate douce','Potatoes']),
+ ],notice:'À partir de 50 personnes. Choisissez du froid, du chaud ou les deux.'};
+ if(id==='brunch'){
+  if(!isBrunchFormula(formula))return free('Indiquez les précisions convenues, ou choisissez un type de brunch pour afficher la liste.');
+  const groups:SelectionGroup[]=[];
+  if(formula!=='Brunch Party')groups.push(group('Banquet · salé',brunchSavoury,4),group('Banquet · sucré',brunchSweet,5));
+  if(formula!=='Brunch Banquet')groups.push(group('Brunch Party · bars à food',[...savouryBars,...sweetBars],2));
+  groups.push(group('Boissons du brunch',['Fontaine de jus d’orange','Fontaine de thé glacé','Café et thé','Bar à rosé']));
+  return catalog(...groups);
+ }
  if(id==='optionalStarter')return catalog(group('Toutes les entrées de la plaquette',starterOptions));
  if(id==='optionalAmuse')return catalog(group('Toutes les mises en bouche de la plaquette',amuseOptions));
  if(id==='cocktailSoftChoices')return catalog(group('Boissons sans alcool au cocktail',['Eau plate','Eau gazeuse','Coca','Coca zéro','Jus de fruits','Ice Tea','Autres']));

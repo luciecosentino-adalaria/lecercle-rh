@@ -10,12 +10,17 @@ export function bookHours(values:Record<string,string>, id:string, french=false)
 }
 
 export const chouxDessert='Pièce montée de choux et nougatine';
-export const chouxFlavours=['Vanille','Chocolat','Passion','Framboise'] as const;
+export const chouxFlavours=['Vanille','Chocolat','Praliné','Passion','Framboise'] as const;
+export const maxChouxFlavours=2;
 export const isChouxDessert=(value:string)=>value.split(/\r?\n/).some(line=>/pi[eè]ces? mont[eé]es?/.test(line.toLowerCase())&&!/macaron/.test(line.toLowerCase()));
+export const hasCakeInspiration=(value:string)=>/(?:^|\b)(?:layer|nude|wedding)[\s-]+cakes?\b/i.test(value);
 export const chouxText=(values:Record<string,string>)=>isChouxDessert(values.dessert||'')?values.chouxFlavours||'':'';
-export function canonicalChouxFlavours(value:string){
- const choices=value.split('\n').map(s=>s.trim()).filter(Boolean);
+export function canonicalChouxFlavours(value:string,previous=''){
+ const choices=[...new Set(value.split('\n').map(s=>s.trim()).filter(Boolean))];
  if(choices.some(choice=>!(chouxFlavours as readonly string[]).includes(choice)))throw new Error('Choisir les arômes de choux proposés.');
+ const old=new Set(previous.split('\n').map(s=>s.trim()).filter(Boolean));
+ // Ne pas effacer d’office les anciens choix ; permettre de les réduire.
+ if(choices.length>maxChouxFlavours&&!choices.every(choice=>old.has(choice)))throw new Error('Choisir deux arômes de choux maximum.');
  return chouxFlavours.filter(choice=>choices.includes(choice)).join('\n');
 }
 

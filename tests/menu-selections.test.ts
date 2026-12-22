@@ -89,3 +89,15 @@ test('les fontaines et boissons en option gardent des légendes courtes',()=>{
  const desserts=menuSelectionFor('dessert','Osmose');
  assert(desserts.mode==='catalog'&&desserts.groups.some(g=>g.label.includes('si prévues au devis')));
 });
+
+test('les brunchs de la plaquette distinguent banquet et bars à food',()=>{
+ const banquet=menuSelectionFor('brunch','Brunch Banquet');
+ assert.equal(banquet.mode,'catalog');
+ if(banquet.mode==='catalog')assert.deepEqual(banquet.groups.slice(0,2).map(g=>g.limit),[4,5]);
+ const party=menuSelectionFor('brunch','Brunch Party');
+ assert.equal(party.mode,'catalog');
+ if(party.mode==='catalog')assert.equal(party.groups[0].limit,2);
+ assert(items('brunch','Brunch Banquet + Party').includes('Avocado toast'));
+ assert(items('brunch','Brunch Banquet + Party').includes('Bar à macarons'));
+ assert(!items('brunch','Brunch Party').includes('Avocado toast'));
+});
