@@ -24,13 +24,15 @@ export const culinary:Field[]=[
  {id:'customTitle',label:'Nom de la prestation personnalisée',kind:'text'},
  {id:'customDetails',label:'Contenu de la prestation personnalisée',kind:'long'},
  {id:'formula',label:'Formule du devis',kind:'menu'},
+ serviceField('dietInterview','Avez-vous des invités avec des régimes alimentaires particuliers ?'),
+ serviceField('nightInterview','Prévoir un bar de nuit ?'),serviceField('brunchInterview','Prévoir un brunch ?'),
  {id:'bites',label:'Pièces cocktail',kind:'checklist'},
  menuSelectionField('station'),{id:'starter',label:'Entrée',kind:'text'},
  serviceField('starterOptionEnabled','Entrée optionnelle','checkbox'),menuSelectionField('optionalStarter'),
  serviceField('amuseOptionEnabled','Mise en bouche optionnelle','checkbox'),menuSelectionField('optionalAmuse'),menuSelectionField('main'),menuSelectionField('sides'),
  {id:'cheese',label:'Fromages',kind:'text'},menuSelectionField('dessert'),{id:'chouxFlavours',label:'Arômes des choux',kind:'checklist'},menuSelectionField('brunch'),serviceField('brunchType','Type de brunch'),{id:'portions',label:'Quantités et options à préciser',kind:'long'},
  ...(['welcomeFountains','wine','soft','extraFountains','drinkOptions','wineColours','dinnerWineColours'] as const).map(menuSelectionField),
- serviceField('welcomeLemonadeStyle','Citronnade au welcome · variante'),serviceField('cocktailLemonadeStyle','Citronnade au cocktail · variante'),
+ serviceField('welcomeLemonadeStyle','Citronnade au welcome · variante'),serviceField('cocktailLemonadeStyle','Citronnade au cocktail · variante'),serviceField('champenoiseFlavour','Parfum de la soupe champenoise'),
  serviceField('welcomeTeaFlavour','Parfum du thé glacé','text'),serviceField('welcomeOther','Autre fontaine ou boisson d’accueil','text'),
  serviceField('extraBitesEnabled','Pièces cocktail supplémentaires'),serviceField('extraBites','Choisir les pièces supplémentaires','checklist'),
  serviceField('doubledBitesEnabled','Certaines pièces sont doublées'),serviceField('doubledBites','Sélectionner les pièces à doubler','checklist'),
@@ -57,7 +59,7 @@ export const culinary:Field[]=[
  serviceField('dessertChampagne','Bulles au dessert'),serviceField('dessertChampagneOther','Autres bulles au dessert','text'),serviceField('dessertChampagneTower','Champagne Tower au dessert','checkbox'),
  serviceField('snackEnabled','Snacking de nuit en option','checkbox'),menuSelectionField('snackChoices'),
  serviceField('nightBar','Bar de nuit'),serviceField('nightService','Service du bar de nuit'),serviceField('nightAlcoholSupplier','Qui fournit l’alcool du bar de nuit ?'),
- {id:'diet',label:'Besoins alimentaires (sans préciser de noms)',kind:'long'}, 
+ {id:'diet',label:'Précisions sur les régimes et les allergies (sans noms)',kind:'long'},
 ];
 export const parts:Field[]=['Accueil','Cocktail','Animation','Repas','Dessert','Bar de nuit','Brunch','Petit-déjeuner','Collation','Déjeuner','Livraison','Autre temps fort'].map((label,i)=>({id:'part'+i,label:(i<2?'Convives supplémentaires · ':'Convives · ')+label,kind:'number'}));
 const boundedRoad=road.flatMap(f=>isBookStage(f.id)?[f,{id:f.id+'End',label:f.label+' · fin',kind:'time' as const}]:[f]);

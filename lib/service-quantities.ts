@@ -19,7 +19,7 @@ export function serviceQuantities(values:Record<string,string>,referenceTotal?:n
  const categories=['vegetarianMenuCount','veganMenuCount','allergyGuestCount'].map(k=>count(v[k]));
  const positives=categories.filter((n):n is number=>n!==undefined&&n>0);
  const explicitSpecial=count(v.distinctSpecialMealCount);
- const specialMeals=explicitSpecial??(categories.every(n=>n!==undefined)&&positives.length<=1?(positives[0]??0):undefined);
+ const specialMeals=v.dietInterview==='Non'?0:explicitSpecial??(categories.every(n=>n!==undefined)&&positives.length<=1?(positives[0]??0):undefined);
  const adultMeals=adults===undefined||providers===undefined?undefined:adults+providers;
  const standardMeals=adultMeals!==undefined&&specialMeals!==undefined&&specialMeals<=adultMeals?adultMeals-specialMeals:undefined;
  const warnings:string[]=[];
