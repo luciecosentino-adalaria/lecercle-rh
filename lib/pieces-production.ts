@@ -1,7 +1,8 @@
+import {cocktailSelection,doubledCocktailSelection} from './event-menu.ts';
 import {cocktailFor, culinary, pieceLinks} from './portal-fields.ts';
 
 const fields = ['bites', 'starter', 'main', 'sides', 'cheese', 'dessert', 'soft', 'wine', 'station', 'brunch', 'customDetails'] as const;
-export type Piece = {id: string; label: string; field: typeof fields[number]; section: string};
+export type Piece = {id: string; label: string; field: typeof fields[number]; section: string; doubled?:boolean};
 type ProductionLine = {pieceId?: string; label: string; recipe?: string; catalogVersion?: number};
 
 export function pieceLabelKey(label: string) {
@@ -9,15 +10,16 @@ export function pieceLabelKey(label: string) {
 }
 
 export function soldPieces(values: Record<string, string>): Piece[] {
+ const doubled=new Set(doubledCocktailSelection(values));
  return fields.flatMap(field => {
   const section = culinary.find(f => f.id === field)!.label;
   const seen = new Set<string>();
-  return (values[field] || '').split(/\r?\n/).flatMap(line => {
+  return (field==='bites'?cocktailSelection(values):(values[field] || '').split(/\r?\n/)).flatMap(line => {
    const label = line.trim();
    const key = pieceLabelKey(label);
    if (!label || seen.has(key)) return [];
    seen.add(key);
-   return [{id: field + ':' + (key || label), label, field, section}];
+   return [{id: field + ':' + (key || label), label, field, section, ...(field==='bites'&&doubled.has(label)?{doubled:true}:{})}];
   });
  });
 }

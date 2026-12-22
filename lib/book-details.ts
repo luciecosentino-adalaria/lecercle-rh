@@ -11,7 +11,7 @@ export function bookHours(values:Record<string,string>, id:string, french=false)
 
 export const chouxDessert='Pièce montée de choux et nougatine';
 export const chouxFlavours=['Vanille','Chocolat','Passion','Framboise'] as const;
-export const isChouxDessert=(value:string)=>/pi[eè]ces? mont[eé]es?/.test(value.toLowerCase())&&!/macaron/.test(value.toLowerCase());
+export const isChouxDessert=(value:string)=>value.split(/\r?\n/).some(line=>/pi[eè]ces? mont[eé]es?/.test(line.toLowerCase())&&!/macaron/.test(line.toLowerCase()));
 export const chouxText=(values:Record<string,string>)=>isChouxDessert(values.dessert||'')?values.chouxFlavours||'':'';
 export function canonicalChouxFlavours(value:string){
  const choices=value.split('\n').map(s=>s.trim()).filter(Boolean);

@@ -1,9 +1,11 @@
+import {activeServiceValues,chopLines,cocktailSelection,serviceChoiceOptions,serviceFieldVisible} from './event-menu.ts';
+import {allowedMenuSelection,isMenuSelectionField} from './menu-selections.ts';
 import {chouxText, canonicalChouxFlavours, isChouxDessert, validateGuestFood, type GuestFood} from './book-details.ts';
 import type {ShoppingList} from './shopping-list';
 import {pieceLabelKey, piecesWithoutFiche, soldPieces, withPieceIds} from './pieces-production.ts';
 import {missingLogistics} from './logistics.ts';
 import {transition,eventDates,addDays,LABO_BUFFER,dateInLaboWindow,isLaboBirthday,importedLaboBirthdays,laboConflictForPrestation,teamWithoutPlanningDemos,blankRoadbook,staffingTargets,type State,type Event,type PlanningStage,type StaffingNeeds} from './model';
-import {allFields,formulas,offers,parts,occasions,brochures,dossierFields,starterPlanned} from './portal-fields';
+import {allCocktailChoices,allFields,formulas,offers,parts,occasions,brochures,dossierFields,starterPlanned} from './portal-fields';
 import {createContract,type Contract} from './contrat.ts';
 export type Actor={siteAdmin?:boolean;leader?:boolean;key:string;label:string;admin:boolean;staff:boolean;caseId?:string;slot?:'a'|'b'};
 type Key={digest:string;expires:string};
@@ -141,14 +143,16 @@ const name=(d:Dossier)=>d.title||d.planningSource?.title||'Mariage de '+names(d)
 const pending=(d:Dossier)=>d.proposals.some(p=>p.status==='open');
 function fieldValue(key:string,val:unknown,d?:Dossier){
  const f=fieldMap.get(key);requirePortal(f,'Champ inconnu.');
- let v=safeText(val,f.kind==='long'||f.kind==='checklist'?1400:230);
+ let v=safeText(val,f.kind==='checklist'?4000:f.kind==='long'?1400:230);
  if(f.kind==='date'&&(v||f.required))requirePortal(safeDate(v),'La date est invalide.');
  if(f.kind==='time'&&v)requirePortal(/^([01]\d|2[0-3]):[0-5]\d$/.test(v),'Horaire invalide.');
+ if(f.kind==='choice')requirePortal(!v||serviceChoiceOptions[key]?.includes(v),'Ce choix n’est pas proposé.');
  if(f.kind==='checkbox')requirePortal(!v||v==='Oui','Valeur de case à cocher invalide.');
  if(f.kind==='number'&&v)requirePortal(/^\d{1,4}$/.test(v)&&Number(v)<=2000,'Effectif invalide.');
  if(d){
   const fields=dossierFields(!d.occasion||d.occasion==='Mariage',!!d.custom);
   requirePortal([...fields.road,...fields.culinary].some(x=>x.id===key),'Champ indisponible pour cette prestation.');
+  if(key==='formula')requirePortal(!isTasting(d),'La dégustation n’a pas de formule.');
   if(key==='customTitle'||key==='customDetails')requirePortal(v,'Préciser la prestation personnalisée.');
  }
  if(key==='chouxFlavours'){try{v=canonicalChouxFlavours(v)}catch(e){throw new PortalError((e as Error).message)}}
@@ -191,12 +195,25 @@ function clientLinkExpiry(d:Dossier,k:Key|undefined){
  return weddingLink(d)&&k.expires>weddingLinkCutover?weddingExpiry(d.values.date):k.expires;
 }
 const teamPrivateFields=new Set(['planner','access','external','notes','diet']);
+function actorMenuValues(values:Record<string,string>,a:Actor){
+ if(a.staff||values.dessertByCouple==='Oui')return values;
+ const {dessertByCouple:_,...visible}=values;return visible;
+}
+function validateServiceSelection(key:string,value:string,values:Record<string,string>,old:Record<string,string>,actor:Actor){
+ if(key==='dessertByCouple')requirePortal(actor.staff&&actor.admin,'Seul le responsable de ce dossier peut préciser qui fournit le dessert.',403);
+ if(value&&value!==old[key])requirePortal(serviceFieldVisible(key,values),'Activez d’abord cette option du déroulé.');
+ if(key==='extraBites'||key==='doubledBites'){
+  const allowed=key==='extraBites'?allCocktailChoices().flatMap(g=>g.items):cocktailSelection(values);
+  const oldLines=chopLines(old[key]);
+  requirePortal(chopLines(value).every(item=>allowed.includes(item)||oldLines.includes(item)),'Cette pièce ne fait pas partie des choix disponibles.');
+ }
+}
 export function view(s:PortalState,a:Actor,leaders:LeaderRef[]=[]){
  const ds=(s.catering??[]).filter(d=>d.status!=='archived'&&(a.staff||a.caseId===d.id));
  return {pieceRecipes:a.staff?s.pieceRecipes??{}:undefined,leader:!!a.leader,canReassign:!!a.siteAdmin,leaders:a.siteAdmin?leaders:undefined,laboPrep:a.siteAdmin?laboPrepSummary(s):undefined,logisticsMissing:a.siteAdmin?logisticsSummary(s):undefined,teamEvents:a.siteAdmin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{
    const admin=managesDossier(a,d),teamReadOnly=a.staff&&!admin;
    const {guestFood,shoppingList:internalShoppingList,serviceNote,displayTitle,ratios,ownerId,keys,events,proposals,contracts,planningSource,productionPlan,staffingNeeds,missionsOpenedAt,staffingAlerts,approvedBy,...rest}=d;
-   return {...rest,...(admin?{guestFood}:{}),...(a.staff?{serviceNote}:{}),displayTitle:a.staff?displayTitle:undefined,goAt:a.staff?d.goAt:undefined,tasting:isTasting(d),starterIncluded:!isTasting(d)&&starterPlanned(d.values,planningSource?.formula),laboBirthday:birthdayDossier(s,d),values:teamReadOnly?Object.fromEntries(Object.entries(d.values).filter(([k])=>!teamPrivateFields.has(k))):d.values,approvedBy:teamReadOnly?undefined:approvedBy,ownerId:a.siteAdmin?ownerId:undefined,leaderLabel:a.staff&&ownerId?(leaders.find(x=>x.id===ownerId)?.label??'Leader désigné'):undefined,canGo:admin,ratios:admin?ratios:undefined,editable:admin,stage:planningStage(d),missionsOpenedAt:admin?missionsOpenedAt:undefined,staffingAlerts:admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.siteAdmin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:admin?events:[],proposals:admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:admin?{a:clientLinkExpiry(d,keys.a),b:clientLinkExpiry(d,keys.b)}:undefined};
+   return {...rest,...(admin?{guestFood}:{}),...(a.staff?{serviceNote}:{}),displayTitle:a.staff?displayTitle:undefined,goAt:a.staff?d.goAt:undefined,tasting:isTasting(d),starterIncluded:!isTasting(d)&&starterPlanned(d.values,planningSource?.formula),laboBirthday:birthdayDossier(s,d),values:teamReadOnly?Object.fromEntries(Object.entries(d.values).filter(([k])=>!teamPrivateFields.has(k))):actorMenuValues(d.values,a),approvedBy:teamReadOnly?undefined:approvedBy,ownerId:a.siteAdmin?ownerId:undefined,leaderLabel:a.staff&&ownerId?(leaders.find(x=>x.id===ownerId)?.label??'Leader désigné'):undefined,canGo:admin,ratios:admin?ratios:undefined,editable:admin,stage:planningStage(d),missionsOpenedAt:admin?missionsOpenedAt:undefined,staffingAlerts:admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.siteAdmin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:admin?events:[],proposals:admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key),access:admin?{a:clientLinkExpiry(d,keys.a),b:clientLinkExpiry(d,keys.b)}:undefined};
  })};
 }
 export function actorFromDigest(s:PortalState,digest:string,at=now()):Actor|undefined{
@@ -282,8 +299,8 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   requirePortal(wedding?a&&b:title&&a,wedding?'Renseigner les deux prénoms.':'Indiquer un titre et un contact.');
   const mode=kind==='Dégustation'?'standard':action.mode??'standard',custom=mode!=='standard';
   requirePortal(['standard','copy','blank'].includes(mode),'Mode inconnu.');
-  const formula=kind==='Dégustation'?'À définir':mode==='blank'?'Sur mesure':action.formula??'À définir';
-  requirePortal(offers(brochure).includes(formula)&&(mode!=='copy'||!['À définir','Sur mesure'].includes(formula)),'Formule inconnue.');
+  const formula=kind==='Dégustation'?'':mode==='blank'?'Sur mesure':action.formula??'À définir';
+  requirePortal(kind==='Dégustation'||offers(brochure).includes(formula)&&(mode!=='copy'||!['À définir','Sur mesure'].includes(formula)),'Formule inconnue.');
   const extra:Record<string,string>={};
   if(custom){
    extra.customTitle=fieldValue('customTitle',action.customTitle??'');
@@ -441,7 +458,16 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   }else if(action.type==='edit'){
    requirePortal(action.fields&&typeof action.fields==='object'&&!Array.isArray(action.fields),'Modifications invalides.');
    const list=Object.entries(action.fields);requirePortal(list.length<=allFields.length,'Modifications invalides.');
-   for(const [k,v] of list){requirePortal(actor.admin||!d.locks.includes(k),'Ce champ est verrouillé.',403);update(d,k,fieldValue(k,v,d),actor);}
+   const validated=list.map(([k,v])=>{requirePortal(actor.admin||!d.locks.includes(k),'Ce champ est verrouillé.',403);return [k,fieldValue(k,v,d)] as const;});
+   const future={...d.values,...Object.fromEntries(validated)};
+   const formula=future.formula??'';
+   for(const [k,v] of validated)validateServiceSelection(k,v,future,d.values,actor);
+   for(const [k,v] of validated)if(k==='bites'&&isTasting(d)){
+    const allowed=[...allCocktailChoices().flatMap(g=>g.items),...chopLines(d.values.bites)];
+    requirePortal(chopLines(v).every(item=>allowed.includes(item)),'Cette pièce n’est pas dans la carte de dégustation.');
+   }
+   for(const [k,v] of validated)if(isMenuSelectionField(k))requirePortal(allowedMenuSelection(k,formula,v,d.values[k]||'',d.custom,isTasting(d)),'Ce choix ne figure pas sur la carte de la formule.');
+   for(const [k,v] of validated)update(d,k,v,actor);
    if(action.fields.chouxFlavours)requirePortal(isChouxDessert(d.values.dessert||''),'Choisir une pièce montée de choux avant de renseigner les arômes.');
    if(action.fields.starterTime||action.fields.starterTimeEnd)requirePortal(!isTasting(d)&&starterPlanned(d.values,d.planningSource?.formula),'Prévoir une entrée dans le menu avant de renseigner son heure.');
   }else if(action.type==='lock'){
@@ -452,6 +478,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    requirePortal(!actor.staff&&actor.caseId===d.id&&d.locks.includes(action.field)&&(!d.linkedEventId||!['date','place'].includes(action.field)),'Proposition indisponible.',403);
    requirePortal(d.proposals.filter(p=>p.status==='open').length<50&&d.proposals.length<200,'Trop de propositions sur ce dossier.');
    const val=fieldValue(action.field,action.value,d);
+   validateServiceSelection(action.field,val,d.values,d.values,actor);
    requirePortal(val!==d.values[action.field],'La valeur est déjà renseignée.');
    d.proposals.push({id:crypto.randomUUID(),at:now(),by:actor.key,field:action.field,value:val,status:'open'});
    add(d,actor,'Proposition : '+fieldMap.get(action.field)!.label);
@@ -462,6 +489,8 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    if(action.accept){
     if(p.value&&p.field==='chouxFlavours')requirePortal(isChouxDessert(d.values.dessert||''),'Choisir une pièce montée de choux avant de renseigner les arômes.');
     if(p.value&&['starterTime','starterTimeEnd'].includes(p.field))requirePortal(!isTasting(d)&&starterPlanned(d.values,d.planningSource?.formula),'Prévoir une entrée dans le menu avant de renseigner son heure.');
+    validateServiceSelection(p.field,p.value,d.values,d.values,actor);
+    if(isMenuSelectionField(p.field))requirePortal(allowedMenuSelection(p.field,d.values.formula||'',p.value,d.values[p.field]||'',d.custom,isTasting(d)),'Ce choix ne figure pas sur la carte de la formule.');
     update(d,p.field,fieldValue(p.field,p.value,d),actor);
    }
    p.status=action.accept?'accepted':'rejected';add(d,actor,'Proposition '+(action.accept?'acceptée':'refusée')+' : '+fieldMap.get(p.field)!.label);
@@ -504,8 +533,14 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
     camion:v.access||'',autres:[v.notes,v.council?'RDV Le Cercle : '+v.council:'', (breakdown(v)?[['Adultes',v.adults],['Enfants',v.children],['Prestataires',v.providers]].filter(([,n])=>n).map(([label,n])=>label+' : '+n).join(' · '):d.planningSource?.guests?'Convives (tableau des prestations) : '+d.planningSource.guests:'')].filter(Boolean).join('\n')});
    const counts=parts.filter(p=>v[p.id]).map(p=>p.label+' '+v[p.id]).join(' · ');
    if(counts)rb.comments.autres=[rb.comments.autres,counts].filter(Boolean).join('\n');
-   const join=(...keys:string[])=>keys.map(k=>v[k]).filter(Boolean).join(' · ');
-   assignFilled(rb.food,{welcomer:join('soft'),cocktail:join('bites','wine','station'),diner:join('customTitle','customDetails','formula','starter','main','sides','cheese'),gateau:[v.dessert,chouxText(v)&&'Arômes des choux : '+chouxText(v).replaceAll('\n',', ')].filter(Boolean).join(' · '),brunch:join('brunch'),aSavoir:join('diet','portions')});
+   const service=activeServiceValues(v);
+   const join=(...keys:string[])=>keys.map(k=>service[k]).filter(Boolean).join(' · ');
+   const summary=(...keys:string[])=>keys.filter(k=>service[k]).map(k=>fieldMap.get(k)?.label+' : '+service[k]).join(' · ');
+   assignFilled(rb.food,{welcomer:join('welcomeFountains','welcomeTeaFlavour','welcomeOther',...(v.welcomeFountains?[]:['soft'])),
+    cocktail:[join('bites','extraBites','wine',...(v.welcomeFountains||v.cocktailSoftProvided?['soft']:[]),'extraFountains','station'),summary('doubledBites','cocktailWine','wineColours','cocktailWineProvided','cocktailSoftProvided','drinkOptions','cocktailChampagne','cocktailChampagneOther')].filter(Boolean).join(' · '),
+    diner:[join('customTitle','customDetails','formula','starter','main','sides','cheese'),summary('dinnerWine','dinnerWineColours','dinnerWineSupplier','dinnerWater','dinnerWaterSupplier','cheeseWine')].filter(Boolean).join(' · '),
+    gateau:[v.dessert,chouxText(v)&&'Arômes des choux : '+chouxText(v).replaceAll('\n',', '),summary('dessertByCouple','dessertFlavour','dessertChampagne','dessertChampagneOther')].filter(Boolean).join(' · '),
+    brunch:join('brunch'),aSavoir:[join('diet','portions'),summary('nightBar','nightService','nightAlcoholSupplier')].filter(Boolean).join(' · ')});
    const clientTimeline=[['Mairie','mairie'],['Cérémonie','ceremony'],['Photos','photo'],[d.title?'Début de prestation':'Accueil','welcome'],['Cocktail','cocktail'],['Animation','stationTime'],['Dîner','dinner'],...(starterPlanned(v,d.planningSource?.formula)?[['Entrée','starterTime']]:[]),['Plat','mainTime'],['Fromage','cheeseTime'],['Dessert','cakeTime'],['Bal','dance'],['Bar de nuit','night'],['Brunch','brunchTime']]
      .map(([label,k])=>({label,time:v[k]||'',note:[
        ({photo:v.photoLocation,welcome:v.welcomePlace,cocktail:v.cocktailPlace,dinner:v.dinnerPlace,mairie:v.mairiePlace,ceremony:v.ceremonyPlace} as Record<string,string|undefined>)[k]?.trim(),

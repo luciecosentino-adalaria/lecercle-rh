@@ -1,0 +1,96 @@
+import {chouxDessert} from './book-details.ts';
+
+// Source : plaquette Traiteur 2026–2027 du Cercle, p. 5–8, 11, 13–16 et 19–27.
+// Les suppléments restent soumis au devis ; aucune tarification n'est calculée ici.
+export const menuSelectionLabels = {
+ main:'Plat', sides:'Accompagnements', dessert:'Dessert',
+ welcomeFountains:'Fontaines d’accueil', wine:'Fontaine de cocktail de vin',
+ soft:'Boissons sans alcool', extraFountains:'Fontaines en option',
+ drinkOptions:'Boissons en option', wineColours:'Couleurs de vin au cocktail', dinnerWineColours:'Couleurs de vin au repas',
+} as const;
+export type MenuSelectionField=keyof typeof menuSelectionLabels;
+export type SelectionGroup={label:string; items:readonly string[]; limit?:number};
+export type MenuSelection={mode:'catalog';groups:SelectionGroup[];notice?:string}|{mode:'free'|'none';notice:string};
+const group=(label:string,items:readonly string[],limit?:number):SelectionGroup=>({label,items,limit});
+const catalog=(...groups:SelectionGroup[]):MenuSelection=>({mode:'catalog',groups});
+const none=(notice='Pas de choix distinct dans cette formule.'):MenuSelection=>({mode:'none',notice});
+const free=(notice='Renseignez uniquement les choix convenus au devis, un par ligne.'):MenuSelection=>({mode:'free',notice});
+const classic={
+ Osmose:['Pad thaï au poulet','Pad thaï aux crevettes','Croustillant de saumon et riz sauvage','Filet de dorade, sauce vierge','Filet mignon de porc en croûte de tapenade','Effiloché de canard, sauce vanille'],
+ Symbiose:['Assortiment de ravioles maison','Filet de truite, sauce acidulée au soja','Filet de dorade, sauce vierge','Filet mignon de porc en croûte de tapenade','Magret de canard, sauce miel et thym de garrigue'],
+ Fusion:['Tataki de bœuf aux saveurs thaï','Assortiment de ravioles de saison','Magret de canard, sauce aux cèpes','Filet de poisson frais, sauce vierge','Saint-Jacques snackée avec corail'],
+} as const;
+const brasero={
+ 'Brasero Starter':{tier:'Osmose',items:['Poulet mariné au brasero','Filet de truite au brasero']},
+ 'Brasero Premium':{tier:'Symbiose',items:['Saumon au brasero','Dorade au brasero','Magret de canard au brasero','Entrecôte au brasero']},
+ 'Brasero Haut de gamme':{tier:'Fusion',items:['Côte de bœuf au brasero','Filet entier de poisson au brasero']},
+} as const;
+const flora=['Roulé fleuri de courgette','Mini-tatins d’oignons','Patates douces confites panées au sésame noir','Maki de concombre, vinaigrette mousse au citron','Mini-burgers véganes','Crème de petits pois aux herbes, œuf parfait et sarrasin kasha soufflé','Risotto de saison','Pad thaï végan','Mini-hot-dogs végétariens','Bourguignon de champignons'];
+const vegetal=['Trio de ravioles véganes, sauce aux herbes','Tataki de patates douces panées au sésame noir','Crémeux à la truffe, œuf parfait et fricassée de champignons de saison'];
+const classicSides=['Haricots verts en persillade légère','Riz délicatement étuvé','Légumes rôtis de saison','Écrasé de pomme de terre truffé','Écrasé de pomme de terre à l’huile d’olive','Écrasé de patate douce'];
+const desserts=['Wedding cake ou nude cake','Pièce montée en macarons','Bar à desserts : un entremets et deux desserts individuels','Candy Bar'];
+const teas=['Pêche','Citron','Pamplemousse','Violette','Vanille','Pastèque et passion'].map(x=>'Thé glacé · '+x);
+const wineCocktails=['Vin blanc, sureau et mûres','Vin rosé, hibiscus','Sangria maison','Vin chaud'];
+const extraFountains=[
+ group('Cocktails · si prévus au devis',['Fontaine de Spritz','Fontaine de mojito','Fontaine de Mule','Fontaine de soupe de champagne','Fontaine de punch exotique','Fontaine de punch framboise']),
+ group('Softs · si prévus au devis',['Fontaine de thé glacé pêche','Fontaine de thé glacé citron','Fontaine de thé glacé violette','Fontaine de thé glacé pastèque','Fontaine de citronnade supplémentaire']),
+ group('Mocktails · si prévus au devis',['Fontaine de virgin piña colada','Fontaine de virgin mojito classique','Fontaine de virgin mojito fraise']),
+];
+const extras=['Eaux plates et gazeuses','Thé et café','Softs','Champagne avec alcool','Champagne sans alcool','Bar à bières','Tireuse à bière','Bar à cocktails','Bar de nuit'];
+const other=['Welcome Party','Bars à Food','Brunch Banquet','Brunch Party','Brunch Banquet + Party','Plateau Grazing'];
+export const isMenuSelectionField=(id:string):id is MenuSelectionField=>Object.hasOwn(menuSelectionLabels,id);
+export const selectionLines=(value:string)=>[...new Set(value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
+
+const tastingFormulas=[...Object.keys(classic),...Object.keys(brasero),'Flora','Gaïa','Eden','Welcome Party','Bars à Food'];
+const tastingMenuFields=new Set<MenuSelectionField>(['main','sides','dessert']);
+export function menuSelectionFor(id:MenuSelectionField,formula:string,custom=false,tasting=false):MenuSelection {
+ if(tasting&&tastingMenuFields.has(id)){
+  const items=[...new Set(tastingFormulas.flatMap(option=>{const card=menuSelectionFor(id,option);return card.mode==='catalog'?card.groups.flatMap(section=>section.items):[];}))];
+  return catalog(group('Carte complète pour la dégustation',items));
+ }
+ if(id==='welcomeFountains')return catalog(group('Fontaines d’accueil',['Citronnade','Thé glacé']));
+ if(id==='wineColours'||id==='dinnerWineColours')return catalog(group('Couleurs de vin',['Blanc','Rosé','Rouge']));
+ if(custom||formula==='Infini'||formula==='Sur mesure')return free();
+ if(!formula||formula==='À définir')return free('La liste à cocher apparaîtra une fois la formule du devis renseignée. Les notes déjà saisies restent visibles.');
+ const tradition=Object.hasOwn(classic,formula)?formula as keyof typeof classic:undefined;
+ const grill=Object.hasOwn(brasero,formula)?brasero[formula as keyof typeof brasero]:undefined;
+ const veg=['Flora','Gaïa','Eden'].includes(formula);
+ const reception=!!tradition||!!grill||veg;
+ if(!reception&&!other.includes(formula))return free();
+ switch(id){
+  case 'main':
+   if(tradition)return catalog(group('Plat de la formule',classic[tradition],1));
+   if(grill)return catalog(group('Au brasero',grill.items),group('Alternative classique',classic[grill.tier]));
+   if(veg)return catalog(group(formula==='Flora'?'Buffet végétal':'Repas végétal à l’assiette',formula==='Flora'?flora:vegetal,1));
+   return none('Pas de plat séparé dans cette formule. Les stands ou pièces restent dans leur rubrique.');
+  case 'sides':
+   if(formula==='Osmose')return catalog(group('Accompagnements de la formule',classicSides,2));
+   if(grill)return catalog(group('Accompagnements du brasero',['Ratatouille','Pommes de terre grenailles','Légumes grillés'],1));
+   if(formula==='Flora')return free('Deux accompagnements sont prévus. La carte ne les détaille pas : indiquez ceux convenus au devis.');
+   return none('La formule ne liste pas de garniture distincte à choisir.');
+  case 'dessert':
+   if(grill)return catalog(group('Dessert du brasero',['Ananas rôti et flambé au brasero','Brioche perdue, caramel au beurre salé',chouxDessert],1),group('Sur devis',['Number cake','Pièce montée en macarons']));
+   if(reception)return catalog(group('Dessert prévu dans la formule',[chouxDessert]),group('Alternatives et options · si prévues au devis',veg?[...desserts,'Wedding cake végan vanille et fruits rouges','Wedding cake végan abricot et romarin']:desserts));
+   if(formula==='Welcome Party')return catalog(group('Show sucré',['Bar à gaufres','Bar à macarons'],1),group('Options · si prévues au devis',['Bar à glaces et fruits frais','Candy Bar']));
+   if(formula==='Bars à Food')return catalog(group('Bar sucré',['Bar à macarons','Bar à gaufres','Bar à pancakes','Bar à bonbons','Bar à glaces et fruits frais']));
+   return none('Pour ce format, les choix sucrés sont renseignés dans la rubrique Brunch.');
+  case 'wine':
+   return reception?catalog(group('Cocktail de vin · cocktail d’honneur',wineCocktails,1)):none('Pas de cocktail de vin inclus dans cette formule.');
+  case 'soft':
+   if(formula==='Welcome Party')return catalog(group('Fontaines sans alcool',['Thé glacé','Détox'],2));
+   if(formula.startsWith('Brunch'))return catalog(group('Boissons du brunch',['Café','Thé']));
+   return reception?catalog(group('Fontaine sans alcool · cocktail d’honneur',['Citronnade','Pamplemoussade',...teas],1)):none('Pas de boisson incluse à cocher dans cette rubrique.');
+  case 'extraFountains':return {mode:'catalog',groups:extraFountains,notice:'Cochez uniquement les fontaines supplémentaires prévues au devis.'};
+  case 'drinkOptions':return catalog(group('Boissons · si prévues au devis',[...extras,...(formula==='Welcome Party'?['Bar à rosé','Bar à Spritz']:formula.startsWith('Brunch')?['Bar à rosé']:[])]));
+ }
+}
+
+// Le mode libre concerne les cartes sur devis. Une ancienne valeur peut être
+// conservée ou retirée (par exemple quand la formule change), jamais réintroduite hors carte.
+export function allowedMenuSelection(id:MenuSelectionField,formula:string,value:string,previous:string,custom=false,tasting=false){
+ const menu=menuSelectionFor(id,formula,custom,tasting);
+ if(menu.mode==='free')return true;
+ const allowed=new Set(selectionLines(previous));
+ if(menu.mode==='catalog')for(const section of menu.groups)for(const item of section.items)allowed.add(item);
+ return selectionLines(value).every(item=>allowed.has(item));
+}

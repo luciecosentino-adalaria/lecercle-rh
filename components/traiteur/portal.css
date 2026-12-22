@@ -207,3 +207,9 @@
 .pc .pc-venue-details dt{font-weight:700}
 .pc .pc-venue-details dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .pc .pc-venue-photos .pc-card{margin:.5rem 0}
+
+.pc-menu-stage{grid-column:1/-1;min-width:0;margin:0;padding:16px;border:1px solid #554b32;border-radius:7px}
+.pc-menu-stage>legend{font-weight:700;padding:0 6px}
+.pc-menu-stage .pc-grid{min-width:0}
+.pc-menu-stage .pc-bites,.pc-menu-stage .pc-field{min-width:0}
+@media(max-width:480px){.pc-menu-stage{padding:9px}}

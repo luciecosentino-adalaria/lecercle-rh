@@ -61,7 +61,7 @@ test('Les arômes sélectionnés, distincts des pièces cocktail, sont visibles 
  assert.equal(d.values.chouxFlavours,'Vanille\nFramboise');
  assert.match(JSON.stringify(buildClientInterview(d)),/Vanille, Framboise/);
  assert.throws(()=>act(s,{type:'edit',fields:{chouxFlavours:'Inexistant'}}),{status:400});
- const other=act(s,{type:'edit',fields:{dessert:'Wedding cake'}});
+ const other=act(s,{type:'edit',fields:{dessert:'Wedding cake ou nude cake'}});
  assert.doesNotMatch(JSON.stringify(buildClientInterview(view(other,client).dossiers[0])),/Framboise/);
 });
 

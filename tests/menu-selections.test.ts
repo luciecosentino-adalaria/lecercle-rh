@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import {isChouxDessert} from '../lib/book-details.ts';
+import {test} from 'node:test';
+import {allowedMenuSelection,menuSelectionFor,selectionLines} from '../lib/menu-selections.ts';
+
+function items(field:Parameters<typeof menuSelectionFor>[0],formula:string){
+ const menu=menuSelectionFor(field,formula);
+ return menu.mode==='catalog'?menu.groups.flatMap(g=>g.items):[];
+}
+
+test('la formule signée détermine plats, garnitures et desserts sans remplir le dossier',()=>{
+ assert(items('main','Osmose').includes('Pad thaï au poulet'));
+ assert(!items('main','Fusion').includes('Pad thaï au poulet'));
+ assert(items('main','Fusion').includes('Tataki de bœuf aux saveurs thaï'));
+ assert(items('main','Gaïa').includes('Tataki de patates douces panées au sésame noir'));
+ assert(!items('main','Gaïa').includes('Tataki de bœuf aux saveurs thaï'));
+ assert(items('main','Brasero Starter').includes('Poulet mariné au brasero'));
+ assert(!items('main','Brasero Starter').includes('Côte de bœuf au brasero'));
+ assert(items('sides','Osmose').includes('Légumes rôtis de saison'));
+ assert(items('sides','Brasero Starter').includes('Ratatouille'));
+ assert.equal(menuSelectionFor('sides','Symbiose').mode,'none');
+ assert.equal(menuSelectionFor('sides','Flora').mode,'free');
+ assert(items('dessert','Osmose').includes('Pièce montée de choux et nougatine'));
+ assert(items('dessert','Brasero Starter').includes('Ananas rôti et flambé au brasero'));
+ assert(!items('dessert','Osmose').includes('Ananas rôti et flambé au brasero'));
+});
+
+test('fontaines, options et couleurs de vin ont des listes séparées',()=>{
+ assert(items('welcomeFountains','Osmose').includes('Thé glacé'));
+ assert(items('wine','Osmose').includes('Sangria maison'));
+ assert(items('soft','Osmose').includes('Pamplemoussade'));
+ assert(items('extraFountains','Osmose').includes('Fontaine de virgin piña colada'));
+ assert(!items('welcomeFountains','Osmose').includes('Fontaine de virgin piña colada'));
+ assert(items('drinkOptions','Brunch Party').includes('Bar à rosé'));
+ assert.deepEqual(items('wineColours','Symbiose'),['Blanc','Rosé','Rouge']);
+ assert.equal(menuSelectionFor('wine','Welcome Party').mode,'none');
+ assert.equal(menuSelectionFor('main','Infini').mode,'free');
+});
+
+test('un ancien choix hors carte peut être conservé ou retiré mais pas remplacé par un autre hors carte',()=>{
+ assert(allowedMenuSelection('main','Symbiose','Ancien plat\nFilet de dorade, sauce vierge','Ancien plat'));
+ assert(allowedMenuSelection('main','Symbiose','','Ancien plat'));
+ assert(!allowedMenuSelection('main','Symbiose','Pad thaï au poulet','Ancien plat'));
+ assert(allowedMenuSelection('main','Infini','Plat spécial du devis',''));
+ assert.deepEqual(selectionLines(' Blanc\r\n\nRouge\nBlanc '),['Blanc','Rouge']);
+});
+
+test('la sélection d’une autre option ne masque pas les arômes des choux',()=>{
+ assert(isChouxDessert('Pièce montée en macarons\nPièce montée de choux et nougatine'));
+ assert(!isChouxDessert('Pièce montée en macarons'));
+});
+
+test('une dégustation propose les menus de toutes les cartes sans limite de formule',()=>{
+ const tasting=menuSelectionFor('main','',false,true);
+ assert.equal(tasting.mode,'catalog');
+ if(tasting.mode!=='catalog')return;
+ assert(tasting.groups[0].items.includes('Pad thaï au poulet'));
+ assert(tasting.groups[0].items.includes('Côte de bœuf au brasero'));
+ assert(tasting.groups[0].items.includes('Tataki de patates douces panées au sésame noir'));
+ assert.equal(tasting.groups[0].limit,undefined);
+ assert(allowedMenuSelection('sides','','Légumes rôtis de saison\nRatatouille','',false,true));
+ assert(allowedMenuSelection('dessert','','Pièce montée de choux et nougatine\nAnanas rôti et flambé au brasero','',false,true));
+ assert(!allowedMenuSelection('dessert','','Invention hors carte','',false,true));
+});
