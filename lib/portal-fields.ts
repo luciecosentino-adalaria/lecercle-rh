@@ -1,3 +1,5 @@
+import {starterInFormula} from './event-menu.ts';
+export {starterInFormula} from './event-menu.ts';
 import {menuSelectionLabels,type MenuSelectionField} from './menu-selections.ts';
 import {isBookStage} from './book-details.ts';
 export type Field = {id:string; label:string; kind:'text'|'date'|'number'|'time'|'long'|'menu'|'checklist'|'checkbox'|'choice'; required?:boolean};
@@ -23,7 +25,9 @@ export const culinary:Field[]=[
  {id:'customDetails',label:'Contenu de la prestation personnalisée',kind:'long'},
  {id:'formula',label:'Formule du devis',kind:'menu'},
  {id:'bites',label:'Pièces cocktail',kind:'checklist'},
- menuSelectionField('station'),{id:'starter',label:'Entrée',kind:'text'},menuSelectionField('main'),menuSelectionField('sides'),
+ menuSelectionField('station'),{id:'starter',label:'Entrée',kind:'text'},
+ serviceField('starterOptionEnabled','Entrée optionnelle','checkbox'),menuSelectionField('optionalStarter'),
+ serviceField('amuseOptionEnabled','Mise en bouche optionnelle','checkbox'),menuSelectionField('optionalAmuse'),menuSelectionField('main'),menuSelectionField('sides'),
  {id:'cheese',label:'Fromages',kind:'text'},menuSelectionField('dessert'),{id:'chouxFlavours',label:'Arômes des choux',kind:'checklist'},{id:'brunch',label:'Brunch',kind:'text'},{id:'portions',label:'Quantités et options à préciser',kind:'long'},
  ...(['welcomeFountains','wine','soft','extraFountains','drinkOptions','wineColours','dinnerWineColours'] as const).map(menuSelectionField),
  serviceField('welcomeLemonadeStyle','Citronnade au welcome · variante'),serviceField('cocktailLemonadeStyle','Citronnade au cocktail · variante'),
@@ -31,6 +35,7 @@ export const culinary:Field[]=[
  serviceField('extraBitesEnabled','Pièces cocktail supplémentaires'),serviceField('extraBites','Choisir les pièces supplémentaires','checklist'),
  serviceField('doubledBitesEnabled','Certaines pièces sont doublées'),serviceField('doubledBites','Sélectionner les pièces à doubler','checklist'),
  serviceField('cocktailWine','Vin au cocktail'),serviceField('cocktailWineProvided','Le Cercle fournit le vin du cocktail','checkbox'),serviceField('cocktailSoftProvided','Le Cercle fournit les softs','checkbox'),
+ serviceField('cocktailBarNotes','Bar à cocktails : choix et précisions','long'),serviceField('nightBarNotes','Bar de nuit : précisions','long'),
  menuSelectionField('cocktailSoftChoices'),serviceField('cocktailJuiceFlavours','Parfums des jus de fruits','text'),serviceField('cocktailSoftOther','Autres softs à préciser','text'),
  serviceField('cocktailChampagne','Bulles au cocktail'),serviceField('cocktailChampagneOther','Autres bulles au cocktail','text'),
  serviceField('dinnerWine','Vin au repas'),serviceField('dinnerWineSupplier','Qui fournit le vin du repas ?'),
@@ -124,12 +129,8 @@ export function templateText(formula:string){
  const cocktail=cocktailFor(formula);
  return formula+(cocktail.mode==='catalog'?' · '+cocktail.groups.map(g=>g.title+' × '+g.included).join(', '):' · Composition, quantités et options à préciser selon le devis.');
 }
-// These formulas have a separate starter in the Cercle menu; an optional amuse-bouche is not a starter.
-const formulasWithStarter=new Set(['osmose','fusion','flora','eden','buffet energie gourmande','menu vitalite','soiree d excellence','plateaux repas','murmure','ivresse','eclipse']);
-const menuKey=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 export function starterPlanned(values:Record<string,string>,fallback?:string){
- const formula=menuKey(values.formula||'');
- return !!values.starter?.trim()||formulasWithStarter.has(!formula||formula==='a definir'?menuKey(fallback||''):formula);
+ return !!values.starter?.trim()||(!starterInFormula(values,fallback)&&values.starterOptionEnabled==='Oui'&&!!values.optionalStarter?.trim())||starterInFormula(values,fallback);
 }
 export function dossierFields(wedding:boolean,custom:boolean){
  return {road:wedding?road:road.filter(f=>!['mairie','mairieEnd','mairiePlace','ceremony','ceremonyEnd','ceremonyPlace','secularOnSite','dance','danceEnd'].includes(f.id)).map(f=>f.id==='planner'?{...f,label:'Organisation / contact sur place'}:f.id==='welcome'?{...f,label:'Début de prestation ou livraison'}:f),

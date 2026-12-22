@@ -3,7 +3,7 @@ import {chouxDessert} from './book-details.ts';
 // Source : plaquette Traiteur 2026–2027 du Cercle, p. 5–8, 11, 13–16 et 19–27.
 // Les suppléments restent soumis au devis ; aucune tarification n'est calculée ici.
 export const menuSelectionLabels = {
- station:'Animations culinaires', main:'Plat', sides:'Accompagnements', dessert:'Dessert',
+ station:'Animations culinaires', optionalStarter:'Entrée à choisir', optionalAmuse:'Mise en bouche à choisir', main:'Plat', sides:'Accompagnements', dessert:'Dessert',
  welcomeFountains:'Fontaines d’accueil', wine:'Fontaine de cocktail de vin',
  soft:'Boissons sans alcool', extraFountains:'Fontaines en option',
  cocktailSoftChoices:'Softs fournis par Le Cercle', drinkOptions:'Boissons en option', wineColours:'Couleurs de vin au cocktail', dinnerWineColours:'Couleurs de vin au repas',
@@ -28,6 +28,17 @@ const brasero={
 const flora=['Roulé fleuri de courgette','Mini-tatins d’oignons','Patates douces confites panées au sésame noir','Maki de concombre, vinaigrette mousse au citron','Mini-burgers véganes','Crème de petits pois aux herbes, œuf parfait et sarrasin kasha soufflé','Risotto de saison','Pad thaï végan','Mini-hot-dogs végétariens','Bourguignon de champignons'];
 const vegetal=['Trio de ravioles véganes, sauce aux herbes','Tataki de patates douces panées au sésame noir','Crémeux à la truffe, œuf parfait et fricassée de champignons de saison'];
 const classicSides=['Haricots verts en persillade légère','Riz délicatement étuvé','Légumes rôtis de saison','Écrasé de pomme de terre truffé','Écrasé de pomme de terre à l’huile d’olive','Écrasé de patate douce'];
+// Plaquette Traiteur, p. 6, 10, 14 et 16. Les granités du trou normand sont à part.
+export const starterOptions=[
+ 'Pissaladière','Tartare de truite, citron caviar','Tarte tatin de légumes de saison','Carpaccio de tomate et burrata, pesto et pignons',
+ 'Duo de finger de foie gras, pain d’épice et mangue, brioche et figue de Solliès',
+ 'Mosaïque de concombre, mousse blanche et truite fumée, citron caviar',
+ 'Tartare de saumon, mangue, herbes fraîches et sauce acidulée',
+ 'Couronne de quinoa, crumble d’olives noires et tomates séchées (végan)',
+ 'Gaufres de patate douce, guacamole, fromage frais et salade fraîcheur (végétarien)',
+ 'Cheesecake salé au melon et aux herbes (végétarien)',
+] as const;
+export const amuseOptions=['Œuf parfait truffé','Raviole du moment','Granité tomate-basilic'] as const;
 const desserts=['Wedding cake ou nude cake','Pièce montée en macarons','Bar à desserts : un entremets et deux desserts individuels','Candy Bar'];
 const teas=['Pêche','Citron','Pamplemousse','Violette','Vanille','Pastèque et passion'].map(x=>'Thé glacé · '+x);
 const wineCocktails=['Vin blanc, sureau et mûres','Vin rosé, hibiscus','Sangria maison','Vin chaud'];
@@ -36,7 +47,7 @@ const extraFountains=[
  group('Softs',['Fontaine de thé glacé pêche','Fontaine de thé glacé citron','Fontaine de thé glacé violette','Fontaine de thé glacé pastèque','Fontaine de citronnade supplémentaire']),
  group('Mocktails',['Fontaine de virgin piña colada','Fontaine de virgin mojito classique','Fontaine de virgin mojito fraise']),
 ];
-const extras=['Eaux plates et gazeuses','Thé et café','Softs','Champagne avec alcool','Champagne sans alcool','Bar à bières','Tireuse à bière','Bar à cocktails','Bar de nuit'];
+const extras=['Eau plate','Eau gazeuse','Thé et café','Softs','Champagne avec alcool','Champagne sans alcool','Bar à bières','Tireuse à bière','Bar à cocktails','Bar de nuit'];
 const signatureBars=['Plancha terre / mer','Bar à pâtes dans la meule','Bar à sushis','Bar à burgers','Bar à œuf parfait','Bar à jambon','Bar à saucisson','Bar à mezzés','Bar tomates et burrata'];
 const veggieBars=['Bar à sushis','Bar à macarons','Bar à burgers','Bar à gnocchis'];
 const braseroBars=['Mini cheeseburger au brasero','Brochette de chorizo','Figatelli','Gambas','Saint-Jacques au brasero','Poulpe'];
@@ -72,6 +83,8 @@ export const selectionLines=(value:string)=>[...new Set(value.split(/\r?\n/).map
 const tastingFormulas=[...Object.keys(classic),...Object.keys(brasero),'Flora','Gaïa','Eden','Welcome Party','Bars à Food'];
 const tastingMenuFields=new Set<MenuSelectionField>(['main','sides','dessert']);
 export function menuSelectionFor(id:MenuSelectionField,formula:string,custom=false,tasting=false):MenuSelection {
+ if(id==='optionalStarter')return catalog(group('Toutes les entrées de la plaquette',starterOptions));
+ if(id==='optionalAmuse')return catalog(group('Toutes les mises en bouche de la plaquette',amuseOptions));
  if(id==='cocktailSoftChoices')return catalog(group('Boissons sans alcool au cocktail',['Eau plate','Eau gazeuse','Coca','Coca zéro','Jus de fruits','Ice Tea','Autres']));
  if(id==='drinkOptions')return catalog(group('Boissons',[...extras,...(formula==='Welcome Party'?['Bar à rosé','Bar à Spritz']:formula.startsWith('Brunch')?['Bar à rosé']:[])]));
  if(id==='station')return animationsFor(formula,custom,tasting);

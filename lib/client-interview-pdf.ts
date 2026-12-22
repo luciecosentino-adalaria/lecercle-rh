@@ -5,7 +5,7 @@ import {clientInterviewLogo} from './client-interview-brand';
 import {clientExtraGuests,clientTimeline} from './client-roadbook-recap';
 import {allFields,parts,starterPlanned} from './portal-fields';
 
-type Snapshot={names:readonly string[];values:Record<string,string>;occasion?:string;starterIncluded?:boolean;guestSource?:{total?:number};planningSource?:{formula?:string}};
+type Snapshot={names:readonly string[];values:Record<string,string>;occasion?:string;starterIncluded?:boolean;tasting?:boolean;guestSource?:{total?:number};planningSource?:{formula?:string}};
 type Row={label:string;value:string;id?:string;when?:string;place?:string};
 export type ClientInterview={names:string,date:string,place:string,extras:Row[],sections:{title:string;rows:Row[]}[]};
 
@@ -19,7 +19,7 @@ const withoutGeneric=(v:string)=>v==='À définir'?'':v;
 export function buildClientInterview(d:Snapshot):ClientInterview{
  // Never forward the original object or enumerate all dossier fields; only
  // fields already intended for the couple enter this export.
- const v=activeServiceValues(Object.fromEntries(['date','place',...reception,...times,...bookStages.map(k=>k+'End'),...food,'cocktailSoftProvided'].map(k=>[k,d.values[k]?.trim()||''])));
+ const v=activeServiceValues(Object.fromEntries(['date','place',...reception,...times,...bookStages.map(k=>k+'End'),...food,'cocktailSoftProvided','nightBar'].map(k=>[k,d.values[k]?.trim()||''])),d.tasting||d.occasion==='Dégustation',d.planningSource?.formula);
  const wedding=!d.occasion||d.occasion==='Mariage';
  if(!wedding)for(const k of ['council','mairie','mairiePlace','ceremony','ceremonyPlace','secularOnSite','dance'])delete v[k];
  v.chouxFlavours=chouxText(v).replaceAll('\n',', ');
