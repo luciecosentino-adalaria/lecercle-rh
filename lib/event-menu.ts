@@ -12,7 +12,7 @@ export const serviceSections=[
  {title:'Formule du devis',ids:['formula','customTitle','customDetails']},
  {title:'Welcomer · accueil',ids:['welcomeFountains','welcomeTeaFlavour','welcomeOther']},
  {title:'Cocktail',ids:['bites','extraBitesEnabled','extraBites','doubledBitesEnabled','doubledBites','station','cocktailWine','wineColours','cocktailWineProvided','soft','cocktailSoftProvided','wine','extraFountains','drinkOptions','cocktailChampagne','cocktailChampagneOther']},
- {title:'Repas',ids:['starter','main','sides','dinnerWine','dinnerWineSupplier','dinnerWineColours','dinnerWater','dinnerWaterSupplier']},
+ {title:'Repas',ids:['starter','main','sides','childMenuCount','childMenuDetails','vegetarianMenuCount','veganMenuCount','allergyGuestCount','dinnerWine','dinnerWineSupplier','dinnerWineColours','dinnerWater','dinnerWaterSupplier']},
  {title:'Fromage',ids:['cheese','cheeseWine']},
  {title:'Dessert',ids:['dessertByCouple','dessert','dessertFlavour','chouxFlavours','dessertChampagne','dessertChampagneOther']},
  {title:'Bar de nuit',ids:['nightBar','nightService','nightAlcoholSupplier']},
