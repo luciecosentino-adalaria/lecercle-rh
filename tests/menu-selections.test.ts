@@ -101,3 +101,26 @@ test('les brunchs de la plaquette distinguent banquet et bars à food',()=>{
  assert(items('brunch','Brunch Banquet + Party').includes('Bar à macarons'));
  assert(!items('brunch','Brunch Party').includes('Avocado toast'));
 });
+
+test('les thés glacés pastèque et passion sont deux choix distincts sans réécrire les anciennes sélections',()=>{
+ const old='Thé glacé · Pastèque et passion';
+ const options=items('soft','Symbiose');
+ assert(options.includes('Thé glacé · Pastèque'));
+ assert(options.includes('Thé glacé · Passion'));
+ assert(!options.includes(old));
+ assert(allowedMenuSelection('soft','Symbiose','Thé glacé · Pastèque',''));
+ assert(allowedMenuSelection('soft','Symbiose','Thé glacé · Passion',''));
+ assert(allowedMenuSelection('soft','Symbiose',old,old));
+ assert(!allowedMenuSelection('soft','Symbiose',old,''));
+});
+
+test('Wedding cake et Nude cake sont deux choix, sans conversion de l’ancien choix groupé',()=>{
+ const legacy='Wedding cake ou nude cake';
+ for(const formula of ['Osmose','Symbiose','Gaïa']){
+  assert(items('dessert',formula).includes('Wedding cake'));
+  assert(items('dessert',formula).includes('Nude cake'));
+  assert(!items('dessert',formula).includes(legacy));
+  assert(allowedMenuSelection('dessert',formula,legacy,legacy));
+  assert(!allowedMenuSelection('dessert',formula,legacy,''));
+ }
+});

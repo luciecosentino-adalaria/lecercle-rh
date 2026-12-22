@@ -40,8 +40,8 @@ export const starterOptions=[
  'Cheesecake salé au melon et aux herbes (végétarien)',
 ] as const;
 export const amuseOptions=['Œuf parfait truffé','Raviole du moment','Granité tomate-basilic'] as const;
-const desserts=['Wedding cake ou nude cake','Pièce montée en macarons','Bar à desserts : un entremets et deux desserts individuels','Candy Bar'];
-const teas=['Pêche','Citron','Pamplemousse','Violette','Vanille','Pastèque et passion'].map(x=>'Thé glacé · '+x);
+const desserts=['Wedding cake','Nude cake','Pièce montée en macarons','Bar à desserts : un entremets et deux desserts individuels','Candy Bar'];
+const teas=['Pêche','Citron','Pamplemousse','Violette','Vanille','Pastèque','Passion'].map(x=>'Thé glacé · '+x);
 const wineCocktails=['Vin blanc, sureau et mûres','Vin rosé, hibiscus','Sangria maison','Vin chaud'];
 const extraFountains=[
  group('Cocktails',['Fontaine de Spritz','Fontaine de mojito','Fontaine de Mule','Fontaine de soupe de champagne','Fontaine de punch exotique','Fontaine de punch framboise']),
@@ -77,7 +77,7 @@ export function animationsFor(formula:string,custom=false,tasting=false):MenuSel
   return catalog(group('Ateliers culinaires au brasero',braseroBars,limit));
  }
  if(formula==='Welcome Party')return catalog(group('Show salé',['Bar à pizzas','Bar à burgers'],1),group('Show sucré',['Bar à gaufres','Bar à macarons','Bar à glaces et fruits frais'],1));
- if(formula==='Bars à Food')return {mode:'catalog',groups:[group('Bars salés',savouryBars),group('Bars sucrés',sweetBars)],notice:'Au moins un bar salé et un bar sucré. Les bars supplémentaires sont à confirmer au devis.'};
+ if(formula==='Bars à Food')return {mode:'catalog',groups:[group('Bars salés',savouryBars),group('Bars sucrés',sweetBars)],notice:'Au moins un bar salé et un bar sucré. Bar à Food supplémentaire : +18 € / pers., à confirmer au devis.'};
  if(['Brunch Party','Brunch Banquet + Party'].includes(formula))return catalog(group('Bars à food du brunch · 2 au choix',[...savouryBars,...sweetBars]));
  if(['Brunch Banquet','Plateau Grazing'].includes(formula))return none('Pas de bar distinct dans cette formule. Les animations sur devis restent dans « Brunch et précisions ».');
  return free(!formula||formula==='À définir'?'La liste à cocher apparaîtra une fois la formule du devis renseignée.':'Pas de liste de bars propre à cette formule dans la plaquette Traiteur. Indiquez les animations convenues au devis.');

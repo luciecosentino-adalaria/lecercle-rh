@@ -13,6 +13,7 @@ export const chouxDessert='Pièce montée de choux et nougatine';
 export const chouxFlavours=['Vanille','Chocolat','Praliné','Passion','Framboise'] as const;
 export const maxChouxFlavours=2;
 export const isChouxDessert=(value:string)=>value.split(/\r?\n/).some(line=>/pi[eè]ces? mont[eé]es?/.test(line.toLowerCase())&&!/macaron/.test(line.toLowerCase()));
+export const isMacaronDessert=(value:string)=>value.split(/\r?\n/).some(line=>/(?:pi[eè]ces? mont[eé]es?|pyramides?).*macarons?/i.test(line));
 export const hasCakeInspiration=(value:string)=>/(?:^|\b)(?:layer|nude|wedding)[\s-]+cakes?\b/i.test(value);
 export const chouxText=(values:Record<string,string>)=>isChouxDessert(values.dessert||'')?values.chouxFlavours||'':'';
 export function canonicalChouxFlavours(value:string,previous=''){
@@ -26,8 +27,35 @@ export function canonicalChouxFlavours(value:string,previous=''){
 
 export const dietTypes=['Halal','Casher','Végétarien','Végan'] as const;
 export const guestFoodRowLimit=80;
-type Diet = typeof dietTypes[number];
-export type DietaryGuest = {kind:'diet'; firstName:string; table:string; diet:Diet};
+export type Diet = typeof dietTypes[number];
+export const dietCountFields={
+ 'Végétarien':'vegetarianMenuCount','Végan':'veganMenuCount','Halal':'halalMenuCount','Casher':'kosherMenuCount',
+} as const satisfies Record<Diet,string>;
+export const dietCountOrder=['Végétarien','Végan','Halal','Casher'] as const;
+export type DietCounts=Record<Diet,string>;
+export const dietNumber=(v:string|undefined)=>typeof v==='string'&&/^\d{1,4}$/.test(v)&&Number(v)<=2000?Number(v):undefined;
+export function dietTotals(values:Record<string,string>,guests:readonly GuestFood[]=[]):DietCounts{
+ return Object.fromEntries(dietCountOrder.map(diet=>{
+  const rows=guests.filter((row):row is DietaryGuest=>row.kind==='diet'&&row.diet===diet);
+  const existing=dietNumber(values[dietCountFields[diet]]);
+  const amount=Math.max(existing??0,rows.length,...rows.map(row=>row.slot??0));
+  return [diet,existing!==undefined||amount?String(amount):''];
+ })) as DietCounts;
+}
+export function dietTotal(counts:DietCounts){return dietCountOrder.reduce((n,diet)=>n+(dietNumber(counts[diet])??0),0);}
+export function readDietCounts(input:unknown):DietCounts{
+ if(typeof input!=='object'||!input||Array.isArray(input))throw new Error('Effectifs des régimes invalides.');
+ const obj=input as Record<string,unknown>;
+ const rows=dietCountOrder.map(diet=>{
+  const raw=obj[diet];
+  if(typeof raw!=='string'||(raw!==''&&dietNumber(raw)===undefined))throw new Error('Renseigner de 0 à 2 000 convives par régime.');
+  return [diet,String(dietNumber(raw)??0)];
+ });
+ const counts=Object.fromEntries(rows) as DietCounts;
+ if(dietTotal(counts)>2000)throw new Error('Le nombre total de repas spéciaux ne peut pas dépasser 2 000.');
+ return counts;
+}
+export type DietaryGuest = {kind:'diet'; firstName:string; table:string; diet:Diet; slot?:number};
 export type AllergyGuest = {kind:'allergy'; firstName:string; table:string; allergen:string; details:string};
 export type GuestFood = DietaryGuest | AllergyGuest;
 export function validateGuestFood(value:unknown):GuestFood[]{
@@ -38,7 +66,10 @@ export function validateGuestFood(value:unknown):GuestFood[]{
   if(!row||typeof row!=='object')return fail();
   const firstName=clean(row.firstName,60),table=clean(row.table,30);
   if(!firstName)return fail();
-  if(row.kind==='diet'&&dietTypes.includes(row.diet))return {kind:'diet',firstName,table,diet:row.diet};
+  if(row.kind==='diet'&&dietTypes.includes(row.diet)){
+   if(row.slot!==undefined&&(!Number.isInteger(row.slot)||row.slot<1||row.slot>2000))return fail();
+   return {kind:'diet',firstName,table,diet:row.diet,...(row.slot===undefined?{}:{slot:row.slot})};
+  }
   if(row.kind==='allergy'){
    const allergen=clean(row.allergen,90),details=clean(row.details,320);
    if(allergen)return {kind:'allergy',firstName,table,allergen,details};

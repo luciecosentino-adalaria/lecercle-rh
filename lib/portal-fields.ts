@@ -34,23 +34,26 @@ export const culinary:Field[]=[
  serviceField('welcomeTeaFlavour','Parfum du thé glacé','text'),serviceField('welcomeOther','Autre fontaine ou boisson d’accueil','text'),
  serviceField('extraBitesEnabled','Pièces cocktail supplémentaires'),serviceField('extraBites','Choisir les pièces supplémentaires','checklist'),
  serviceField('doubledBitesEnabled','Certaines pièces sont doublées'),serviceField('doubledBites','Sélectionner les pièces à doubler','checklist'),
- serviceField('cocktailWine','Vin au cocktail'),serviceField('cocktailWineProvided','Le Cercle fournit le vin du cocktail','checkbox'),serviceField('cocktailSoftProvided','Le Cercle fournit les softs','checkbox'),
- serviceField('cocktailBarNotes','Bar à cocktails : choix et précisions','long'),serviceField('nightBarNotes','Bar de nuit : précisions','long'),serviceField('nightProvidedByCouple','Ce que les mariés mettent à disposition','long'),
+ serviceField('cocktailWine','Vin au cocktail'),serviceField('cocktailWineProvided','Le Cercle fournit le vin du cocktail','checkbox'),serviceField('cocktailWineNotes','Précisions sur le vin au cocktail','long'),serviceField('cocktailSoftProvided','Le Cercle fournit les softs','checkbox'),
+ serviceField('cocktailBarNotes','Bar à cocktails : choix et précisions','long'),
+ serviceField('cocktailAlcoholNotes','Précisions sur les alcools','long'),serviceField('beerBarNotes','Précisions sur le bar à bières','long'),serviceField('beerTapNotes','Précisions sur la tireuse à bière','long'),serviceField('nightBarNotes','Bar de nuit : précisions','long'),serviceField('nightProvidedByCouple','Ce que les mariés mettent à disposition','long'),
  menuSelectionField('cocktailSoftChoices'),serviceField('cocktailJuiceFlavours','Parfums des jus de fruits','text'),serviceField('cocktailSoftOther','Autres softs à préciser','text'),
  serviceField('cocktailChampagne','Bulles au cocktail'),serviceField('cocktailChampagneOther','Autres bulles au cocktail','text'),serviceField('cocktailChampagneTower','Champagne Tower au cocktail','checkbox'),
- serviceField('dinnerWine','Vin au repas'),serviceField('dinnerWineSupplier','Qui fournit le vin du repas ?'),
+ serviceField('dinnerWine','Vin au repas'),serviceField('dinnerWineSupplier','Qui fournit le vin du repas ?'),serviceField('dinnerWineNotes','Précisions sur le vin au repas','long'),
  serviceField('dinnerWater','Eau au repas'),serviceField('dinnerWaterSupplier','Qui fournit l’eau du repas ?'),
  serviceField('childMenus','Menus enfants par tranche et menu','long'),
  serviceField('childMenuCount','Menu enfant · nombre','number'),
  serviceField('childMenuDetails','Menu enfant · choix et répartition','text'),
  serviceField('vegetarianMenuCount','Menus végétariens · nombre','number'),
  serviceField('veganMenuCount','Menus végans · nombre','number'),
+ serviceField('halalMenuCount','Menus halal · nombre','number'),
+ serviceField('kosherMenuCount','Menus casher · nombre','number'),
  serviceField('allergyGuestCount','Allergies · nombre de convives','number'),
  serviceField('distinctSpecialMealCount','Repas adultes ou prestataires de remplacement · sans doublon','number'),
  serviceField('cocktailAdultCount','Adultes au cocktail · total, invités supplémentaires compris','number'),
  serviceField('veganCheese','Fauxmage','checkbox'),serviceField('veganCheeseCount','Nombre de portions de fauxmage végan','number'),
  serviceField('cheeseWine','Vin servi avec le fromage'),
- serviceField('dessertByCouple','Dessert fourni par les mariés','checkbox'),serviceField('dessertFlavour','Parfum et précisions du dessert','text'),
+ serviceField('dessertByCouple','Dessert fourni par les mariés','checkbox'),serviceField('dessertFlavour','Parfum et précisions du dessert','text'),serviceField('macaronFlavours','Arômes des macarons','text'),
  serviceField('dessertChampagne','Bulles au dessert'),serviceField('dessertChampagneOther','Autres bulles au dessert','text'),serviceField('dessertChampagneTower','Champagne Tower au dessert','checkbox'),
  serviceField('snackEnabled','Snacking de nuit en option','checkbox'),menuSelectionField('snackChoices'),
  serviceField('nightBar','Bar de nuit'),serviceField('nightService','Service du bar de nuit'),serviceField('nightAlcoholSupplier','Qui fournit l’alcool du bar de nuit ?'),
@@ -97,7 +100,7 @@ export function allCocktailChoices(){
  });
 }
 
-export const suggestions:Record<string,string[]>={station:['Plancha terre / mer','Bar à pâtes dans la meule','Bar à sushis','Bar à œuf parfait','Bar à burgers','Bar à mezzés'],main:['Pad thaï au poulet','Pad thaï aux crevettes','Croustillant de saumon et riz sauvage','Filet de dorade, sauce vierge','Filet mignon de porc en croûte de tapenade','Effiloché de canard, sauce vanille'],starter:['Pissaladière','Tartare de truite, citron caviar','Tarte tatin de légumes de saison','Carpaccio de tomate et burrata, pesto et pignons'],wine:['Vin blanc, sureau et mûres','Vin rosé, hibiscus','Sangria maison'],soft:['Citronnade','Pamplemoussade','Thé glacé pêche','Thé glacé citron','Thé glacé pastèque-passion']};
+export const suggestions:Record<string,string[]>={station:['Plancha terre / mer','Bar à pâtes dans la meule','Bar à sushis','Bar à œuf parfait','Bar à burgers','Bar à mezzés'],main:['Pad thaï au poulet','Pad thaï aux crevettes','Croustillant de saumon et riz sauvage','Filet de dorade, sauce vierge','Filet mignon de porc en croûte de tapenade','Effiloché de canard, sauce vanille'],starter:['Pissaladière','Tartare de truite, citron caviar','Tarte tatin de légumes de saison','Carpaccio de tomate et burrata, pesto et pignons'],wine:['Vin blanc, sureau et mûres','Vin rosé, hibiscus','Sangria maison'],soft:['Citronnade','Pamplemoussade','Thé glacé pêche','Thé glacé citron','Thé glacé pastèque','Thé glacé passion']};
 
 export const occasions=['Mariage','Séminaire','Cheffe privée','Autre événement','Dégustation'];
 export const brochures=['Traiteur','Entreprise','Cheffe privée'];

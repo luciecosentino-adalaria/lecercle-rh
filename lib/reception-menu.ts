@@ -9,7 +9,7 @@ const items=(...rows:(string|undefined)[])=>[...new Set(rows.flatMap(r=>chopLine
 export function buildReceptionMenu(d:Snapshot):ReceptionMenu{
  const v=activeServiceValues(d.values,false,d.planningSource?.formula);
  const dessert=items(v.dessertByCouple==='Oui'?undefined:v.dessert);
- const dessertItems=dessert.length?items(...dessert,v.dessertFlavour,chouxText(v).replaceAll('\n',', ')):items(v.dessertFlavour);
+ const dessertItems=dessert.length?items(...dessert,v.dessertFlavour,v.macaronFlavours,chouxText(v).replaceAll('\n',', ')):items(v.dessertFlavour);
  const sections=[
   {title:'Cocktail',items:items(...cocktailSelection(v),v.station)},
   {title:'Mise en bouche',items:items(v.optionalAmuse)},
