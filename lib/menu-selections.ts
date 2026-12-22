@@ -6,7 +6,7 @@ export const menuSelectionLabels = {
  station:'Animations culinaires', main:'Plat', sides:'Accompagnements', dessert:'Dessert',
  welcomeFountains:'Fontaines d’accueil', wine:'Fontaine de cocktail de vin',
  soft:'Boissons sans alcool', extraFountains:'Fontaines en option',
- drinkOptions:'Boissons en option', wineColours:'Couleurs de vin au cocktail', dinnerWineColours:'Couleurs de vin au repas',
+ cocktailSoftChoices:'Softs fournis par Le Cercle', drinkOptions:'Boissons en option', wineColours:'Couleurs de vin au cocktail', dinnerWineColours:'Couleurs de vin au repas',
 } as const;
 export type MenuSelectionField=keyof typeof menuSelectionLabels;
 export type SelectionGroup={label:string; items:readonly string[]; limit?:number};
@@ -32,9 +32,9 @@ const desserts=['Wedding cake ou nude cake','Pièce montée en macarons','Bar à
 const teas=['Pêche','Citron','Pamplemousse','Violette','Vanille','Pastèque et passion'].map(x=>'Thé glacé · '+x);
 const wineCocktails=['Vin blanc, sureau et mûres','Vin rosé, hibiscus','Sangria maison','Vin chaud'];
 const extraFountains=[
- group('Cocktails · si prévus au devis',['Fontaine de Spritz','Fontaine de mojito','Fontaine de Mule','Fontaine de soupe de champagne','Fontaine de punch exotique','Fontaine de punch framboise']),
- group('Softs · si prévus au devis',['Fontaine de thé glacé pêche','Fontaine de thé glacé citron','Fontaine de thé glacé violette','Fontaine de thé glacé pastèque','Fontaine de citronnade supplémentaire']),
- group('Mocktails · si prévus au devis',['Fontaine de virgin piña colada','Fontaine de virgin mojito classique','Fontaine de virgin mojito fraise']),
+ group('Cocktails',['Fontaine de Spritz','Fontaine de mojito','Fontaine de Mule','Fontaine de soupe de champagne','Fontaine de punch exotique','Fontaine de punch framboise']),
+ group('Softs',['Fontaine de thé glacé pêche','Fontaine de thé glacé citron','Fontaine de thé glacé violette','Fontaine de thé glacé pastèque','Fontaine de citronnade supplémentaire']),
+ group('Mocktails',['Fontaine de virgin piña colada','Fontaine de virgin mojito classique','Fontaine de virgin mojito fraise']),
 ];
 const extras=['Eaux plates et gazeuses','Thé et café','Softs','Champagne avec alcool','Champagne sans alcool','Bar à bières','Tireuse à bière','Bar à cocktails','Bar de nuit'];
 const signatureBars=['Plancha terre / mer','Bar à pâtes dans la meule','Bar à sushis','Bar à burgers','Bar à œuf parfait','Bar à jambon','Bar à saucisson','Bar à mezzés','Bar tomates et burrata'];
@@ -72,6 +72,7 @@ export const selectionLines=(value:string)=>[...new Set(value.split(/\r?\n/).map
 const tastingFormulas=[...Object.keys(classic),...Object.keys(brasero),'Flora','Gaïa','Eden','Welcome Party','Bars à Food'];
 const tastingMenuFields=new Set<MenuSelectionField>(['main','sides','dessert']);
 export function menuSelectionFor(id:MenuSelectionField,formula:string,custom=false,tasting=false):MenuSelection {
+ if(id==='cocktailSoftChoices')return catalog(group('Boissons sans alcool au cocktail',['Eau plate','Eau gazeuse','Coca','Coca zéro','Jus de fruits','Ice Tea','Autres']));
  if(id==='station')return animationsFor(formula,custom,tasting);
  if(tasting&&tastingMenuFields.has(id)){
   const items=[...new Set(tastingFormulas.flatMap(option=>{const card=menuSelectionFor(id,option);return card.mode==='catalog'?card.groups.flatMap(section=>section.items):[];}))];
@@ -109,8 +110,8 @@ export function menuSelectionFor(id:MenuSelectionField,formula:string,custom=fal
    if(formula==='Welcome Party')return catalog(group('Fontaines sans alcool',['Thé glacé','Détox'],2));
    if(formula.startsWith('Brunch'))return catalog(group('Boissons du brunch',['Café','Thé']));
    return reception?catalog(group('Fontaine sans alcool · cocktail d’honneur',['Citronnade','Pamplemoussade',...teas],1)):none('Pas de boisson incluse à cocher dans cette rubrique.');
-  case 'extraFountains':return {mode:'catalog',groups:extraFountains,notice:'Cochez uniquement les fontaines supplémentaires prévues au devis.'};
-  case 'drinkOptions':return catalog(group('Boissons · si prévues au devis',[...extras,...(formula==='Welcome Party'?['Bar à rosé','Bar à Spritz']:formula.startsWith('Brunch')?['Bar à rosé']:[])]));
+  case 'extraFountains':return {mode:'catalog',groups:extraFountains};
+  case 'drinkOptions':return catalog(group('Boissons',[...extras,...(formula==='Welcome Party'?['Bar à rosé','Bar à Spritz']:formula.startsWith('Brunch')?['Bar à rosé']:[])]));
  }
 }
 

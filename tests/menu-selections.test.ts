@@ -77,3 +77,12 @@ test('les animations reprennent la bonne carte et la dotation selon la formule',
  const symbiose=menuSelectionFor('station','Symbiose');
  assert.equal(symbiose.mode==='catalog'?symbiose.groups[0].limit:null,2);
 });
+
+test('les fontaines et boissons en option gardent des légendes courtes',()=>{
+ const fountains=menuSelectionFor('extraFountains','Osmose');
+ const drinks=menuSelectionFor('drinkOptions','Osmose');
+ assert.deepEqual(fountains.mode==='catalog'?fountains.groups.map(g=>g.label):[],['Cocktails','Softs','Mocktails']);
+ assert.deepEqual(drinks.mode==='catalog'?drinks.groups.map(g=>g.label):[],['Boissons']);
+ const desserts=menuSelectionFor('dessert','Osmose');
+ assert(desserts.mode==='catalog'&&desserts.groups.some(g=>g.label.includes('si prévues au devis')));
+});

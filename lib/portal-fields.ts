@@ -31,6 +31,7 @@ export const culinary:Field[]=[
  serviceField('extraBitesEnabled','Pièces cocktail supplémentaires'),serviceField('extraBites','Choisir les pièces supplémentaires','checklist'),
  serviceField('doubledBitesEnabled','Certaines pièces sont doublées'),serviceField('doubledBites','Sélectionner les pièces à doubler','checklist'),
  serviceField('cocktailWine','Vin au cocktail'),serviceField('cocktailWineProvided','Le Cercle fournit le vin du cocktail','checkbox'),serviceField('cocktailSoftProvided','Le Cercle fournit les softs','checkbox'),
+ menuSelectionField('cocktailSoftChoices'),serviceField('cocktailJuiceFlavours','Parfums des jus de fruits','text'),serviceField('cocktailSoftOther','Autres softs à préciser','text'),
  serviceField('cocktailChampagne','Bulles au cocktail'),serviceField('cocktailChampagneOther','Autres bulles au cocktail','text'),
  serviceField('dinnerWine','Vin au repas'),serviceField('dinnerWineSupplier','Qui fournit le vin du repas ?'),
  serviceField('dinnerWater','Eau au repas'),serviceField('dinnerWaterSupplier','Qui fournit l’eau du repas ?'),
