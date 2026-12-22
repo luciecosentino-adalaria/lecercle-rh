@@ -1,7 +1,7 @@
 'use client';
 import {cocktailSelection,hasLemonade,serviceChoiceOptions,serviceDependencies,serviceFieldVisible,serviceSections} from '../../lib/event-menu';
-import {isMenuSelectionField,menuSelectionFor,selectionLines} from '../../lib/menu-selections';
-import {bookHours,chouxFlavours,chouxText,isBookStage,isChouxDessert,type GuestFood} from '../../lib/book-details';
+import {brunchFormula,isBrunchFormula,isMenuSelectionField,menuSelectionFor,selectionLines} from '../../lib/menu-selections';
+import {bookHours,chouxFlavours,chouxText,hasCakeInspiration,isBookStage,isChouxDessert,maxChouxFlavours,type GuestFood} from '../../lib/book-details';
 import {buildReceptionMenu,receptionMenuAvailable,receptionMenuFilename} from '../../lib/reception-menu';
 import ChildMenus from './child-menus';
 import GuestFoodEditor from './guest-food';
@@ -76,7 +76,7 @@ export default function Portal({screen}:{screen:Screen}){
  const {road:roadFields,culinary}=dossierFields(!d?.title,!!d?.custom);
  const menuValues:Record<string,string>={...d?.values,...changed,...(Object.hasOwn(changed,'drinkOptions')?{cocktailSoftProvided:'',nightBar:''}:{})};
  const includesStarter=!!d&&!d.tasting&&(starterInFormula(menuValues,d.planningSource?.formula)||(screen==='client'&&!Object.hasOwn(changed,'formula')&&!!d.starterInFormula));
- const courseVisible=(key:string)=>key==='starter'?(includesStarter||!!menuValues.starter||!!d?.custom):key==='starterOptionEnabled'?(!d?.tasting&&!includesStarter):key==='optionalStarter'?(!includesStarter):key==='amuseOptionEnabled'?!d?.tasting:true;
+ const courseVisible=(key:string)=>key==='brunchType'?!d?.tasting&&!isBrunchFormula(menuValues.formula||''):key==='station'&&isBrunchFormula(menuValues.formula||'')?!!menuValues.station:key==='starter'?(includesStarter||!!menuValues.starter||!!d?.custom):key==='starterOptionEnabled'?(!d?.tasting&&!includesStarter):key==='optionalStarter'?(!includesStarter):key==='amuseOptionEnabled'?!d?.tasting:true;
  const mealFields=culinary.filter(f=>!['childMenuCount','childMenuDetails','welcomeLemonadeStyle','cocktailLemonadeStyle','dinnerWater','dinnerWaterSupplier'].includes(f.id)&&(f.id!=='distinctSpecialMealCount'||screen!=='client')&&(!d?.tasting||f.id!=='formula')&&courseVisible(f.id)&&serviceFieldVisible(f.id,menuValues,!!d?.tasting)&&(f.id!=='chouxFlavours'||isChouxDessert(menuValues.dessert||'')));
  const showStarterTime=!!d&&!d.tasting&&(screen==='client'&&d.starterIncluded||starterPlanned(menuValues,d.planningSource?.formula));
  const culinaryAttendance=serviceAttendance(menuValues,d?.guestSource?.total);
@@ -360,13 +360,14 @@ export default function Portal({screen}:{screen:Screen}){
    </div>;
   }
   if(f.kind==='checkbox')return <div key={f.id} className="pc-field full">
-   <label className="pc-confirm-contract"><input type="checkbox" checked={current==='Oui'} disabled={inactive} onChange={e=>{set(f.id,e.target.checked?'Oui':'');if(['dessertByCouple','cocktailWineProvided','starterOptionEnabled','amuseOptionEnabled','veganCheese'].includes(f.id))queueRoadbook([f.id,...(serviceDependencies[f.id]??[])]);}} onBlur={e=>queueOnBlur(f.id,e)}/> {f.label}{locked&&<span className="pc-lock">Verrouillé</span>}</label>
+   <label className="pc-confirm-contract"><input type="checkbox" checked={current==='Oui'} disabled={inactive} onChange={e=>{set(f.id,e.target.checked?'Oui':'');if(['dessertByCouple','cocktailWineProvided','starterOptionEnabled','amuseOptionEnabled','veganCheese','cocktailChampagneTower','dessertChampagneTower','snackEnabled'].includes(f.id))queueRoadbook([f.id,...(serviceDependencies[f.id]??[])]);}} onBlur={e=>queueOnBlur(f.id,e)}/> {f.label}{locked&&<span className="pc-lock">Verrouillé</span>}</label>
    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
   </div>;
   if(f.id==='chouxFlavours'){
-   const selected=split(current);
+   const selected=[...new Set(split(current))];
    return <fieldset key={f.id} className="pc-bites pc-wide"><legend>Arômes des choux {locked&&<span className="pc-lock">Verrouillé</span>}</legend>
-    <div className="pc-checks">{chouxFlavours.map(flavour=><label key={flavour}><input type="checkbox" checked={selected.includes(flavour)} disabled={inactive} onChange={e=>{
+    <p className="pc-cocktail-note">Deux parfums au choix.{selected.length>maxChouxFlavours?' Cette ancienne sélection peut être réduite sans effacer les autres choix du dossier.':''}</p>
+    <div className="pc-checks">{chouxFlavours.map(flavour=><label key={flavour}><input type="checkbox" checked={selected.includes(flavour)} disabled={inactive||(!selected.includes(flavour)&&selected.length>=maxChouxFlavours)} onChange={e=>{
      set(f.id,(e.target.checked?[...selected,flavour]:selected.filter(x=>x!==flavour)).join('\n'));
      queueRoadbook(['dessert',f.id]);
     }}/>{flavour}</label>)}</div>
@@ -388,7 +389,7 @@ export default function Portal({screen}:{screen:Screen}){
   }
   if(isMenuSelectionField(f.id)){
    const activeFormula=changed.formula??d.values.formula??'';
-   const menu=menuSelectionFor(f.id,activeFormula,!!d.custom,!!d.tasting);
+   const menu=menuSelectionFor(f.id,f.id==='brunch'?brunchFormula(activeFormula,menuValues.brunchType):activeFormula,!!d.custom,!!d.tasting);
    const selected=selectionLines(current);
    const allowed=menu.mode==='catalog'?menu.groups.flatMap(g=>g.items):[];
    const previous=menu.mode==='free'?[]:selected.filter(item=>!allowed.includes(item));
@@ -585,7 +586,7 @@ export default function Portal({screen}:{screen:Screen}){
       {tab==='road'&&roadExtras.length>0&&<div role="region" aria-label="Convives supplémentaires" className="pc-road-extras"><strong>Convives supplémentaires</strong><ul>{roadExtras.map(v=><li key={v.id}>{v.label} <strong>+{v.extra}</strong> <span>({v.total} au total)</span></li>)}</ul></div>}
       {tab==='road'&&administrator&&<DossierClientPhoto key={d.id} dossierId={d.id}/>}
       {writeAllowed&&d.status==='draft'&&<small role="status">{autoSaving?'Enregistrement en cours…':pending?'Modifications pas encore enregistrées.':autoSaved?'Modifications enregistrées.':'Les modifications sont enregistrées en quittant un champ.'}</small>}
-      <form id="pc-roadbook-edit" onSubmit={save}><div className="pc-grid">{tab==='road'?road.filter(f=>!f.id.startsWith('part')).map(roadField):serviceSections.map(stage=>{const extra=stage.title==='Welcomer · accueil'?culinaryAttendance.welcomeExtra:stage.title==='Cocktail'?culinaryAttendance.cocktailExtra:undefined;const total=stage.title==='Welcomer · accueil'?culinaryAttendance.welcomeTotal:culinaryAttendance.cocktailTotal;const fields=stage.ids.flatMap(id=>mealFields.filter(f=>f.id===id&&(f.id!=='dessertByCouple'||administrator||menuValues.dessertByCouple==='Oui')));return fields.length?<fieldset key={stage.title} className="pc-menu-stage"><legend>{stage.title}</legend>{!d.tasting&&extra!==undefined&&<p className="pc-note">Roadbook : {serviceExtraText(extra,total)}</p>}<div className="pc-grid">{fields.map(f=>field(f))}</div></fieldset>:null})}
+      <form id="pc-roadbook-edit" onSubmit={save}><div className="pc-grid">{tab==='road'?road.filter(f=>!f.id.startsWith('part')).map(roadField):serviceSections.map(stage=>{const extra=stage.title==='Welcomer · accueil'?culinaryAttendance.welcomeExtra:stage.title==='Cocktail'?culinaryAttendance.cocktailExtra:undefined;const total=stage.title==='Welcomer · accueil'?culinaryAttendance.welcomeTotal:culinaryAttendance.cocktailTotal;const fields=stage.ids.flatMap(id=>mealFields.filter(f=>f.id===id&&(f.id!=='dessertByCouple'||administrator||menuValues.dessertByCouple==='Oui')));return fields.length?<fieldset key={stage.title} className="pc-menu-stage"><legend>{stage.title}</legend>{!d.tasting&&extra!==undefined&&<p className="pc-note">Roadbook : {serviceExtraText(extra,total)}</p>}<div className="pc-grid">{fields.map(f=>field(f))}{stage.title==='Dessert'&&hasCakeInspiration(d.values.dessert||'')&&hasCakeInspiration(menuValues.dessert||'')&&(screen==='client'||administrator)&&<div className="pc-wide"><DossierClientPhoto key={d.id+':inspiration'} source={'/api/traiteur/photo?usage=inspiration-dessert&dossier='+encodeURIComponent(d.id)} clientToken={screen==='client'?(access.current??undefined):undefined} initiallyOpen title="Photo d’inspiration du gâteau" description="Visible dans ce dossier uniquement, par les mariés et le responsable. Elle n’apparaît pas sur le menu imprimé." editable={writeAllowed&&d.status==='draft'&&!pending&&!autoSaving}/></div>}</div></fieldset>:null})}
        {tab==='road'&&<><label className="pc-confirm-contract pc-wide"><input type="checkbox" checked={separate} disabled={actionBusy||!writeAllowed||d.status!=='draft'} onChange={e=>{setOverride(e.target.checked?d.id:'');if(!e.target.checked){const cleared=parts.filter(p=>(auto.current.draft[p.id]??d.values[p.id])&&!d.locks.includes(p.id));for(const p of cleared)set(p.id,'');queueRoadbook(cleared.map(p=>p.id));}}}/>Nombre de convives différent selon les temps forts</label>
        {separate&&<><small className="pc-wide">Au welcome et au cocktail, indique le nombre de convives en plus. Pour les autres temps forts, renseigne le total.{screen!=='client'&&' Le dimensionnement de l’équipe utilise le nombre global de convives du dossier.'}</small>{parts.map(f=>field(f))}</>}</>}</div>
        <div className="pc-actions">

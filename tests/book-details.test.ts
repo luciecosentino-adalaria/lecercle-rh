@@ -61,6 +61,15 @@ test('Les arômes sélectionnés, distincts des pièces cocktail, sont visibles 
  assert.equal(d.values.chouxFlavours,'Vanille\nFramboise');
  assert.match(JSON.stringify(buildClientInterview(d)),/Vanille, Framboise/);
  assert.throws(()=>act(s,{type:'edit',fields:{chouxFlavours:'Inexistant'}}),{status:400});
+ assert.throws(()=>act(s,{type:'edit',fields:{chouxFlavours:'Praliné\nFramboise\nVanille'}}),/deux arômes/);
+ const praline=act(s,{type:'edit',fields:{chouxFlavours:'Framboise\nPraliné'}},client);
+ assert.equal(view(praline,client).dossiers[0].values.chouxFlavours,'Praliné\nFramboise');
+ const legacy=structuredClone(s);
+ legacy.catering![0].values.chouxFlavours='Vanille\nChocolat\nPassion\nFramboise';
+ const reduced=act(legacy,{type:'edit',fields:{chouxFlavours:'Vanille\nChocolat\nFramboise'}},client);
+ assert.match(view(reduced,client).dossiers[0].values.chouxFlavours,/Chocolat/);
+ assert.throws(()=>act(reduced,{type:'edit',fields:{chouxFlavours:'Praliné\nChocolat\nFramboise'}},client),/deux arômes/);
+
  const other=act(s,{type:'edit',fields:{dessert:'Wedding cake ou nude cake'}});
  assert.doesNotMatch(JSON.stringify(buildClientInterview(view(other,client).dossiers[0])),/Framboise/);
 });
