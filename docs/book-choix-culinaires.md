@@ -14,3 +14,5 @@
 - Animations : liste dépliable de bars à cocher. Les listes Signature, végétale, Brasero, Welcome Party, Bars à Food et Brunch Party reprennent les pages 5–7, 13–15 et 18–23 de la plaquette Traiteur. Le sur-mesure sans carte dédiée conserve la saisie libre.
 
 - Citronnade : choisir Classique ou Version limonade séparément au welcome et au cocktail. Pas de variante présélectionnée pour les dossiers existants ; le choix n’apparaît que si la citronnade du temps fort est cochée.
+
+- Au cocktail, « Le Cercle fournit les softs » ouvre une liste indépendante des fontaines. Les précisions libres n’apparaissent que pour « Jus de fruits » ou « Autres ». Décocher la fourniture masque les choix dans les récapitulatifs et le Roadbook, sans effacer la saisie.

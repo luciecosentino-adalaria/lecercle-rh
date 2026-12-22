@@ -12,7 +12,7 @@ export const serviceChoiceOptions:Partial<Record<string,readonly string[]>>={
 export const serviceSections=[
  {title:'Formule du devis',ids:['formula','customTitle','customDetails']},
  {title:'Welcomer · accueil',ids:['welcomeFountains','welcomeLemonadeStyle','welcomeTeaFlavour','welcomeOther']},
- {title:'Cocktail',ids:['bites','extraBitesEnabled','extraBites','doubledBitesEnabled','doubledBites','station','cocktailWine','wineColours','cocktailWineProvided','soft','cocktailSoftProvided','wine','extraFountains','cocktailLemonadeStyle','drinkOptions','cocktailChampagne','cocktailChampagneOther']},
+ {title:'Cocktail',ids:['bites','extraBitesEnabled','extraBites','doubledBitesEnabled','doubledBites','station','cocktailWine','wineColours','cocktailWineProvided','soft','cocktailSoftProvided','cocktailSoftChoices','cocktailJuiceFlavours','cocktailSoftOther','wine','extraFountains','cocktailLemonadeStyle','drinkOptions','cocktailChampagne','cocktailChampagneOther']},
  {title:'Repas',ids:['starter','main','sides','childMenuCount','childMenuDetails','vegetarianMenuCount','veganMenuCount','allergyGuestCount','dinnerWine','dinnerWineSupplier','dinnerWineColours','dinnerWater','dinnerWaterSupplier']},
  {title:'Fromage',ids:['cheese','cheeseWine']},
  {title:'Dessert',ids:['dessertByCouple','dessert','dessertFlavour','chouxFlavours','dessertChampagne','dessertChampagneOther']},
@@ -23,6 +23,7 @@ export const serviceFields=serviceSections.flatMap(s=>[...s.ids]);
 export const serviceDependencies:Record<string,string[]>={
  welcomeTeaFlavour:['welcomeFountains'],welcomeLemonadeStyle:['welcomeFountains'],cocktailLemonadeStyle:['soft','extraFountains'],extraBites:['extraBitesEnabled'],
  doubledBites:['doubledBitesEnabled','extraBitesEnabled','extraBites','bites'],
+ cocktailSoftChoices:['cocktailSoftProvided'],cocktailJuiceFlavours:['cocktailSoftProvided','cocktailSoftChoices'],cocktailSoftOther:['cocktailSoftProvided','cocktailSoftChoices'],
  wineColours:['cocktailWine'],cocktailWineProvided:['cocktailWine'],cocktailChampagneOther:['cocktailChampagne'],
  dinnerWineSupplier:['dinnerWine'],dinnerWineColours:['dinnerWine'],dinnerWaterSupplier:['dinnerWater'],
  dessertChampagneOther:['dessertChampagne'],nightService:['nightBar'],nightAlcoholSupplier:['nightBar'],
@@ -33,6 +34,9 @@ export const chopLines=(value='')=>[...new Set(value.split(/\r?\n/).map(x=>x.tri
 const hasLemonade=(value:string|undefined)=>chopLines(value).some(line=>/^(?:(?:fontaine|jarre)(?: de)?\s+)?citronnades?\b/i.test(line));
 export function serviceFieldVisible(field:string,v:Record<string,string>){
  switch(field){
+  case 'cocktailSoftChoices':return v.cocktailSoftProvided==='Oui';
+  case 'cocktailJuiceFlavours':return v.cocktailSoftProvided==='Oui'&&chopLines(v.cocktailSoftChoices).includes('Jus de fruits');
+  case 'cocktailSoftOther':return v.cocktailSoftProvided==='Oui'&&chopLines(v.cocktailSoftChoices).includes('Autres');
   case 'welcomeLemonadeStyle':return hasLemonade(v.welcomeFountains);
   case 'cocktailLemonadeStyle':return hasLemonade(v.soft)||hasLemonade(v.extraFountains);
   case 'welcomeTeaFlavour':return chopLines(v.welcomeFountains).includes('Thé glacé');
