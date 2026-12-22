@@ -3,7 +3,7 @@ import {chouxDessert} from './book-details.ts';
 // Source : plaquette Traiteur 2026–2027 du Cercle, p. 5–8, 11, 13–16 et 19–27.
 // Les suppléments restent soumis au devis ; aucune tarification n'est calculée ici.
 export const menuSelectionLabels = {
- main:'Plat', sides:'Accompagnements', dessert:'Dessert',
+ station:'Animations culinaires', main:'Plat', sides:'Accompagnements', dessert:'Dessert',
  welcomeFountains:'Fontaines d’accueil', wine:'Fontaine de cocktail de vin',
  soft:'Boissons sans alcool', extraFountains:'Fontaines en option',
  drinkOptions:'Boissons en option', wineColours:'Couleurs de vin au cocktail', dinnerWineColours:'Couleurs de vin au repas',
@@ -37,6 +37,34 @@ const extraFountains=[
  group('Mocktails · si prévus au devis',['Fontaine de virgin piña colada','Fontaine de virgin mojito classique','Fontaine de virgin mojito fraise']),
 ];
 const extras=['Eaux plates et gazeuses','Thé et café','Softs','Champagne avec alcool','Champagne sans alcool','Bar à bières','Tireuse à bière','Bar à cocktails','Bar de nuit'];
+const signatureBars=['Plancha terre / mer','Bar à pâtes dans la meule','Bar à sushis','Bar à burgers','Bar à œuf parfait','Bar à jambon','Bar à saucisson','Bar à mezzés','Bar tomates et burrata'];
+const veggieBars=['Bar à sushis','Bar à macarons','Bar à burgers','Bar à gnocchis'];
+const braseroBars=['Mini cheeseburger au brasero','Brochette de chorizo','Figatelli','Gambas','Saint-Jacques au brasero','Poulpe'];
+const savouryBars=['Bar à pizzas','Bar à burgers','Bar à ceviche','Bar à hot-dogs','Bar à charcuteries et fromages','Bar tomates et burrata','Bar terre et mer','Bar à pâtes dans la meule','Bar à sushis'];
+const sweetBars=['Bar à macarons','Bar à gaufres','Bar à pancakes','Bar à bonbons','Bar à glaces et fruits frais'];
+const braseroShowOptions=['Show brasero Starter','Show brasero Premium','Show brasero Haut de gamme'];
+const tastingsBars=[...new Set([...signatureBars,...veggieBars,...braseroBars,...braseroShowOptions,...savouryBars,...sweetBars])];
+export function animationsFor(formula:string,custom=false,tasting=false):MenuSelection {
+ if(tasting)return catalog(group('Toutes les animations de la plaquette Traiteur',tastingsBars));
+ if(custom||formula==='Infini'||formula==='Sur mesure')return free('Indiquez les animations confirmées au devis.');
+ if(['Osmose','Symbiose','Fusion'].includes(formula)){
+  const limit=['Osmose','Symbiose','Fusion'].indexOf(formula)+1;
+  return {mode:'catalog',groups:[group('Shows culinaires Signature',signatureBars,limit),group('Show brasero · sur devis',braseroShowOptions)],notice:'Les suppléments et l’ajout d’un show brasero restent à confirmer au devis.'};
+ }
+ if(['Flora','Gaïa','Eden'].includes(formula)){
+  const limit=['Flora','Gaïa','Eden'].indexOf(formula)+1;
+  return catalog(group('Shows culinaires de la carte végétale',formula==='Eden'?[...veggieBars,'Bar à mezzés']:veggieBars,limit));
+ }
+ if(Object.hasOwn(brasero,formula)){
+  const limit=Object.keys(brasero).indexOf(formula)+1;
+  return catalog(group('Ateliers culinaires au brasero',braseroBars,limit));
+ }
+ if(formula==='Welcome Party')return catalog(group('Show salé',['Bar à pizzas','Bar à burgers'],1),group('Show sucré',['Bar à gaufres','Bar à macarons','Bar à glaces et fruits frais'],1));
+ if(formula==='Bars à Food')return {mode:'catalog',groups:[group('Bars salés',savouryBars),group('Bars sucrés',sweetBars)],notice:'Au moins un bar salé et un bar sucré. Les bars supplémentaires sont à confirmer au devis.'};
+ if(['Brunch Party','Brunch Banquet + Party'].includes(formula))return catalog(group('Bars à food du brunch · 2 au choix',[...savouryBars,...sweetBars]));
+ if(['Brunch Banquet','Plateau Grazing'].includes(formula))return none('Pas de bar distinct dans cette formule. Les animations sur devis restent dans « Brunch et précisions ».');
+ return free(!formula||formula==='À définir'?'La liste à cocher apparaîtra une fois la formule du devis renseignée.':'Pas de liste de bars propre à cette formule dans la plaquette Traiteur. Indiquez les animations convenues au devis.');
+}
 const other=['Welcome Party','Bars à Food','Brunch Banquet','Brunch Party','Brunch Banquet + Party','Plateau Grazing'];
 export const isMenuSelectionField=(id:string):id is MenuSelectionField=>Object.hasOwn(menuSelectionLabels,id);
 export const selectionLines=(value:string)=>[...new Set(value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
@@ -44,6 +72,7 @@ export const selectionLines=(value:string)=>[...new Set(value.split(/\r?\n/).map
 const tastingFormulas=[...Object.keys(classic),...Object.keys(brasero),'Flora','Gaïa','Eden','Welcome Party','Bars à Food'];
 const tastingMenuFields=new Set<MenuSelectionField>(['main','sides','dessert']);
 export function menuSelectionFor(id:MenuSelectionField,formula:string,custom=false,tasting=false):MenuSelection {
+ if(id==='station')return animationsFor(formula,custom,tasting);
  if(tasting&&tastingMenuFields.has(id)){
   const items=[...new Set(tastingFormulas.flatMap(option=>{const card=menuSelectionFor(id,option);return card.mode==='catalog'?card.groups.flatMap(section=>section.items):[];}))];
   return catalog(group('Carte complète pour la dégustation',items));
