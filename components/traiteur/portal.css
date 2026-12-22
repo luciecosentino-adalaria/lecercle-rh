@@ -213,3 +213,7 @@
 .pc-menu-stage .pc-grid{min-width:0}
 .pc-menu-stage .pc-bites,.pc-menu-stage .pc-field{min-width:0}
 @media(max-width:480px){.pc-menu-stage{padding:9px}}
+
+.pc-child-menus .pc-child-rows{padding-left:1.2rem}
+.pc-child-rows li{padding:3px 0}
+.pc-child-rows li .pc-actions{display:inline-flex;margin:0 0 0 6px;gap:7px;flex-wrap:wrap}

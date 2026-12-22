@@ -15,4 +15,10 @@
 
 - Citronnade : choisir Classique ou Version limonade séparément au welcome et au cocktail. Pas de variante présélectionnée pour les dossiers existants ; le choix n’apparaît que si la citronnade du temps fort est cochée.
 
-- Au cocktail, « Le Cercle fournit les softs » ouvre une liste indépendante des fontaines. Les précisions libres n’apparaissent que pour « Jus de fruits » ou « Autres ». Décocher la fourniture masque les choix dans les récapitulatifs et le Roadbook, sans effacer la saisie.
+- Au cocktail, « Softs » dans Boissons en option ouvre une liste indépendante des fontaines. Les précisions libres n’apparaissent que pour « Jus de fruits » ou « Autres ». Décocher la fourniture masque les choix dans les récapitulatifs et le Roadbook, sans effacer la saisie.
+ Les saisies faites avec l’ancienne case sont affichées sous le nouveau choix sans modifier les dossiers existants.
+
+- Menus enfants : tranches 3–9 et 9–14 ans, menu adulte en petite portion, burger-frites, fish and chips ou nuggets-frites. Une ligne associe la tranche au menu et à un nombre de portions ; les anciens nombres bruts restent consultables sans être additionnés aux nouvelles lignes.
+
+- Quantités plaquette au GO : une fontaine par tranche de 25 personnes présentes au temps fort (arrondi supérieur), un exemplaire de chaque pièce cocktail par adulte et deux pour les pièces doublées, un plat standard par adulte ou prestataire moins les repas distincts de remplacement. Le total unique des remplacements peut être saisi par le responsable ; pas d’addition automatique des régimes et allergies qui se recoupent.
+- Les nouvelles lignes du plan reçoivent les quantités proposées lorsque les effectifs sont connus. Les multiples plats à répartir, effectifs manquants et incohérences sont signalés ; les quantités déjà enregistrées restent inchangées. Le GO transmet les repères au Roadbook équipe avec le plan validé, sans nouvelle obligation de fiche pour les fontaines d’accueil ou en option.
