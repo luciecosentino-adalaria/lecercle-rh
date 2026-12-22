@@ -53,7 +53,7 @@ export const culinary:Field[]=[
  serviceField('cocktailAdultCount','Adultes au cocktail · total, invités supplémentaires compris','number'),
  serviceField('veganCheese','Fauxmage','checkbox'),serviceField('veganCheeseCount','Nombre de portions de fauxmage végan','number'),
  serviceField('cheeseWine','Vin servi avec le fromage'),
- serviceField('dessertByCouple','Dessert fourni par les mariés','checkbox'),serviceField('dessertFlavour','Parfum et précisions du dessert','text'),serviceField('macaronFlavours','Arômes des macarons','text'),
+ serviceField('dessertByCouple','Dessert fourni par les mariés','checkbox'),serviceField('dessertFlavour','Parfum et précisions du dessert','text'),serviceField('macaronFlavours','Arômes des macarons','text'),serviceField('entremetsNotes','Commentaire pour l’entremets','long'),
  serviceField('dessertChampagne','Bulles au dessert'),serviceField('dessertChampagneOther','Autres bulles au dessert','text'),serviceField('dessertChampagneTower','Champagne Tower au dessert','checkbox'),
  serviceField('snackEnabled','Snacking de nuit en option','checkbox'),menuSelectionField('snackChoices'),
  serviceField('nightBar','Bar de nuit'),serviceField('nightService','Service du bar de nuit'),serviceField('nightAlcoholSupplier','Qui fournit l’alcool du bar de nuit ?'),
