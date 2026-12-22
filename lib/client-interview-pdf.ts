@@ -1,3 +1,4 @@
+import {activeServiceValues,serviceFields} from './event-menu.ts';
 import {bookStages,chouxText} from './book-details.ts';
 import {PDFDocument,StandardFonts,rgb,type PDFFont} from 'pdf-lib';
 import {clientInterviewLogo} from './client-interview-brand';
@@ -10,7 +11,7 @@ export type ClientInterview={names:string,date:string,place:string,extras:Row[],
 
 const reception=['adults','children','providers','tableware','linen','decor','planB','council',...parts.map(f=>f.id)] as const;
 const times=['mairie','mairiePlace','ceremony','ceremonyPlace','secularOnSite','photo','photoLocation','photosOnSite','welcome','welcomePlace','cocktail','cocktailPlace','stationTime','dinner','dinnerPlace','starterTime','mainTime','cheeseTime','cakeTime','dance','night','brunchTime','photographer','notes'] as const;
-const food=['customTitle','customDetails','formula','soft','wine','bites','station','starter','main','sides','cheese','dessert','chouxFlavours','brunch','portions','diet'] as const;
+const food=serviceFields;
 const labels=new Map(allFields.map(f=>[f.id,f.label]));
 const dateText=(iso:string)=>iso.replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3/$2/$1');
 const withoutGeneric=(v:string)=>v==='À définir'?'':v;
@@ -18,7 +19,7 @@ const withoutGeneric=(v:string)=>v==='À définir'?'':v;
 export function buildClientInterview(d:Snapshot):ClientInterview{
  // Never forward the original object or enumerate all dossier fields; only
  // fields already intended for the couple enter this export.
- const v=Object.fromEntries(['date','place',...reception,...times,...bookStages.map(k=>k+'End'),...food].map(k=>[k,d.values[k]?.trim()||'']));
+ const v=activeServiceValues(Object.fromEntries(['date','place',...reception,...times,...bookStages.map(k=>k+'End'),...food].map(k=>[k,d.values[k]?.trim()||''])));
  const wedding=!d.occasion||d.occasion==='Mariage';
  if(!wedding)for(const k of ['council','mairie','mairiePlace','ceremony','ceremonyPlace','secularOnSite','dance'])delete v[k];
  v.chouxFlavours=chouxText(v).replaceAll('\n',', ');

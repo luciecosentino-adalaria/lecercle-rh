@@ -1,3 +1,5 @@
+import {activeServiceValues,serviceFields} from './event-menu.ts';
+import {culinary} from './portal-fields.ts';
 import {chouxText} from './book-details.ts';
 import {PDFDocument,decodePDFRawStream,PDFRawStream,PDFCheckBox,PDFName,PDFString,PDFHexString,PDFTextField,StandardFonts,rgb,type PDFFont} from 'pdf-lib';
 import {backupFormula,backupTemplateKey,type BackupKind} from './backup-template-key';
@@ -30,12 +32,19 @@ function tooltip(field:{acroField:{dict:{lookup:(key:PDFName)=>unknown}};getName
  const value=field.acroField.dict.lookup(PDFName.of('TU'));
  return value instanceof PDFString||value instanceof PDFHexString?value.decodeText():field.getName();
 }
-const categories=[['wine','Boissons / cocktail de vin'],['soft','Boissons sans alcool'],['bites','Pièces cocktail'],['station','Animation culinaire'],['starter','Entrée'],['main','Plat'],['sides','Accompagnements'],['cheese','Fromages'],['dessert','Dessert'],['brunch','Brunch'],['portions','Quantités et options'],['diet','Régimes et allergies'],['customTitle','Intitulé personnalisé'],['customDetails','Prestation personnalisée']] as const;
+const categories=serviceFields.filter(id=>id!=='formula').flatMap(id=>{
+ const field=culinary.find(f=>f.id===id);
+ return field?[[field.id,field.label] as const]:[];
+});
 
 async function genericCulinary(formula:string){
  const doc=await PDFDocument.create(),form=doc.getForm();
  const font=await doc.embedFont(StandardFonts.Helvetica),display=await doc.embedFont(StandardFonts.TimesRomanBold);
- for(let i=0;i<2;i++){
+ const entriesByPage=[
+  [['maries','Participants'],['date_mariage','Date de la prestation'],['lieu','Lieu'],['adultes','Adultes'],['enfants','Enfants'],['prestataires','Prestataires'],['total','Total connu'],...categories.slice(0,5)],
+  ...Array.from({length:Math.ceil((categories.length-5)/12)},(_,i)=>categories.slice(5+i*12,5+(i+1)*12)),
+ ];
+ for(const [i,entries] of entriesByPage.entries()){
   const p=doc.addPage([595.28,841.89]);
   p.drawRectangle({x:0,y:0,width:p.getWidth(),height:p.getHeight(),color:bg});
   p.drawText('LE CERCLE-PROJECT   /   EXPÉRIENCE CULINAIRE',{x:42,y:795,size:10,color:gold,font});
@@ -44,7 +53,6 @@ async function genericCulinary(formula:string){
   title.forEach((v,j)=>p.drawText(v,{x:42,y:709-13*j,size:10,font,color:gold}));
   p.drawText('Formule sans fiche prédéfinie : compléter selon le devis.',{x:42,y:673,size:9,font,color:cream});
   p.drawLine({start:{x:42,y:42},end:{x:553,y:42},color:gold,thickness:.5});
-  const entries=i===0?[['maries','Participants'],['date_mariage','Date de la prestation'],['lieu','Lieu'],['adultes','Adultes'],['enfants','Enfants'],['prestataires','Prestataires'],['total','Total connu'],...categories.slice(0,5)]:categories.slice(5);
   for(const [j,[name,label]] of entries.entries()){
    const baseY=638-j*47;
    p.drawText(label,{x:42,y:baseY,size:9,font,color:cream});
@@ -97,7 +105,7 @@ export async function renderBackupModel(template:ArrayBuffer|undefined,d:ModelSn
  }
  const fieldValues:Record<string,string|boolean>=kind==='roadbook'?roadbookModelFields(d,at):template
   ?{...culinaryBackupFields(d.values,formula,widgets),maries:partyName(d),total:guestTotal(d)}
-  :{...Object.fromEntries(categories.map(([k])=>[k,k==='dessert'?[d.values[k],chouxText(d.values)&&'Arômes des choux : '+chouxText(d.values).replaceAll('\n',', ')].filter(Boolean).join(' · '):d.values[k]||''])),...culinaryBackupFields(d.values,formula),maries:partyName(d),total:guestTotal(d)};
+  :{...Object.fromEntries(categories.map(([k])=>[k,k==='dessert'?[d.values[k],chouxText(d.values)&&'Arômes des choux : '+chouxText(d.values).replaceAll('\n',', ')].filter(Boolean).join(' · '):activeServiceValues(d.values)[k]||''])),...culinaryBackupFields(d.values,formula),maries:partyName(d),total:guestTotal(d)};
  if(kind==='culinary'&&!template)delete fieldValues.ajustements;
  const extra:[string,string][]=[];
  for(const [name,value] of Object.entries(fieldValues)){

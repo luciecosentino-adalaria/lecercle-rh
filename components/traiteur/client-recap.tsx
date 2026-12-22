@@ -1,3 +1,4 @@
+import {activeServiceValues,serviceSections} from '../../lib/event-menu';
 import {chouxText} from '../../lib/book-details';
 import {clientExtraGuests,clientTimeline} from '../../lib/client-roadbook-recap';
 import {allFields,parts} from '../../lib/portal-fields';
@@ -22,6 +23,10 @@ export default function ClientRecap({values,names,wedding,starter,referenceTotal
    {timeline.length?<ol className="pc-recap-timeline">{timeline.map(s=><li key={s.id}>{s.when?<span aria-label={s.end?'Début et fin du temps fort':undefined}>{s.hours}</span>:<span>À préciser</span>}<div><strong>{s.label}</strong>{s.place&&<small>{s.place}</small>}</div></li>)}</ol>:<p className="pc-recap-empty">Les horaires et lieux apparaîtront ici une fois renseignés.</p>}
    {(values.photographer||values.notes)&&<Rows values={values} keys={['photographer','notes']}/>}
   </section>
-  <section><h3><span>03</span> Boissons et restauration</h3><Rows values={{...values,chouxFlavours:chouxText(values).replaceAll('\n',', ')}} keys={['customTitle','customDetails','formula','soft','wine','bites','station','starter','main','sides','cheese','dessert','chouxFlavours','brunch','portions','diet']}/></section>
+  <section><h3><span>03</span> Boissons et restauration</h3>{serviceSections.map(stage=>{
+   const recorded=activeServiceValues({...values,chouxFlavours:chouxText(values).replaceAll('\n', ', ')});
+   const keys=[...stage.ids].filter(k=>recorded[k]?.trim());
+   return keys.length?<div key={stage.title}><h4>{stage.title}</h4><Rows values={recorded} keys={keys}/></div>:null;
+  })}</section>
  </div>;
 }
