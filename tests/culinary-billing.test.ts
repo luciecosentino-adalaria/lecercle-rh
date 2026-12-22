@@ -41,3 +41,11 @@ test('les bouchées et animations au-delà de la dotation sont distinguées des 
  assert(summary.some(r=>r.label==='Bar à jambon'&&r.price.includes('3 €')));
  assert(summary.some(r=>r.label.includes('choix supplémentaire')&&r.price.includes('9 €')));
 });
+
+test('une ancienne soupe champenoise conserve son parfum sans double ligne à facturer',()=>{
+ const values={formula:'Symbiose',wine:'soupe champenoise exotique',extraFountains:champenoiseFountain};
+ assert.equal(selectedBillingOptions({values}).find(x=>x.label.includes('soupe'))?.label,'Fontaine de soupe champenoise · Exotique');
+ assert.equal(selectedBillingOptions({values:{...values,extraFountains:champenoiseFountain+'\nsoupe champenoise framboise'}}).filter(x=>x.label.includes('soupe')).length,1);
+ assert.equal(selectedBillingOptions({values:{...values,extraFountains:'',champenoiseFlavour:'Framboise'}}).length,0);
+ assert.equal(values.wine,'soupe champenoise exotique');
+});

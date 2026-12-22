@@ -1,5 +1,5 @@
 'use client';
-import {brunchInterviewAnswer,champenoiseFountain,cocktailSelection,dietDetailIds,dietInterviewAnswer,nightInterviewAnswer,hasLemonade,serviceChoiceOptions,serviceDependencies,serviceFieldVisible,serviceSections} from '../../lib/event-menu';
+import {brunchInterviewAnswer,champenoiseFountain,cocktailSelection,dietDetailIds,dietInterviewAnswer,nightInterviewAnswer,hasLemonade,inferredChampenoiseFlavour,isChampenoiseFountain,serviceChoiceOptions,serviceDependencies,serviceFieldVisible,serviceSections} from '../../lib/event-menu';
 import {brunchFormula,isBrunchFormula,isMenuSelectionField,menuSelectionFor,selectionLines} from '../../lib/menu-selections';
 import {bookHours,chouxFlavours,chouxText,dessertOptionLabel,hasCakeInspiration,isBookStage,isChouxDessert,isEntremetsDessert,isMacaronDessert,maxChouxFlavours,type GuestFood} from '../../lib/book-details';
 import {buildReceptionMenu,receptionMenuAvailable,receptionMenuFilename} from '../../lib/reception-menu';
@@ -348,7 +348,7 @@ export default function Portal({screen}:{screen:Screen}){
  function open(id:string,month?:string,to:typeof tab='road'){if(backupInFlight.current||actionBusy)return;if(autoRun.current){void autoRun.current.then(()=>open(id,month,to));return}if(id===active){if(to==='payments'&&tab!==to){if(serviceDirty&&!confirm('La note de service n’est pas enregistrée. Changer d’onglet ?'))return;nav(to)}if(month)setCalendarMonth(month);if(dossierView==='calendar'){setCalendarCollapsed(true);if(window.matchMedia('(max-width: 760px)').matches)window.requestAnimationFrame(()=>dossierPane.current?.scrollIntoView({block:'start'}))}return}if((Object.keys(auto.current.draft).length||prodDirty||serviceDirty||foodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer de dossier ?'))return;if(month)setCalendarMonth(month);setServiceDraft(null);setFoodDirty(false);if(dossierView==='calendar')setCalendarCollapsed(true);setActive(id);setOverride(null);setProdRows(3);setProdDirty(false);setTab(to);clearDraft();setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
  function field(f:Field,shortLabel?:string){
   if(!d)return null;
-  const current=changed[f.id]??d.values[f.id]??'';
+  const current=changed[f.id]??(d.values[f.id]||(f.id==='champenoiseFlavour'?inferredChampenoiseFlavour(menuValues):''));
   const priceFormula=backupFormula({...d,values:menuValues});
   const priceFor=(item?:string,group?:string)=>d.brochure&&d.brochure!=='Traiteur'?undefined:optionPrice(f.id,f.id==='brunch'?brunchFormula(priceFormula,menuValues.brunchType):priceFormula,item,group,!!d.tasting,!!d.custom);
   const priceTag=(price?:string)=>price?<small className="pc-option-price"> · {price}</small>:null;
@@ -447,9 +447,10 @@ export default function Portal({screen}:{screen:Screen}){
    const dessertPhoto=dessertSection&&hasCakeInspiration(d.values.dessert||'')&&hasCakeInspiration(menuValues.dessert||'')&&(screen==='client'||administrator)
     ?<div className="pc-wide"><DossierClientPhoto key={d.id+':inspiration'} source={'/api/traiteur/photo?usage=inspiration-dessert&dossier='+encodeURIComponent(d.id)} clientToken={screen==='client'?(access.current??undefined):undefined} initiallyOpen title="Photo d’inspiration du gâteau" description="Visible dans ce dossier uniquement, par les mariés et le responsable. Elle n’apparaît pas sur le menu imprimé." editable={writeAllowed&&d.status==='draft'&&!pending&&!autoSaving}/></div>:null;
    const champenoiseField=f.id==='extraFountains'?mealFields.find(x=>x.id==='champenoiseFlavour'):undefined;
+   const soupAnchor=champenoiseField?selected.includes(champenoiseFountain)?champenoiseFountain:selected.find(isChampenoiseFountain):undefined;
    const renderOption=(item:string,legacy=false,group?:string)=>{
     const option=<label className={((['drinkOptions','cocktailSoftChoices'].includes(f.id)&&['Eau plate','Eau gazeuse'].includes(item))||(dessertSection&&['Wedding cake','Nude cake'].includes(item)))?'pc-check-separate':undefined}><input type="checkbox" checked={selected.includes(item)} disabled={inactive} onChange={e=>toggle(item,!legacy&&e.target.checked)}/><span>{dessertSection?dessertOptionLabel(item):item===champenoiseFountain?'Fontaine de soupe champenoise':item}{!legacy&&priceTag(priceFor(item,group))}</span></label>;
-    if(champenoiseField&&item===champenoiseFountain)return <div key={item} className="pc-check-separate">{option}{field(champenoiseField)}</div>;
+    if(champenoiseField&&item===soupAnchor)return <div key={item} className="pc-check-separate">{option}{field(champenoiseField)}</div>;
     if(entremetsField&&entremetsChoice===item)return <div key={item} className="pc-check-separate">{option}{field(entremetsField)}</div>;
     return lemonStyle&&hasLemonade(item)?<div key={item} className="pc-lemonade-row">{option}{item===firstLemonade&&variant}</div>:<Fragment key={item}>{option}</Fragment>;
    };

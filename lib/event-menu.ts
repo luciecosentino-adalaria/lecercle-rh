@@ -49,6 +49,14 @@ export const serviceDependencies:Record<string,string[]>={
  macaronFlavours:['dessert'],entremetsNotes:['dessert'],dessertChampagneOther:['dessertChampagne'],nightService:['nightInterview','drinkOptions'],nightAlcoholSupplier:['nightInterview','drinkOptions'],nightBarNotes:['nightInterview','drinkOptions'],nightProvidedByCouple:['nightInterview','drinkOptions'],cocktailBarNotes:['drinkOptions'],beerBarNotes:['drinkOptions'],beerTapNotes:['drinkOptions'],
 };
 export const chopLines=(value='')=>[...new Set(value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
+export const isChampenoiseFountain=(item:string)=>/\bsoupe (?:de champagne|champenoise)\b/i.test(item);
+export function inferredChampenoiseFlavour(v:Record<string,string>){
+ const options=serviceChoiceOptions.champenoiseFlavour??[];
+ const matches=(value:string|undefined)=>options.filter(flavour=>chopLines(value).some(item=>isChampenoiseFountain(item)&&item.toLowerCase().includes(flavour.toLowerCase())));
+ const extras=matches(v.extraFountains),prior=extras.length?extras:matches(v.wine);
+ return prior.length===1?prior[0]:'';
+}
+
 
 // Keep former labels (for example « jarre citronnade ») usable without rewriting records.
 export const hasLemonade=(value:string|undefined)=>chopLines(value).some(line=>/^(?:(?:fontaine|jarre)(?: de)?\s+)?citronnades?\b/i.test(line));
@@ -78,7 +86,7 @@ export function serviceFieldVisible(field:string,v:Record<string,string>,tasting
   case 'cocktailJuiceFlavours':return hasCocktailSofts(v)&&chopLines(v.cocktailSoftChoices).includes('Jus de fruits');
   case 'cocktailSoftOther':return hasCocktailSofts(v)&&chopLines(v.cocktailSoftChoices).includes('Autres');
   case 'welcomeLemonadeStyle':return hasLemonade(v.welcomeFountains);
-  case 'champenoiseFlavour':return chopLines(v.extraFountains).includes(champenoiseFountain);
+  case 'champenoiseFlavour':return chopLines(v.extraFountains).some(isChampenoiseFountain);
   case 'cocktailLemonadeStyle':return hasLemonade(v.soft)||hasLemonade(v.extraFountains);
   case 'welcomeTeaFlavour':return chopLines(v.welcomeFountains).includes('Thé glacé');
   case 'extraBites':return v.extraBitesEnabled==='Oui';
@@ -118,6 +126,10 @@ export function activeServiceValues(values:Record<string,string>,tasting=false,f
  for(const label of Object.keys(serviceDependencies))if(!serviceFieldVisible(label,values,tasting,fallbackFormula))delete v[label];
  if(!serviceFieldVisible('starterOptionEnabled',values,tasting,fallbackFormula))delete v.starterOptionEnabled;
  if(tasting)delete v.amuseOptionEnabled;
+ if(chopLines(v.extraFountains).some(isChampenoiseFountain)){
+  if(!v.champenoiseFlavour){const inferred=inferredChampenoiseFlavour(v);if(inferred)v.champenoiseFlavour=inferred;}
+  v.extraFountains=[...new Set(chopLines(v.extraFountains).map(item=>isChampenoiseFountain(item)?champenoiseFountain:item))].join('\n');
+ }
  if(v.doubledBites)v.doubledBites=doubledCocktailSelection(values).join('\n');
  if(v.childMenus?.trim())delete v.childMenuCount;
  if(v.dessertByCouple!=='Oui')delete v.dessertByCouple;
