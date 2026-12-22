@@ -615,7 +615,6 @@ export default function Portal({screen}:{screen:Screen}){
       </select></label><button disabled={busy||pending||!data.leaders?.length}>Enregistrer le Leader</button>
      </form>}
      {d.occasion&&<p className="pc-context">{d.occasion} · Plaquette {d.brochure}{d.custom?' · '+d.values.customTitle:''}</p>}
-     {d.planningSource&&<p className="pc-note">Calendrier : {d.planningSource.dates.map(df).join(', ')} · {d.values.place?.trim()||'Lieu à préciser'} · {d.planningSource.formula||'Formule à préciser'} · {d.planningSource.guestLabel||d.planningSource.guests||'Effectif à préciser'} · {d.planningSource.hours||'Horaires à confirmer'}</p>}
      {administrator&&d.planningSource&&d.status==='draft'&&!d.access?.a&&!d.access?.b&&<form className="pc-create" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void mutate({type:'set-planning-names',a:f.get('a'),b:f.get('b')});}}><label>Prénom 1<input name="a" defaultValue={d.names[0]} key={d.id+'a'} required maxLength={80}/></label><label>Prénom 2<input name="b" defaultValue={d.names[1]} key={d.id+'b'} required maxLength={80}/></label><button disabled={busy||pending}>Enregistrer les prénoms</button></form>}
      <nav className="pc-tabs" aria-label="Dossier">
        <button aria-pressed={tab==='road'} onClick={()=>nav('road')}>Roadbook</button>
