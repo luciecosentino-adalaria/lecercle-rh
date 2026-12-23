@@ -9,9 +9,10 @@ const count=(value:string|undefined)=>typeof value==='string'&&/^\d{1,4}$/.test(
 export function serviceQuantities(values:Record<string,string>,referenceTotal?:number):Counts {
  const v=activeServiceValues(values);
  const adults=count(v.adults),providers=count(v.providers);
- const {base,welcomeTotal:welcomeGuests,cocktailTotal:cocktailGuests,welcomeExtra,cocktailExtra}=serviceAttendance(v,referenceTotal);
- const explicitAdultTotal=adults!==undefined&&count(v.children)!==undefined&&providers!==undefined?adults+count(v.children)!+providers:undefined;
- const customCocktail=(cocktailExtra??0)>0||(explicitAdultTotal!==undefined&&base!==undefined&&base!==explicitAdultTotal);
+ const {receptionBase,welcomeTotal:welcomeGuests,cocktailTotal:cocktailGuests,welcomeExtra,cocktailExtra}=serviceAttendance(v,referenceTotal);
+ const children=count(v.children);
+ const guestTotal=adults!==undefined&&children!==undefined?adults+children:undefined;
+ const customCocktail=(cocktailExtra??0)>0||(guestTotal!==undefined&&receptionBase!==undefined&&receptionBase!==guestTotal);
  const cockpitAdults=count(v.cocktailAdultCount)??(customCocktail?undefined:adults);
  // Protect against double-counting an adult who is both allergic and végan.
  // The three dietary counts are not known to be disjoint when multiple

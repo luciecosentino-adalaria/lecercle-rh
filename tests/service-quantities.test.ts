@@ -12,7 +12,7 @@ test('le calcul suit les effectifs du temps fort et se répercute sur les pièce
  const c=serviceQuantities(values);
  assert.equal(c.cocktailAdults,42);
  assert.equal(c.standardMeals,40);
- assert.deepEqual(c.fountains.map(f=>[f.field,f.quantity]),[['welcomeFountains',2],['welcomeFountains',2],['wine',3],['soft',3],['extraFountains',3]]);
+ assert.deepEqual(c.fountains.map(f=>[f.field,f.quantity]),[['welcomeFountains',2],['welcomeFountains',2],['wine',2],['soft',2],['extraFountains',2]]);
  const quantities=soldPieces(values).map(piece=>[piece.label,quantityForPiece(piece,values,c)?.quantity]);
  assert.deepEqual(quantities.slice(0,3),[['Mini pissaladière',84],['Choux fromager',42],['Filet de dorade, sauce vierge',40]]);
  assert.match(serviceQuantitySummary(c,values).welcome,/Citronnade : 2 fontaines/);
@@ -50,4 +50,23 @@ test('les champs de l’accueil et du cocktail ajoutent des personnes au repas d
  const missing=serviceQuantities({part0:'12',welcomeFountains:'Citronnade'});
  assert.equal(missing.welcomeGuests,undefined);
  assert.match(serviceQuantitySummary(missing,{}).welcome,/\+12.*total à confirmer/);
+});
+
+test('les prestataires comptent au repas seulement, même si le total repas est renseigné',()=>{
+ const values={adults:'85',children:'0',providers:'1',part0:'5',part1:'5',main:'Dorade',dietInterview:'Non'};
+ for(const part3 of ['', '86']){
+  const c=serviceQuantities({...values,part3});
+  assert.equal(c.welcomeGuests,90);
+  assert.equal(c.cocktailGuests,90);
+  assert.equal(c.standardMeals,86);
+ }
+ const withoutExtra=serviceQuantities({...values,part3:'86',part1:'0',bites:'Mini pissaladière'});
+ assert.equal(withoutExtra.cocktailAdults,85);
+});
+
+test('la portion prestataire ne déclenche pas une fontaine de plus',()=>{
+ const c=serviceQuantities({adults:'46',children:'2',providers:'1',part0:'2',part1:'2',welcomeFountains:'Citronnade',extraFountains:'Fontaine de Spritz'});
+ assert.equal(c.welcomeGuests,50);
+ assert.equal(c.cocktailGuests,50);
+ assert.deepEqual(c.fountains.map(f=>f.quantity),[2,2]);
 });
