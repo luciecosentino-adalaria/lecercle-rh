@@ -2,7 +2,7 @@ import {env} from 'cloudflare:workers';
 import {accountCanAdminCatering} from '../../../../lib/account-roles';
 import {currentUser} from '../../../../lib/auth';
 import {hasPaymentTracking,type PortalState} from '../../../../lib/portal';
-import {changePayment,dateParis,paymentOverviewCells,type PaymentState} from '../../../../lib/dossier-payments';
+import {changePayment,dateParis,paymentOverviewCells,paymentQuoteLocks,type PaymentState} from '../../../../lib/dossier-payments';
 
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Vary':'Cookie','Referrer-Policy':'no-referrer'};
 const respond=(body:unknown,status=200)=>Response.json(body,{status,headers});
@@ -52,7 +52,7 @@ async function overview(req:Request){
   const raw=payments.get(d.id);
   const value:PaymentState=raw?JSON.parse(raw.payload):{received:{}};
   const cells=paymentOverviewCells(value,eventDate,today,!!d.signedAt);
-  return {id:d.id,version:raw?.version??0,title:d.displayTitle||d.title||d.planningSource?.title||d.names.filter(Boolean).join(' & ')||'Prestation',eventDate,signed:!!d.signedAt,quoteCents:value.quoteCents,cells};
+  return {id:d.id,version:raw?.version??0,title:d.displayTitle||d.title||d.planningSource?.title||d.names.filter(Boolean).join(' & ')||'Prestation',eventDate,signed:!!d.signedAt,quoteCents:value.quoteCents,finalQuoteCents:value.finalQuoteCents,quoteLocked:paymentQuoteLocks(value).estimate,cells};
  });
  return respond({today,rows});
 }
@@ -90,6 +90,11 @@ export async function POST(req:Request){
   if(!row||(row.version??0)!==version)return conflict();
   const before:PaymentState=row.payload?JSON.parse(row.payload):{received:{}};
   const today=dateParis(),payments=changePayment(before,action,today,x.hasSignature);
+  if(!payments&&action&&typeof action==='object'&&'type' in action){
+   const locks=paymentQuoteLocks(before);
+   if(action.type==='quote'&&locks.estimate)return respond({error:'Le devis initial est figé après un acompte reçu ou la saisie du total réel.'},400);
+   if(action.type==='finalQuote'&&locks.final)return respond({error:'Renseigne le devis initial avant le total réel. Si le solde a déjà été marqué reçu, vérifie-le avant de corriger le total.'},400);
+  }
   if(!payments)return respond({error:'Action invalide ou date ultérieure à aujourd’hui.'},400);
   const result=version===0
    ?await env.DB.prepare('INSERT OR IGNORE INTO dossier_payments(dossier_id,version,payload) SELECT ?,1,? WHERE EXISTS(SELECT 1 FROM demo_state WHERE id=1 AND revision=?)').bind(x.id,JSON.stringify(payments),x.revision).run()
