@@ -2,7 +2,7 @@
 import {brunchInterviewAnswer,champenoiseFountain,cocktailSelection,dietDetailIds,dietInterviewAnswer,nightInterviewAnswer,hasLemonade,inferredChampenoiseFlavour,isChampenoiseFountain,serviceChoiceOptions,serviceDependencies,serviceFieldVisible,serviceSections} from '../../lib/event-menu';
 import {brunchFormula,isBrunchFormula,isMenuSelectionField,menuSelectionFor,selectionLines} from '../../lib/menu-selections';
 import {bookHours,chouxFlavours,chouxText,dessertOptionLabel,hasCakeInspiration,isBookStage,isChouxDessert,isEntremetsDessert,isMacaronDessert,maxChouxFlavours,type GuestFood} from '../../lib/book-details';
-import {buildReceptionMenu,receptionMenuAvailable,receptionMenuFilename} from '../../lib/reception-menu';
+import {buildReceptionMenu,receptionMenuAvailable,receptionMenuCanPreview,receptionMenuFilename} from '../../lib/reception-menu';
 import ChildMenus from './child-menus';
 import GuestFoodEditor from './guest-food';
 import { DossierPayments } from './dossier-payments';
@@ -234,14 +234,18 @@ export default function Portal({screen}:{screen:Screen}){
   }finally{backupInFlight.current=false;setBusy(false)}
  }
  async function exportReceptionMenu(){
-  if(!d||!receptionMenuAvailable(d)||busy||pending||autoRun.current||backupInFlight.current)return;
+  if(!d||busy||backupInFlight.current)return;
+  const client=screen==='client';
+  const finalized=receptionMenuAvailable(d);
+  if(client?(!finalized||pending):(!d.editable||!receptionMenuCanPreview(d)))return;
+  const draft=!finalized||pending;
   setBusy(true);setError('');setNote('');
   try{
-   const menu=buildReceptionMenu(d);
+   const menu=buildReceptionMenu(draft?{...d,values:menuValues}:d);
    const {renderReceptionMenu}=await import('../../lib/reception-menu-pdf');
-   const bytes=Uint8Array.from(await renderReceptionMenu(menu)).buffer;
-   downloadBytes(bytes,receptionMenuFilename(menu));
-   setNote('Le menu des mariés a été téléchargé. Il est prêt à imprimer.');
+   const bytes=Uint8Array.from(await renderReceptionMenu(menu,draft)).buffer;
+   downloadBytes(bytes,receptionMenuFilename(menu,draft));
+   setNote(draft?'Le brouillon du menu a été téléchargé.':'Le menu des mariés a été téléchargé. Il est prêt à imprimer.');
   }catch(e){setError(e instanceof Error?e.message:'Impossible de préparer le menu à imprimer.')}
   finally{setBusy(false)}
  }
@@ -629,6 +633,10 @@ export default function Portal({screen}:{screen:Screen}){
      </nav>
      {(tab==='road'||tab==='culinary')&&<Card title={tab==='road'?'Roadbook':'Expérience culinaire'}>
       {tab==='culinary'&&<p>{d.tasting?'Choisissez librement les pièces, plats, accompagnements et desserts à déguster.':'Indiquez les choix du devis. Les suppléments affichés sont les repères de la plaquette ; seules les options et les quantités du devis signé font foi.'}</p>}
+      {tab==='culinary'&&screen!=='client'&&d.editable&&receptionMenuCanPreview(d)&&<div className="pc-actions">
+       <button type="button" disabled={busy} onClick={()=>void exportReceptionMenu()}>Exporter vers un menu</button>
+       <small>{!pending&&receptionMenuAvailable(d)?'Menu validé · PDF prêt à imprimer.':'Brouillon · les choix saisis à ce stade, même si le menu est incomplet.'}</small>
+      </div>}
       {tab==='road'&&d.guestSource&&<p className="pc-note"><strong>Convives prévus (tableau des prestations) : </strong>{d.guestSource.total??'À confirmer'}{d.guestSource.label&&d.guestSource.label!==String(d.guestSource.total??'')?' · '+d.guestSource.label:''}</p>}
       {tab==='road'&&roadExtras.length>0&&<div role="region" aria-label="Convives supplémentaires" className="pc-road-extras"><strong>Convives supplémentaires</strong><ul>{roadExtras.map(v=><li key={v.id}>{v.label} <strong>+{v.extra}</strong> <span>({v.total} au total)</span></li>)}</ul></div>}
       {tab==='road'&&administrator&&<DossierClientPhoto key={d.id} dossierId={d.id}/>}
@@ -641,7 +649,7 @@ export default function Portal({screen}:{screen:Screen}){
         {mayBackup(d,screen)&&<button type="button" disabled={busy} onClick={()=>void saveBackup()}>Sauvegarder l’entretien</button>}
         {mayBackup(d,screen)&&!d.tasting&&!d.laboBirthday&&<button type="button" disabled={busy||pending} onClick={()=>void exportClientInterview()}>Exporter l’entretien en PDF pour le client</button>}
         {mayBackup(d,screen)&&!d.tasting&&!d.laboBirthday&&<ClientPdfShare key={d.id+':'+d.rev+':'+tab} disabled={busy} dirty={pending} prepare={prepareClientInterview} download={downloadBytes}/>}
-        {tab==='culinary'&&(screen==='client'||d.editable)&&receptionMenuAvailable(d)&&<button type="button" disabled={busy||pending||autoSaving} onClick={()=>void exportReceptionMenu()}>Exporter vers un menu</button>}
+        {tab==='culinary'&&screen==='client'&&receptionMenuAvailable(d)&&<button type="button" disabled={busy||pending||autoSaving} onClick={()=>void exportReceptionMenu()}>Exporter vers un menu</button>}
         {tab==='culinary'&&mayBackup(d,screen)&&<button type="button" disabled={busy||pending} onClick={()=>void downloadBlankCulinary()}>Télécharger le modèle modifiable</button>}
         {mayBackup(d,screen)&&backupFailed&&pending&&<button type="button" disabled={busy} onClick={saveLocalBackup}>Télécharger le PDF local non enregistré</button>}
        </div>

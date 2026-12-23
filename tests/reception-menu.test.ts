@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {PDFDocument} from 'pdf-lib';
-import {buildReceptionMenu,receptionMenuAvailable,receptionMenuFilename} from '../lib/reception-menu.ts';
+import {buildReceptionMenu,receptionMenuAvailable,receptionMenuCanPreview,receptionMenuFilename} from '../lib/reception-menu.ts';
 import {renderReceptionMenu} from '../lib/reception-menu-pdf.ts';
 
 const d={names:['Émilie','Noé Fictifs'],occasion:'Mariage',approvedAt:'2026-12-22',values:{
@@ -31,4 +31,23 @@ test('un menu long reste imprimable et paginé',async()=>{
  const pdf=await PDFDocument.load(await renderReceptionMenu(large));
  assert(pdf.getPageCount()>1);
  assert(pdf.getPages().every(p=>Math.abs(p.getWidth()-595.28)<.01));
+});
+
+test('l’aperçu interne existe avant validation et en révision, sans ouvrir l’export final',async()=>{
+ for(const flags of [{approvedAt:''},{reopened:true},{proposals:[{status:'open'}]}]){
+  assert.equal(receptionMenuCanPreview({...d,...flags}),true);
+  assert.equal(receptionMenuAvailable({...d,...flags}),false);
+ }
+ for(const flags of [{tasting:true},{laboBirthday:true},{status:'archived'},{occasion:'Entreprise'}]){
+  assert.equal(receptionMenuCanPreview({...d,...flags}),false);
+ }
+ const draft=buildReceptionMenu({...d,approvedAt:'',values:{main:'Plat saisi',notes:'Note privée'}});
+ assert.deepEqual(draft.sections,[{title:'Plat',items:['Plat saisi']}]);
+ assert.match(receptionMenuFilename(draft,true),/^Menu-Brouillon-/);
+ const pdf=await PDFDocument.load(await renderReceptionMenu(draft,true));
+ assert.match(pdf.getTitle()||'',/brouillon/);
+ const blank=buildReceptionMenu({...d,approvedAt:'',values:{}});
+ assert.deepEqual(blank.sections,[]);
+ assert.equal((await PDFDocument.load(await renderReceptionMenu(blank,true))).getPageCount(),1);
+ await assert.rejects(renderReceptionMenu(blank),/Aucun plat ou dessert/);
 });

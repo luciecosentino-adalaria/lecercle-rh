@@ -22,13 +22,16 @@ export function buildReceptionMenu(d:Snapshot):ReceptionMenu{
  return {names:d.names.map(plain).filter(Boolean).join(' & '),date:v.date||'',sections:sections.filter(s=>s.items.length)};
 }
 
+export function receptionMenuCanPreview(d:Snapshot){
+ return !d.tasting&&!d.laboBirthday&&(!d.occasion||d.occasion==='Mariage')&&d.status!=='archived';
+}
+
 export function receptionMenuAvailable(d:Snapshot){
- return !d.tasting&&!d.laboBirthday&&(!d.occasion||d.occasion==='Mariage')&&!d.reopened&&
-  d.status!=='archived'&&!d.proposals?.some(p=>p.status==='open')&&
+ return receptionMenuCanPreview(d)&&!d.reopened&&!d.proposals?.some(p=>p.status==='open')&&
   !!(d.approvedAt||d.stage==='ready')&&buildReceptionMenu(d).sections.length>0;
 }
 
-export function receptionMenuFilename(menu:ReceptionMenu){
+export function receptionMenuFilename(menu:ReceptionMenu,draft=false){
  const names=menu.names.normalize('NFKD').replace(/\p{M}/gu,'').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,100);
- return 'Menu-'+(names||'Le-Cercle')+(/^\d{4}-\d{2}-\d{2}$/.test(menu.date)?'-'+menu.date:'')+'.pdf';
+ return (draft?'Menu-Brouillon-':'Menu-')+(names||'Le-Cercle')+(/^\d{4}-\d{2}-\d{2}$/.test(menu.date)?'-'+menu.date:'')+'.pdf';
 }
