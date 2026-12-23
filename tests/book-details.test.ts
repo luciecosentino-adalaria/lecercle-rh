@@ -4,6 +4,7 @@ import {bookHours,bookStages,chouxDessert} from '../lib/book-details';
 import {emptyProductionState,blankRoadbook,normalizeState,serializeState} from '../lib/model';
 import {dossierFields} from '../lib/portal-fields';
 import {applyPortal,publicTeamState,view,type Actor,type PortalState} from '../lib/portal';
+import {roadTimelineRows} from '../lib/book-timeline';
 import {clientTimeline} from '../lib/client-roadbook-recap';
 import {buildClientInterview} from '../lib/client-interview-pdf';
 import {roadbookModelFields} from '../lib/roadbook-model-fields';
@@ -136,4 +137,84 @@ test('l’entremets simple a son commentaire, distinct du bar à desserts',()=>{
  assert.equal(changed.values.entremetsNotes,'Format rectangulaire');
  assert.doesNotMatch(JSON.stringify(buildClientInterview(changed)),/Format rectangulaire/);
  assert.throws(()=>act(state,{type:'edit',fields:{dessert:dessertBar,entremetsNotes:'Citron'}},lead),/option/);
+});
+
+test('Le déroulé du mariage regroupe les horaires et lieux par moment, jusqu’au brunch suivant',()=>{
+ const initial=fixture();
+ const state=act(initial,{type:'edit',fields:{
+  tastingDate:'2027-03-22',
+  welcomeDate:'2027-07-12',welcomeEndDate:'2027-07-12',welcomeEnd:'17:45',welcomePlace:'Préau',
+  snackBarScheduled:'Oui',snackBarTime:'17:45',snackBarTimeEnd:'18:00',snackBarPlace:'Salon',
+  ceremony:'18:00',ceremonyEnd:'18:20',ceremonyPlace:'Parc',
+  photoEnd:'18:30',photoLocation:'Tonnelle',
+  cocktailTwoSteps:'Oui',cocktailDrinks:'18:40',cocktailDrinksEnd:'19:00',cocktailDrinksPlace:'Jardin',
+  cocktail:'19:00',cocktailEnd:'20:00',cocktailPlace:'Terrasse',
+  stationName:'Bar à mezzés',stationTime:'19:15',stationTimeEnd:'19:45',stationPlace:'Terrasse haute',
+  dinnerPlace:'Grande salle',festiveEntrance:'Oui',amuseTime:'20:10',amusePlace:'Salle principale',
+  starterTime:'20:30',starterPlace:'Salle principale',mainTime:'21:00',mainPlace:'Salle principale',
+  cheeseTime:'22:00',cheesePlace:'Salle principale',trouNormandTime:'22:30',trouNormandPlace:'Cour',
+  cakePlace:'Jardin',dance:'23:45',dancePlace:'Salle de bal',night:'00:15',nightPlace:'Cave',
+  serviceFinishTime:'02:00',brunchInterview:'Oui',brunchDate:'2027-07-13',brunchTime:'11:00',brunchTimeEnd:'14:30',brunchPlace:'Verrière',
+ }},client);
+ const s=normalizeState(JSON.parse(serializeState(state))) as PortalState;
+ const d=s.catering![0],v=d.values;
+ assert.equal(v.tastingDate,'2027-03-22');
+ assert.equal(v.date,initial.catering![0].values.date);
+ assert.equal(v.welcome,'17:00');
+ const timeline=clientTimeline(v,{wedding:true,starter:true});
+ assert.deepEqual(timeline.map(row=>row.id),['welcome','snackBarTime','ceremony','photo','cocktailDrinks','cocktail','stationTime','dinner','amuseTime','starterTime','mainTime','cheeseTime','trouNormandTime','cakeTime','dance','night','serviceFinishTime','brunchTime']);
+ assert.match(timeline[0].when,/12\/07\/2027 17:00/);
+ assert.equal(timeline.find(row=>row.id==='cocktailDrinks')?.place,'Jardin');
+ assert.equal(timeline.find(row=>row.id==='cocktail')?.place,'Terrasse');
+ const report=JSON.stringify(buildClientInterview(d));
+ assert.match(report,/Date de dégustation.*22\/03\/2027/);
+ assert.match(report,/13\/07\/2027.*Verrière/);
+ assert.match(report,/Entrée festive : Oui/);
+ const pdf=roadbookModelFields(d,new Date());
+ assert.match(String(pdf.t_notes),/Cocktail · boissons seules.*Jardin/);
+ const go=act(act(s,{type:'approve'},client),{type:'go',noProduction:true});
+ const rows=go.roadbooks[0].timeline;
+ assert.match(rows.find(row=>row.label==='Entrée en salle')?.note??'',/Entrée festive : Oui/);
+ assert.match(rows.find(row=>row.label==='Brunch')?.note??'',/13\/07\/2027/);
+ assert.notEqual(rows.find(row=>row.label==='Fin de prestation')?.time,rows.find(row=>row.label==='Bar de nuit')?.time);
+});
+
+test('Les options masquées ne suppriment pas les horaires déjà saisis',()=>{
+ const state=act(fixture(),{type:'edit',fields:{
+  snackBarScheduled:'Oui',snackBarTime:'17:30',cocktailTwoSteps:'Oui',cocktailDrinks:'18:30',
+  brunchInterview:'Oui',brunchTime:'11:00',brunchPlace:'Verrière',
+ }});
+ const hidden=act(state,{type:'edit',fields:{snackBarScheduled:'Non',cocktailTwoSteps:'Non',brunchInterview:'Non'}});
+ const d=hidden.catering![0],v=d.values;
+ assert.equal(v.snackBarTime,'17:30');assert.equal(v.cocktailDrinks,'18:30');assert.equal(v.brunchPlace,'Verrière');
+ assert.ok(clientTimeline(v,{wedding:true,starter:true}).every(row=>!['snackBarTime','cocktailDrinks','brunchTime'].includes(row.id)));
+ const restored=act(hidden,{type:'edit',fields:{snackBarScheduled:'Oui',cocktailTwoSteps:'Oui',brunchInterview:'Oui'}}).catering![0].values;
+ assert.ok(['snackBarTime','cocktailDrinks','brunchTime'].every(id=>clientTimeline(restored,{wedding:true,starter:true}).some(row=>row.id===id)));
+ const legacy={...fixture().catering![0].values,brunchTime:'11:00'};
+ assert.ok(clientTimeline(legacy,{wedding:true,starter:true}).some(row=>row.id==='brunchTime'));
+});
+
+test('L’espace limite les animations par formule sans perdre un créneau déjà rempli',()=>{
+ assert.throws(()=>act(fixture(),{type:'edit',fields:{stationName2:'Bar à sushis'}}),/nombre prévu par la formule/);
+ const two=act(fixture(),{type:'edit',fields:{formula:'Symbiose',stationName2:'Bar à sushis',stationPlace2:'Jardin'}});
+ assert.throws(()=>act(two,{type:'edit',fields:{stationName3:'Bar à mezzés'}}),/nombre prévu par la formule/);
+ const three=act(two,{type:'edit',fields:{formula:'Infini',stationName3:'Bar à mezzés',stationTime3:'18:15'}});
+ const restored=act(three,{type:'edit',fields:{formula:'Osmose'}}).catering![0];
+ const rows=clientTimeline(restored.values,{wedding:true,starter:true});
+ assert.match(rows.find(row=>row.id==='stationTime2')?.place??'',/Jardin.*Bar à sushis/);
+ assert.equal(rows.find(row=>row.id==='stationTime3')?.when,'18:15');
+});
+
+test('Les champs du Book suivent le déroulé et les sélections courantes',()=>{
+ const opts={wedding:true,starter:true,formula:'Symbiose'};
+ const off=roadTimelineRows({brunchInterview:'Non',cocktailTwoSteps:'Non',snackBarScheduled:'Non'},opts);
+ assert.deepEqual(off.find(row=>row.id==='brunchTime')?.fields,['brunchInterview']);
+ assert.deepEqual(off.find(row=>row.id==='snackBarTime')?.fields,['snackBarScheduled']);
+ assert.ok(!off.some(row=>row.id==='cocktailDrinks'));
+ const on=roadTimelineRows({brunchInterview:'Oui',cocktailTwoSteps:'Oui',snackBarScheduled:'Oui'},opts);
+ assert.deepEqual(on.find(row=>row.id==='brunchTime')?.fields,['brunchInterview','brunchDate','brunchTime','brunchTimeEnd','brunchPlace']);
+ assert.ok(on.findIndex(row=>row.id==='cocktailDrinks')<on.findIndex(row=>row.id==='cocktail'));
+ for(const expected of ['stationTime','stationTime2'])assert.ok(on.some(row=>row.id===expected));
+ assert.ok(!on.some(row=>row.id==='stationTime3'));
+ assert.equal(new Set(on.flatMap(row=>row.fields)).size,on.flatMap(row=>row.fields).length);
 });

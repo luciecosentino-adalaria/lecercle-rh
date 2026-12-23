@@ -1,16 +1,18 @@
 import {activeServiceValues,serviceFields} from './event-menu.ts';
-import {bookStages,chouxText} from './book-details.ts';
+import {chouxText} from './book-details.ts';
 import {PDFDocument,StandardFonts,rgb,type PDFFont} from 'pdf-lib';
 import {clientInterviewLogo} from './client-interview-brand';
 import {clientExtraGuests,clientTimeline} from './client-roadbook-recap';
+import {receptionRowFields} from './book-reception.ts';
+import {timelineFieldIds} from './book-timeline.ts';
 import {allFields,parts,starterPlanned} from './portal-fields';
 
 type Snapshot={names:readonly string[];values:Record<string,string>;occasion?:string;starterIncluded?:boolean;tasting?:boolean;guestSource?:{total?:number};planningSource?:{formula?:string}};
 type Row={label:string;value:string;id?:string;when?:string;place?:string};
 export type ClientInterview={names:string,date:string,place:string,extras:Row[],sections:{title:string;rows:Row[]}[]};
 
-const reception=['adults','children','providers','tableware','linen','decor','planB','council',...parts.map(f=>f.id)] as const;
-const times=['mairie','mairiePlace','ceremony','ceremonyPlace','secularOnSite','photo','photoLocation','photosOnSite','welcome','welcomePlace','cocktail','cocktailPlace','stationTime','dinner','dinnerPlace','starterTime','mainTime','cheeseTime','cakeTime','dance','night','brunchTime','photographer','notes'] as const;
+const reception=['adults','children','providers',...receptionRowFields,'planB',...parts.map(f=>f.id)] as const;
+const times=[...timelineFieldIds,'notes'] as const;
 const food=serviceFields.filter(id=>id!=='distinctSpecialMealCount');
 const labels=new Map(allFields.map(f=>[f.id,f.label]));
 const dateText=(iso:string)=>iso.replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3/$2/$1');
@@ -19,24 +21,24 @@ const withoutGeneric=(v:string)=>v==='À définir'?'':v;
 export function buildClientInterview(d:Snapshot):ClientInterview{
  // Never forward the original object or enumerate all dossier fields; only
  // fields already intended for the couple enter this export.
- const v=activeServiceValues(Object.fromEntries(['date','place',...reception,...times,...bookStages.map(k=>k+'End'),...food,'cocktailSoftProvided','nightBar'].map(k=>[k,d.values[k]?.trim()||''])),d.tasting||d.occasion==='Dégustation',d.planningSource?.formula);
+ const v=activeServiceValues(Object.fromEntries(['date','place',...reception,...times,'tastingDate',...food,'cocktailSoftProvided','nightBar'].map(k=>[k,d.values[k]?.trim()||''])),d.tasting||d.occasion==='Dégustation',d.planningSource?.formula);
  const wedding=!d.occasion||d.occasion==='Mariage';
- if(!wedding)for(const k of ['council','mairie','mairiePlace','ceremony','ceremonyPlace','secularOnSite','dance'])delete v[k];
+ if(!wedding)for(const k of ['mairie','mairiePlace','ceremony','ceremonyPlace','secularOnSite','dance','tastingDate'])delete v[k];
  v.chouxFlavours=chouxText(v).replaceAll('\n',', ');
  v.formula=withoutGeneric(v.formula||'');
  const extra=clientExtraGuests(v,d.guestSource?.total);
  const extraIds=new Set(extra.map(x=>x.id));
- const rows=(keys:readonly string[]):Row[]=>keys.filter(k=>v[k]).map(k=>({id:k,label:labels.get(k)??k,value:k==='council'?dateText(v[k]):v[k]}));
+ const rows=(keys:readonly string[]):Row[]=>keys.filter(k=>v[k]).map(k=>({id:k,label:labels.get(k)??k,value:k==='tablewareChoices'?v[k].replaceAll('\n',', '):k==='tastingDate'?dateText(v[k]):v[k]}));
  const receptionRows=rows(reception.filter(k=>!extraIds.has(k)));
  if(!['adults','children','providers','part3'].some(k=>v[k])&&Number.isInteger(d.guestSource?.total)&&d.guestSource!.total!>0)receptionRows.unshift({label:'Nombre de convives prévu',value:String(d.guestSource!.total)});
- const timeline=clientTimeline(v,{wedding,starter:!!d.starterIncluded||starterPlanned(v,d.planningSource?.formula)});
+ const timeline=clientTimeline(v,{wedding,starter:!!d.starterIncluded||starterPlanned(v,d.planningSource?.formula),formula:!v.formula||v.formula==='À définir'?d.planningSource?.formula:v.formula});
  return {
   names:d.names.map(n=>n.trim()).filter(Boolean).join(' & ')||'Votre réception',
   date:v.date,place:v.place,
   extras:extra.map(e=>({label:e.label,value:'+'+e.extra+' ('+e.total+' au total)'})),
   sections:[
    {title:'Votre réception',rows:receptionRows},
-   {title:'Le déroulé de la journée',rows:[...timeline.map(s=>({label:s.label,value:[s.hours,s.place].filter(Boolean).join(' · '),when:s.hours??'',place:s.place??''})),...rows(['photographer','notes'])]},
+   {title:'Le déroulé de la journée',rows:[...timeline.map(s=>({label:s.label,value:[s.hours,s.place].filter(Boolean).join(' · '),when:s.hours??'',place:s.place??''})),...rows(['photographer','tastingDate','notes'])]},
    {title:'Boissons et restauration',rows:rows(food.filter(k=>k!=='formula'||v.formula!=='Sur mesure'||!v.customTitle))},
   ],
  };

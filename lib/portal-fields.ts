@@ -1,21 +1,38 @@
 import {starterInFormula} from './event-menu.ts';
 export {starterInFormula} from './event-menu.ts';
 import {menuSelectionLabels,type MenuSelectionField} from './menu-selections.ts';
+import {tableCounts} from './book-reception.ts';
+import {weddingTimelineIds} from './book-timeline.ts';
 import {isBookStage} from './book-details.ts';
 export type Field = {id:string; label:string; kind:'text'|'date'|'number'|'time'|'long'|'menu'|'checklist'|'checkbox'|'choice'; required?:boolean};
 export const road:Field[]=[
  {id:'date',label:'Date de l’événement',kind:'date',required:true},{id:'place',label:'Lieu de réception',kind:'text',required:true},
  {id:'adults',label:'Adultes',kind:'number'},{id:'children',label:'Enfants',kind:'number'},{id:'providers',label:'Prestataires à table',kind:'number'},
  {id:'planner',label:'Organisation / wedding planner',kind:'text'},{id:'access',label:'Accès, livraison et horaires d’accès',kind:'long'},
- {id:'tableware',label:'Vaisselle choisie',kind:'text'},{id:'linen',label:'Nappage',kind:'text'},{id:'decor',label:'Décoration et installation',kind:'long'},
+ {id:'tablewareChoices',label:'Vaisselle',kind:'checklist'},
+ ...tableCounts.map(([id,label]):Field=>({id,label,kind:'number'})),
+ {id:'decor',label:'Décoration et installation',kind:'long'},
  {id:'planB',label:'Plan B en cas d’intempéries',kind:'long'},{id:'external',label:'Prestataires et arrivée sur site',kind:'long'},
- {id:'council',label:'Rendez-vous avec Le Cercle',kind:'date'},
+ {id:'tastingDate',label:'Date de dégustation',kind:'date'},
  {id:'mairie',label:'Heure de la mairie',kind:'time'},{id:'mairiePlace',label:'Lieu de la mairie',kind:'text'},
+ {id:'welcomeDate',label:'Date de début du Welcomer',kind:'date'},{id:'welcome',label:'Accueil des invités',kind:'time'},{id:'welcomeEndDate',label:'Date de fin du Welcomer',kind:'date'},{id:'welcomePlace',label:'Lieu de l’accueil',kind:'text'},
+ {id:'snackBarScheduled',label:'Bar à goûter prévu ?',kind:'choice'},{id:'snackBarTime',label:'Horaire du bar à goûter',kind:'time'},{id:'snackBarPlace',label:'Lieu du bar à goûter',kind:'text'},
  {id:'ceremony',label:'Heure de la cérémonie',kind:'time'},{id:'ceremonyPlace',label:'Lieu de la cérémonie',kind:'text'},{id:'secularOnSite',label:'Cérémonie laïque sur le lieu de réception',kind:'checkbox'},
- {id:'photo',label:'Heure des photos',kind:'time'},
- {id:'photographer',label:'Photographe',kind:'text'},{id:'photoLocation',label:'Lieu des photos',kind:'text'},{id:'photosOnSite',label:'Photos sur le lieu de réception',kind:'checkbox'},
- {id:'welcome',label:'Accueil des invités',kind:'time'},{id:'welcomePlace',label:'Lieu de l’accueil',kind:'text'},{id:'cocktail',label:'Cocktail',kind:'time'},{id:'cocktailPlace',label:'Lieu du cocktail',kind:'text'},{id:'stationTime',label:'Animation culinaire',kind:'time'},
- {id:'dinner',label:'Repas / entrée en salle',kind:'time'},{id:'dinnerPlace',label:'Lieu de l’entrée en salle',kind:'text'},{id:'starterTime',label:'Heure de service de l’entrée',kind:'time'},{id:'mainTime',label:'Heure de service du plat',kind:'time'},{id:'cheeseTime',label:'Heure de service du fromage',kind:'time'},{id:'cakeTime',label:'Dessert / gâteau',kind:'time'},{id:'dance',label:'Ouverture de bal',kind:'time'},{id:'night',label:'Bar de nuit',kind:'time'},{id:'brunchTime',label:'Brunch',kind:'time'},
+ {id:'photo',label:'Heure des photos',kind:'time'},{id:'photographer',label:'Photographe',kind:'text'},{id:'photoLocation',label:'Lieu des photos',kind:'text'},{id:'photosOnSite',label:'Photos sur le lieu de réception',kind:'checkbox'},
+ {id:'cocktailTwoSteps',label:'Cocktail en deux temps ?',kind:'choice'},{id:'cocktailDrinks',label:'Cocktail · boissons seules',kind:'time'},{id:'cocktailDrinksPlace',label:'Lieu des boissons seules',kind:'text'},{id:'cocktail',label:'Cocktail',kind:'time'},{id:'cocktailPlace',label:'Lieu du cocktail',kind:'text'},
+ {id:'stationName',label:'Intitulé de l’animation 1',kind:'text'},{id:'stationTime',label:'Animation culinaire 1',kind:'time'},{id:'stationPlace',label:'Lieu de l’animation 1',kind:'text'},
+ {id:'stationName2',label:'Intitulé de l’animation 2',kind:'text'},{id:'stationTime2',label:'Animation culinaire 2',kind:'time'},{id:'stationPlace2',label:'Lieu de l’animation 2',kind:'text'},
+ {id:'stationName3',label:'Intitulé de l’animation 3',kind:'text'},{id:'stationTime3',label:'Animation culinaire 3',kind:'time'},{id:'stationPlace3',label:'Lieu de l’animation 3',kind:'text'},
+ {id:'dinner',label:'Repas / entrée en salle',kind:'time'},{id:'dinnerPlace',label:'Lieu de l’entrée en salle',kind:'text'},{id:'festiveEntrance',label:'Entrée festive ?',kind:'choice'},
+ {id:'amuseTime',label:'Heure de la mise en bouche',kind:'time'},{id:'amusePlace',label:'Lieu de la mise en bouche',kind:'text'},
+ {id:'starterTime',label:'Heure de service de l’entrée',kind:'time'},{id:'starterPlace',label:'Lieu du service de l’entrée',kind:'text'},
+ {id:'mainTime',label:'Heure de service du plat',kind:'time'},{id:'mainPlace',label:'Lieu du service du plat',kind:'text'},
+ {id:'cheeseTime',label:'Heure de service du fromage',kind:'time'},{id:'cheesePlace',label:'Lieu du service du fromage',kind:'text'},
+ {id:'trouNormandTime',label:'Heure du trou normand',kind:'time'},{id:'trouNormandPlace',label:'Lieu du trou normand',kind:'text'},
+ {id:'cakeTime',label:'Dessert / gâteau',kind:'time'},{id:'cakePlace',label:'Lieu du gâteau',kind:'text'},
+ {id:'dance',label:'Ouverture de bal',kind:'time'},{id:'dancePlace',label:'Lieu de l’ouverture de bal',kind:'text'},
+ {id:'night',label:'Bar de nuit',kind:'time'},{id:'nightPlace',label:'Lieu du bar de nuit',kind:'text'},{id:'serviceFinishTime',label:'Heure de fin de prestation',kind:'time'},
+ {id:'brunchDate',label:'Date du brunch',kind:'date'},{id:'brunchTime',label:'Brunch',kind:'time'},{id:'brunchPlace',label:'Lieu du brunch',kind:'text'},
  {id:'notes',label:'Autres détails du déroulé',kind:'long'},
 ];
 const menuSelectionField=(id:MenuSelectionField):Field=>({id,label:menuSelectionLabels[id],kind:'checklist'});
@@ -64,7 +81,9 @@ export const culinary:Field[]=[
 export const parts:Field[]=['Accueil','Cocktail','Animation','Repas','Dessert','Bar de nuit','Brunch','Petit-déjeuner','Collation','Déjeuner','Livraison','Autre temps fort'].map((label,i)=>({id:'part'+i,label:(i<2?'Convives supplémentaires · ':'Convives · ')+label,kind:'number'}));
 const boundedRoad=road.flatMap(f=>isBookStage(f.id)?[f,{id:f.id+'End',label:f.label+' · fin',kind:'time' as const}]:[f]);
 road.splice(0,road.length,...boundedRoad,...parts);
-export const allFields=[...road,...culinary];
+// Keep old values and backup labels without exposing the retired inputs for editing.
+const legacyRoadFields:Field[]=[{id:'tableware',label:'Vaisselle · ancienne saisie',kind:'text'},{id:'linen',label:'Nappage · ancienne saisie',kind:'text'},{id:'council',label:'Rendez-vous avec Le Cercle · ancien champ',kind:'date'}];
+export const allFields=[...road,...legacyRoadFields,...culinary];
 export const formulas=['À définir','Osmose','Symbiose','Fusion','Infini','Flora','Gaïa','Eden','Brasero Starter','Brasero Premium','Brasero Haut de gamme','Welcome Party','Bars à Food','Brunch Banquet','Brunch Party','Brunch Banquet + Party','Plateau Grazing','Sur mesure'];
 const essentials=['Choux fromager','Mini pissaladière','Croissant au saumon','Focaccia tomate et burrata','Mini burger chèvre pané, miel','Mini bagel saumon et cream cheese','Brochettes de crevettes et combawa','Chips de sarrasin, crème de carotte et noisette','Stick de gaufre de patate douce, fromage frais','Gaspacho de légumes de saison'];
 const premium=['Mini croque truffé','Fleur de courgette','Blinis, crème d’Isigny et saumon fumé','Ceviche de dorade, crème de coco et sarrasin','Macaron salé au chèvre frais, saumon et ciboulette'];
@@ -140,7 +159,7 @@ export function starterPlanned(values:Record<string,string>,fallback?:string){
  return !!values.starter?.trim()||(!starterInFormula(values,fallback)&&values.starterOptionEnabled==='Oui'&&!!values.optionalStarter?.trim())||starterInFormula(values,fallback);
 }
 export function dossierFields(wedding:boolean,custom:boolean){
- return {road:wedding?road:road.filter(f=>!['mairie','mairieEnd','mairiePlace','ceremony','ceremonyEnd','ceremonyPlace','secularOnSite','dance','danceEnd'].includes(f.id)).map(f=>f.id==='planner'?{...f,label:'Organisation / contact sur place'}:f.id==='welcome'?{...f,label:'Début de prestation ou livraison'}:f),
+ return {road:wedding?road:road.filter(f=>!weddingTimelineIds.includes(f.id)&&f.id!=='tastingDate').map(f=>f.id==='planner'?{...f,label:'Organisation / contact sur place'}:f.id==='welcome'?{...f,label:'Début de prestation ou livraison'}:f),
  culinary:culinary.filter(f=>custom?f.id!=='formula':!f.id.startsWith('custom'))};
 }
 

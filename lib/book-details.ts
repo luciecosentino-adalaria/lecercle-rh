@@ -1,4 +1,4 @@
-export const bookStages = ['mairie','ceremony','photo','welcome','cocktail','stationTime','dinner','starterTime','mainTime','cheeseTime','cakeTime','dance','night','brunchTime'] as const;
+export const bookStages = ['mairie','ceremony','photo','welcome','cocktail','stationTime','dinner','starterTime','mainTime','cheeseTime','cakeTime','dance','night','brunchTime','snackBarTime','cocktailDrinks','stationTime2','stationTime3','amuseTime','trouNormandTime'] as const;
 export type BookStage = typeof bookStages[number];
 export const isBookStage = (id:string):id is BookStage => (bookStages as readonly string[]).includes(id);
 export function bookHours(values:Record<string,string>, id:string, french=false) {

@@ -3,7 +3,7 @@ import {accountCanAdminCatering} from '../../../../lib/account-roles';
 import {currentUser,hasRole} from '../../../../lib/auth';
 import {actorFromDigest,digestKey,managesDossier,type PortalState} from '../../../../lib/portal';
 import {hasCakeInspiration} from '../../../../lib/book-details';
-import {DossierPhotoError,DOSSIER_PHOTO_EMPTY,photoVersion,isDossierPhotoType,readDossierPhoto} from '../../../../lib/dossier-photo';
+import {dossierPhotoSlot,DossierPhotoError,DOSSIER_PHOTO_EMPTY,photoVersion,isDossierPhotoType,readDossierPhoto} from '../../../../lib/dossier-photo';
 
 const privateHeaders={
  'Cache-Control':'private, no-store, max-age=0',
@@ -16,17 +16,16 @@ const privateHeaders={
 function err(message:string,status:number){
  return Response.json({error:message},{status,headers:privateHeaders});
 }
-type PhotoTable='dossier_client_photos'|'dossier_dessert_photos';
+type PhotoTable=NonNullable<ReturnType<typeof dossierPhotoSlot>>['table'];
 async function authorize(req:Request,write=false){
  const params=new URL(req.url).searchParams;
- const usage=params.get('usage');
- if(usage!==null&&usage!=='inspiration-dessert')throw new DossierPhotoError('Type de photo inconnu.',404);
- const inspiration=usage==='inspiration-dessert';
- const table:PhotoTable=inspiration?'dossier_dessert_photos':'dossier_client_photos';
+ const slot=dossierPhotoSlot(params.get('usage'));
+ if(!slot)throw new DossierPhotoError('Type de photo inconnu.',404);
+ const {table,sharedWithCouple,dessertOnly}=slot;
  const authorization=req.headers.get('authorization');
- // An inspiration photo can be shared only inside its specific couple’s dossier.
+ // Shared photos can be read only inside their own couple’s dossier.
  // A visitor link must never inherit staff rights or access the private client portrait.
- if(authorization&&!inspiration)throw new DossierPhotoError('Photo réservée au responsable du dossier.',403);
+ if(authorization&&!sharedWithCouple)throw new DossierPhotoError('Photo réservée au responsable du dossier.',403);
  const token=authorization?.match(/^Bearer ([0-9a-f]{64}|[A-Za-z0-9_-]{22})$/)?.[1];
  if(authorization&&!token)throw new DossierPhotoError('Lien privé invalide ou expiré.',403);
  const user=token?undefined:await currentUser(req);
@@ -37,8 +36,9 @@ async function authorize(req:Request,write=false){
  const state=row&&JSON.parse(row.payload) as PortalState|undefined;
  const dossier=state?.catering?.find(d=>d.id===id&&d.status!=='archived');
  const actor=token&&state?actorFromDigest(state,await digestKey(token)):user?{staff:true,admin:hasRole(user,'Responsable'),siteAdmin:accountCanAdminCatering(user.username,user.roles),leader:hasRole(user,'Leader expérience'),label:user.displayName,key:user.id}:undefined;
- if(!row||!dossier||!actor||!(actor.staff?managesDossier(actor,dossier):inspiration&&actor.caseId===id))throw new DossierPhotoError('Cette photo est réservée aux personnes qui ont accès au dossier.',403);
- if(inspiration&&(!hasCakeInspiration(dossier.values?.dessert||'')||(write&&dossier.status!=='draft')))throw new DossierPhotoError('La photo d’inspiration est disponible lorsque ce gâteau est sélectionné et le dossier ouvert en modification.',409);
+ if(!row||!dossier||!actor||!(actor.staff?managesDossier(actor,dossier):sharedWithCouple&&actor.caseId===id))throw new DossierPhotoError('Cette photo est réservée aux personnes qui ont accès au dossier.',403);
+ if(dessertOnly&&!hasCakeInspiration(dossier.values?.dessert||''))throw new DossierPhotoError('La photo d’inspiration est disponible lorsque ce gâteau est sélectionné.',409);
+ if(sharedWithCouple&&write&&dossier.status!=='draft')throw new DossierPhotoError('La photo ne peut être modifiée que si le dossier est ouvert en modification.',409);
  return {id,revision:row.revision,table};
 }
 async function ensureTable(table:PhotoTable){

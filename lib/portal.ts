@@ -7,7 +7,9 @@ import type {ShoppingList} from './shopping-list';
 import {pieceLabelKey, piecesWithoutFiche, soldPieces, withPieceIds} from './pieces-production.ts';
 import {missingLogistics} from './logistics.ts';
 import {transition,eventDates,addDays,LABO_BUFFER,dateInLaboWindow,isLaboBirthday,importedLaboBirthdays,laboConflictForPrestation,teamWithoutPlanningDemos,blankRoadbook,staffingTargets,type State,type Event,type PlanningStage,type StaffingNeeds} from './model';
+import {animationSlotAllowed,roadTimelineChoiceOptions,roadTimelineRows,teamTimelineLabels,timelineDateText,timelineDetail,timelinePlace} from './book-timeline.ts';
 import {allCocktailChoices,allFields,formulas,offers,parts,occasions,brochures,dossierFields,starterInFormula,starterPlanned} from './portal-fields';
+import {canonicalTableware,tablewareSummary,tablesSummary} from './book-reception.ts';
 import {createContract,type Contract} from './contrat.ts';
 export type Actor={siteAdmin?:boolean;leader?:boolean;key:string;label:string;admin:boolean;staff:boolean;caseId?:string;slot?:'a'|'b'};
 type Key={digest:string;expires:string};
@@ -148,7 +150,7 @@ function fieldValue(key:string,val:unknown,d?:Dossier){
  let v=safeText(val,f.kind==='checklist'?4000:f.kind==='long'?1400:230);
  if(f.kind==='date'&&(v||f.required))requirePortal(safeDate(v),'La date est invalide.');
  if(f.kind==='time'&&v)requirePortal(/^([01]\d|2[0-3]):[0-5]\d$/.test(v),'Horaire invalide.');
- if(f.kind==='choice')requirePortal(!v||serviceChoiceOptions[key]?.includes(v),'Ce choix n’est pas proposé.');
+ if(f.kind==='choice')requirePortal(!v||(roadTimelineChoiceOptions[key]??serviceChoiceOptions[key])?.includes(v),'Ce choix n’est pas proposé.');
  if(f.kind==='checkbox')requirePortal(!v||v==='Oui','Valeur de case à cocher invalide.');
  if(f.kind==='number'&&v)requirePortal(/^\d{1,4}$/.test(v)&&Number(v)<=2000,'Effectif invalide.');
  if(d){
@@ -158,6 +160,7 @@ function fieldValue(key:string,val:unknown,d?:Dossier){
   if(key==='customTitle'||key==='customDetails')requirePortal(v,'Préciser la prestation personnalisée.');
  }
  if(key==='veganCheeseCount'&&v)requirePortal(Number(v)>0,'Renseigner au moins une portion de fauxmage.');
+ if(key==='tablewareChoices'){try{v=canonicalTableware(v)}catch(e){throw new PortalError((e as Error).message)}}
  if(key==='childMenus'){try{v=formatChildMenus(readChildMenus(v))}catch(e){throw new PortalError((e as Error).message)}}
  if(key==='chouxFlavours'){try{v=canonicalChouxFlavours(v,d?.values.chouxFlavours)}catch(e){throw new PortalError((e as Error).message)}}
  if(f.kind==='menu')requirePortal(offers(d?.brochure).includes(v),'Formule inconnue.');
@@ -207,6 +210,8 @@ function actorMenuValues(values:Record<string,string>,a:Actor){
  return visible;
 }
 function validateServiceSelection(key:string,value:string,values:Record<string,string>,old:Record<string,string>,actor:Actor,tasting=false,fallbackFormula?:string){
+ const selectedFormula=values.formula&&values.formula!=='À définir'?values.formula:fallbackFormula;
+ if(value&&value!==old[key])requirePortal(animationSlotAllowed(key,old,selectedFormula),'Cette animation dépasse le nombre prévu par la formule.');
  if(key==='distinctSpecialMealCount')requirePortal(actor.staff&&actor.admin,'Seul le responsable peut valider le nombre de repas de remplacement.',403);
  if(key==='dessertByCouple')requirePortal(actor.staff&&actor.admin,'Seul le responsable de ce dossier peut préciser qui fournit le dessert.',403);
  if(value&&value!==old[key])requirePortal(serviceFieldVisible(key,values,tasting,fallbackFormula),'Activez d’abord cette option du déroulé.');
@@ -498,7 +503,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    if(replacesLegacy)update(d,'cocktailSoftProvided','',actor);
    if(editsDrinks&&d.values.nightBar==='Oui'&&!validated.some(([k])=>k==='nightBar'))update(d,'nightBar','',actor);
    if(action.fields.chouxFlavours)requirePortal(isChouxDessert(d.values.dessert||''),'Choisir une pièce montée de choux avant de renseigner les arômes.');
-   if(action.fields.starterTime||action.fields.starterTimeEnd)requirePortal(!isTasting(d)&&starterPlanned(d.values,d.planningSource?.formula),'Prévoir une entrée dans le menu avant de renseigner son heure.');
+   if(action.fields.starterTime||action.fields.starterTimeEnd||action.fields.starterPlace)requirePortal(!isTasting(d)&&starterPlanned(d.values,d.planningSource?.formula),'Prévoir une entrée dans le menu avant de renseigner son heure.');
   }else if(action.type==='lock'){
    requirePortal(actor.admin,'Accès administrateur requis.',403);requirePortal(fieldMap.has(action.field),'Champ inconnu.');requirePortal(!d.linkedEventId||!['date','place'].includes(action.field),'Champ fixé par le planning.',409);
    if(d.locks.includes(action.field)){d.locks=d.locks.filter(k=>k!==action.field);add(d,actor,'Champ déverrouillé : '+fieldMap.get(action.field)!.label)}
@@ -517,7 +522,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    requirePortal(typeof action.accept==='boolean','Décision invalide.');
    if(action.accept){
     if(p.value&&p.field==='chouxFlavours')requirePortal(isChouxDessert(d.values.dessert||''),'Choisir une pièce montée de choux avant de renseigner les arômes.');
-    if(p.value&&['starterTime','starterTimeEnd'].includes(p.field))requirePortal(!isTasting(d)&&starterPlanned(d.values,d.planningSource?.formula),'Prévoir une entrée dans le menu avant de renseigner son heure.');
+    if(p.value&&['starterTime','starterTimeEnd','starterPlace'].includes(p.field))requirePortal(!isTasting(d)&&starterPlanned(d.values,d.planningSource?.formula),'Prévoir une entrée dans le menu avant de renseigner son heure.');
     validateServiceSelection(p.field,p.value,d.values,d.values,actor,isTasting(d),d.planningSource?.formula);
     if(isMenuSelectionField(p.field))requirePortal(allowedMenuSelection(p.field,p.field==='brunch'?brunchFormula(d.values.formula||'',d.values.brunchType):d.values.formula||'',p.value,d.values[p.field]||'',d.custom,isTasting(d)),'Ce choix ne figure pas sur la carte de la formule.');
     update(d,p.field,fieldValue(p.field,p.value,d),actor);
@@ -555,13 +560,13 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
     for(const k of ['welcomer','cocktail','diner','gateau','brunch','aSavoir'])rb.food[k]='';
     for(const k of ['vaisselle','nappages','deco','prestataire','photographer','photoLocation','mairiePlace','ceremonyPlace','planB','camion','autres'])rb.comments[k]='';
     rb.planner='';
-    const times=['Mairie','Cérémonie','Photos','Début de prestation','Accueil','Cocktail','Animation','Dîner','Entrée','Plat','Fromage','Dessert','Bal','Bar de nuit','Brunch'];
-    for(const t of rb.timeline)if(times.some(label=>teamTimelineLabel(label)===teamTimelineLabel(t.label))){t.time='';t.note=t.note.split('\n').filter(line=>!line.startsWith('Lieu du roadbook : ')&&!line.startsWith('Fin du temps fort : ')).join('\n');}
+    const times=[...Object.values(teamTimelineLabels),'Début de prestation'];
+    for(const t of rb.timeline)if(times.some(label=>teamTimelineLabel(label)===teamTimelineLabel(t.label))){t.time='';t.note=t.note.split('\n').filter(line=>!line.startsWith('Lieu du roadbook : ')&&!line.startsWith('Fin du temps fort : ')&&!line.startsWith('Date du roadbook : ')&&!line.startsWith('Précision du roadbook : ')).join('\n');}
    }
    rb.clients=names(d);if(v.planner)rb.planner=v.planner;
    const assignFilled=(record:Record<string,string>,data:Record<string,string>)=>{for(const [k,value] of Object.entries(data))if(value)record[k]=value;};
-   assignFilled(rb.comments,{vaisselle:v.tableware||'',nappages:v.linen||'',deco:v.decor||'',prestataire:v.external||'',photographer:v.photographer||'',photoLocation:v.photoLocation||'',mairiePlace:v.mairiePlace||'',ceremonyPlace:[v.secularOnSite==='Oui'?'Cérémonie laïque sur le lieu de réception':'',v.ceremonyPlace].filter(Boolean).join(' · '),planB:v.planB||'',
-    camion:v.access||'',autres:[v.notes,v.council?'RDV Le Cercle : '+v.council:'', (breakdown(v)?[['Adultes',v.adults],['Enfants',v.children],['Prestataires',v.providers]].filter(([,n])=>n).map(([label,n])=>label+' : '+n).join(' · '):d.planningSource?.guests?'Convives (tableau des prestations) : '+d.planningSource.guests:'')].filter(Boolean).join('\n')});
+   assignFilled(rb.comments,{vaisselle:tablewareSummary(v),nappages:tablesSummary(v),deco:v.decor||'',prestataire:v.external||'',photographer:v.photographer||'',photoLocation:v.photoLocation||'',mairiePlace:v.mairiePlace||'',ceremonyPlace:[v.secularOnSite==='Oui'?'Cérémonie laïque sur le lieu de réception':'',v.ceremonyPlace].filter(Boolean).join(' · '),planB:v.planB||'',
+    camion:v.access||'',autres:[v.notes, (breakdown(v)?[['Adultes',v.adults],['Enfants',v.children],['Prestataires',v.providers]].filter(([,n])=>n).map(([label,n])=>label+' : '+n).join(' · '):d.planningSource?.guests?'Convives (tableau des prestations) : '+d.planningSource.guests:'')].filter(Boolean).join('\n')});
    const counts=parts.filter(p=>v[p.id]).map(p=>p.label+' '+v[p.id]).join(' · ');
    if(counts)rb.comments.autres=[rb.comments.autres,counts].filter(Boolean).join('\n');
    const service=activeServiceValues(v,isTasting(d),d.planningSource?.formula);
@@ -574,16 +579,32 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
     diner:[join('customTitle','customDetails','formula','optionalAmuse','starter','optionalStarter','main','sides','cheese'),(service.veganCheese==='Oui'?'Fauxmage végan : '+(service.veganCheeseCount?service.veganCheeseCount+' portion(s)':'quantité à préciser'):'').trim(),summary('childMenus','childMenuCount','childMenuDetails','vegetarianMenuCount','veganMenuCount','halalMenuCount','kosherMenuCount','allergyGuestCount','dinnerWine','dinnerWineColours','dinnerWineSupplier','dinnerWineNotes','dinnerWater','dinnerWaterSupplier','cheeseWine'),quantityNote(quantities.meal)].filter(Boolean).join(' · '),
     gateau:[v.dessert,chouxText(v)&&'Arômes des choux : '+chouxText(v).replaceAll('\n',', '),summary('dessertByCouple','dessertFlavour','macaronFlavours','entremetsNotes','dessertChampagne','dessertChampagneOther'),service.dessertChampagneTower==='Oui'?'Champagne Tower au dessert':''].filter(Boolean).join(' · '),
     brunch:join('brunchType','brunch'),aSavoir:[join('diet','portions'),summary('nightBar','nightService','nightAlcoholSupplier','nightBarNotes','nightProvidedByCouple','snackChoices')].filter(Boolean).join(' · ')});
-   const clientTimeline=[['Mairie','mairie'],['Cérémonie','ceremony'],['Photos','photo'],[d.title?'Début de prestation':'Accueil','welcome'],['Cocktail','cocktail'],['Animation','stationTime'],['Dîner','dinner'],...(starterPlanned(v,d.planningSource?.formula)?[['Entrée','starterTime']]:[]),['Plat','mainTime'],['Fromage','cheeseTime'],['Dessert','cakeTime'],['Bal','dance'],['Bar de nuit','night'],['Brunch','brunchTime']]
-     .map(([label,k])=>({label,time:v[k]||'',note:[
-       ({photo:v.photoLocation,welcome:v.welcomePlace,cocktail:v.cocktailPlace,dinner:v.dinnerPlace,mairie:v.mairiePlace,ceremony:v.ceremonyPlace} as Record<string,string|undefined>)[k]?.trim(),
-       v[k+'End']&&'Fin du temps fort : '+v[k+'End']+(v[k]&&v[k+'End']<v[k]?' (J+1)':''),
-     ].flatMap((line,index)=>line?[index===0&&linked?'Lieu du roadbook : '+line:line]:[]).join('\n')}))
-    .filter(x=>x.time||x.note);
+   const wedding=!d.occasion?!d.title:d.occasion==='Mariage';
+   const formula=v.formula&&v.formula!=='À définir'?v.formula:d.planningSource?.formula;
+   const clientTimeline=roadTimelineRows(v,{wedding,starter:starterPlanned(v,d.planningSource?.formula),formula})
+    .filter(row=>row.fields.includes(row.id))
+    .map(({id:k})=>{
+     const place=timelinePlace(v,k),detail=timelineDetail(v,k);
+     const dates=k==='welcome'?[timelineDateText(v.welcomeDate),timelineDateText(v.welcomeEndDate)]:k==='brunchTime'?[timelineDateText(v.brunchDate)]:[];
+     const end=v[k+'End'];
+     return {label:k==='welcome'&&!wedding?'Début de prestation':teamTimelineLabels[k],time:v[k]||'',note:[
+      place&&(linked?'Lieu du roadbook : ':'')+place,
+      end&&'Fin du temps fort : '+end+(v[k]&&end<v[k]&&!(k==='welcome'&&v.welcomeEndDate)?' (J+1)':''),
+      dates.some(Boolean)&&'Date du roadbook : '+dates.filter(Boolean).join(' → '),
+      detail&&'Précision du roadbook : '+detail,
+     ].filter(Boolean).join('\n')};
+    }).filter(row=>row.time||row.note);
    if(linked){
     for(const entry of clientTimeline){
      const old=rb.timeline.find(t=>teamTimelineLabel(t.label)===teamTimelineLabel(entry.label));
-     if(old){if(entry.time)old.time=entry.time;if(entry.note)old.note=[old.note.split('\n').filter(line=>(!entry.note.includes('Lieu du roadbook : ')||!line.startsWith('Lieu du roadbook : '))&&(!entry.note.includes('Fin du temps fort : ')||!line.startsWith('Fin du temps fort : '))).join('\n'),entry.note].filter(Boolean).join('\n');}
+     if(old){
+      if(entry.time)old.time=entry.time;
+      if(entry.note){
+       const updated=entry.note.split('\n');
+       const managed=['Lieu du roadbook : ','Fin du temps fort : ','Date du roadbook : ','Précision du roadbook : '].filter(prefix=>updated.some(line=>line.startsWith(prefix)));
+       old.note=[...old.note.split('\n').filter(line=>line&&!managed.some(prefix=>line.startsWith(prefix))),...updated].join('\n');
+      }
+     }
      else rb.timeline.push(entry);
     }
    }else rb.timeline=clientTimeline;

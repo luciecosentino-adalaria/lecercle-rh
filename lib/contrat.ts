@@ -1,3 +1,5 @@
+import {receptionRowFields} from './book-reception.ts';
+import {timelineFieldIds} from './book-timeline.ts';
 import {allFields} from './portal-fields';
 export type ContractInput={provider:string;siret:string;providerAddress:string;providerContact:string;clients:string;clientAddress:string;clientEmail:string;quoteRef:string;quoteDate:string;termsRef:string;price:string;payments:string;conditions:string;confirmed:boolean};
 export const contractFields:{key:Exclude<keyof ContractInput,'confirmed'>;label:string; kind?:'long'|'date'|'email'}[]=[
@@ -12,7 +14,9 @@ const MAX=1500;
 const normal=(s:string)=>s.replace(/\r\n/g,'\n').trim().normalize('NFC');
 const validDate=(x:string)=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
 const fmt=(x:string)=>validDate(x)?x.split('-').reverse().join('/'):x;
-const notForTerms=new Set(['planner','access','tableware','linen','decor','planB','external','council','diet','notes','portions']);
+// The new planning controls are operational, not additional terms of the devis.
+const existingContractTimingFields=new Set(['mairie','mairiePlace','mairieEnd','ceremony','ceremonyEnd','ceremonyPlace','secularOnSite','photo','photoEnd','photographer','photoLocation','photosOnSite','welcome','welcomeEnd','welcomePlace','cocktail','cocktailEnd','cocktailPlace','stationTime','stationTimeEnd','dinner','dinnerEnd','dinnerPlace','starterTime','starterTimeEnd','mainTime','mainTimeEnd','cheeseTime','cheeseTimeEnd','cakeTime','cakeTimeEnd','dance','danceEnd','night','nightEnd','brunchTime','brunchTimeEnd','brunchInterview']);
+const notForTerms=new Set(['planner','access',...receptionRowFields,...timelineFieldIds.filter(key=>!existingContractTimingFields.has(key)),'tastingDate','planB','external','council','diet','notes','portions']);
 const euro=(raw:string)=>{const s=raw.replace(/[\u0020\u00a0\u202f]/g,'').replace(',','.'); if(!/^\d{1,8}(?:\.\d{1,2})?$/.test(s)||!(Number(s)>0))throw Error('Indique le montant TTC exact du devis.');return Number(s).toFixed(2).replace('.',',');};
 export function createContract(values:Record<string,string>,input:unknown,actor:string,serial:number):Contract{
  if(!input||typeof input!=='object'||(input as ContractInput).confirmed!==true)throw Error('Confirme que les éléments correspondent au devis approuvé.');
