@@ -87,7 +87,7 @@ export function paymentOverviewCells(value:PaymentState,eventDate:string,today:s
   creditCents:row.id==='j30'?amounts?.creditCents:undefined,
   ...paymentTraffic(row,today),
   ...(row.id==='j30'&&!row.receipt&&amounts?.j30===0&&value.finalQuoteCents!==undefined
-    ?(amounts.creditCents>0?{tone:'gray',label:'Écart à régulariser'}:{tone:'green',label:'Aucun solde à encaisser'}) as const:{}),
+    ?(amounts.creditCents>0?{tone:'gray',label:'Écart à régulariser'} as const:{tone:'green',label:'Aucun solde à encaisser'} as const):{}),
  }));
 }
 type Totals={expected:number;received:number;outstanding:number;count:number};
