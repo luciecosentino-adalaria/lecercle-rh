@@ -227,3 +227,5 @@
 .pc-lemonade-row .pc-lemonade-variant{display:flex;align-items:flex-start;gap:7px;white-space:nowrap;font-size:13px}
 .pc-lemonade-variant input{width:auto;accent-color:#755124;margin-top:3px}
 .pc-option-price{color:inherit;font-weight:600;white-space:normal}
+
+.pc-road-timeline{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}.pc-road-timeline h3{margin:4px 0}.pc-road-timeline .pc-time-pair>.pc-grid{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));margin:4px 0}.pc-road-timeline .pc-time-pair .pc-bites{grid-column:1/-1}

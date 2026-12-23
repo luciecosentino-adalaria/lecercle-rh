@@ -1,5 +1,5 @@
 'use client';
-import {brunchInterviewAnswer,champenoiseFountain,cocktailSelection,dietDetailIds,dietInterviewAnswer,nightInterviewAnswer,hasLemonade,inferredChampenoiseFlavour,isChampenoiseFountain,serviceChoiceOptions,serviceDependencies,serviceFieldVisible,serviceSections} from '../../lib/event-menu';
+import {champenoiseFountain,cocktailSelection,dietDetailIds,dietInterviewAnswer,nightInterviewAnswer,hasLemonade,inferredChampenoiseFlavour,isChampenoiseFountain,serviceChoiceOptions,serviceDependencies,serviceFieldVisible,serviceSections} from '../../lib/event-menu';
 import {brunchFormula,isBrunchFormula,isMenuSelectionField,menuSelectionFor,selectionLines} from '../../lib/menu-selections';
 import {bookHours,chouxFlavours,chouxText,dessertOptionLabel,hasCakeInspiration,isBookStage,isChouxDessert,isEntremetsDessert,isMacaronDessert,maxChouxFlavours,type GuestFood} from '../../lib/book-details';
 import {buildReceptionMenu,receptionMenuAvailable,receptionMenuFilename} from '../../lib/reception-menu';
@@ -15,6 +15,7 @@ import {staffingTargets} from '../../lib/model';
 import {contractFields} from '../../lib/contrat';
 import {backupFileName,confirmedBackup,mayBackup,renderRoadbookBackup} from '../../lib/roadbook-backup';
 import {backupFormula,backupTemplateKey,type BackupKind} from '../../lib/backup-template-key';
+import {cocktailRoadAnswer,roadBrunchAnswer,roadTimelineChoiceOptions,roadTimelineRows,snackRoadAnswer,timelineDetail,timelineFieldIds} from '../../lib/book-timeline';
 import {clientExtraGuests} from '../../lib/client-roadbook-recap';
 import {upcomingDossierCounts} from '../../lib/traiteur-dashboard-counts';
 import {dossierHeadingDetails} from '../../lib/dossier-heading';
@@ -22,6 +23,7 @@ import {selectedBillingOptions} from '../../lib/culinary-billing';
 import {extraAnimationPrice,optionPrice} from '../../lib/culinary-option-prices';
 import ClientRecap from './client-recap';
 import DossierClientPhoto from './dossier-client-photo';
+import {receptionPhotoUsages,receptionWarnings,tableCounts,tablewareOptions} from '../../lib/book-reception';
 import ClientPdfShare from './client-pdf-share';
 import PrestationCalendar from '../prestation-calendar';
 import {parisDay} from '../../lib/prestation-calendar';
@@ -77,19 +79,20 @@ export default function Portal({screen}:{screen:Screen}){
  const d=data?.dossiers.find(x=>x.id===active)??(screen==='client'?data?.dossiers[0]:undefined);
  const [kind,setKind]=useState('Mariage'),[choice,setChoice]=useState(''),[mode,setMode]=useState('standard'),[formula,setFormula]=useState('À définir');
  const brochure=kind==='Dégustation'?'Traiteur':brochures[occasions.indexOf(kind)]??choice;
- const {road:roadFields,culinary}=dossierFields(!d?.title,!!d?.custom);
+ const wedding=!d?.occasion?!d?.title:d.occasion==='Mariage';
+ const {road:roadFields,culinary}=dossierFields(wedding,!!d?.custom);
  const menuValues:Record<string,string>={...d?.values,...changed,...(Object.hasOwn(changed,'drinkOptions')?{cocktailSoftProvided:'',nightBar:''}:{})};
  const hasDietDetails=!!d?.guestFood?.length||dietInterviewAnswer({...d?.values,dietInterview:''})==='Oui';
  const dietAnswer=dietInterviewAnswer(menuValues,!!d?.guestFood?.length);
  const nightAnswer=nightInterviewAnswer(menuValues);
- const brunchAnswer=brunchInterviewAnswer(menuValues);
+ const brunchAnswer=roadBrunchAnswer(menuValues);
  const includesStarter=!!d&&!d.tasting&&(starterInFormula(menuValues,d.planningSource?.formula)||(screen==='client'&&!Object.hasOwn(changed,'formula')&&!!d.starterInFormula));
  const courseVisible=(key:string)=>key==='brunchType'?!d?.tasting&&!isBrunchFormula(menuValues.formula||''):key==='station'&&isBrunchFormula(menuValues.formula||'')?!!menuValues.station:key==='starter'?(includesStarter||!!menuValues.starter||!!d?.custom):key==='starterOptionEnabled'?(!d?.tasting&&!includesStarter):key==='optionalStarter'?(!includesStarter):key==='amuseOptionEnabled'?!d?.tasting:true;
  const mealFields=culinary.filter(f=>!['childMenuCount','childMenuDetails','welcomeLemonadeStyle','cocktailLemonadeStyle','dinnerWater','dinnerWaterSupplier'].includes(f.id)&&(f.id!=='distinctSpecialMealCount'||screen!=='client')&&!(screen!=='client'&&['vegetarianMenuCount','veganMenuCount'].includes(f.id))&&(!d?.tasting||f.id!=='formula')&&courseVisible(f.id)&&serviceFieldVisible(f.id,menuValues,!!d?.tasting)&&(f.id!=='chouxFlavours'||isChouxDessert(menuValues.dessert||'')));
  const showStarterTime=!!d&&!d.tasting&&(screen==='client'&&d.starterIncluded||starterPlanned(menuValues,d.planningSource?.formula));
  const culinaryAttendance=serviceAttendance(menuValues,d?.guestSource?.total);
  const roadExtras=screen!=='client'&&d&&!d.tasting&&!d.laboBirthday?clientExtraGuests(menuValues,d.guestSource?.total):[];
- const road=roadFields.filter(f=>!['starterTime','starterTimeEnd'].includes(f.id)||showStarterTime);
+ const road=roadFields.filter(f=>!['starterTime','starterTimeEnd','starterPlace'].includes(f.id)||showStarterTime||!!menuValues[f.id]);
  const responsible=screen!=='client'&&!!data?.canReassign;
  const canCreate=responsible||(screen==='team'&&data?.leader);
  const administrator=screen!=='client'&&!!d?.editable;
@@ -356,12 +359,23 @@ export default function Portal({screen}:{screen:Screen}){
   const locked=d.locks.includes(f.id);
   const fixed=Boolean(d.linkedEventId&&['date','place'].includes(f.id)&&!(f.id==='place'&&administrator&&d.planningSource&&!d.values.place));
   const inactive=actionBusy||fixed||d.status!=='draft'||!writeAllowed||(locked&&!administrator);
+  if(f.id==='tablewareChoices'){
+   const selected=split(current);
+   return <fieldset key={f.id} className="pc-bites pc-wide"><legend>{f.label} {locked&&<span className="pc-lock">Verrouillé</span>}</legend>
+    <div className="pc-checks">{tablewareOptions.map(option=><label key={option}><input type="checkbox" checked={selected.includes(option)} disabled={inactive} onChange={e=>{
+     const next=tablewareOptions.filter(x=>x===option?e.target.checked:selected.includes(x));
+     set(f.id,next.join('\n'));queueRoadbook([f.id]);
+    }}/>{option}</label>)}</div>
+    {d.values.tableware&&<p className="pc-note"><strong>Ancienne saisie : </strong>{d.values.tableware}</p>}
+    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
+   </fieldset>;
+  }
   if(f.id==='childMenus')return <div key={f.id} className="pc-wide">
    <ChildMenus key={d.id} value={current} oldCount={d.values.childMenuCount} oldNote={d.values.childMenuDetails} disabled={inactive} onChange={value=>{set(f.id,value);queueRoadbook([f.id]);}}/>
    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller les menus enfants':'Verrouiller les menus enfants'}</button>}
   </div>;
   if(f.id==='dietInterview'||f.id==='nightInterview'||f.id==='brunchInterview'){
-   const selected=f.id==='dietInterview'?dietAnswer:f.id==='nightInterview'?nightAnswer:brunchAnswer;
+   const selected=f.id==='dietInterview'?dietAnswer:f.id==='nightInterview'?nightAnswer:roadBrunchAnswer(menuValues);
    const previewRate=f.id==='nightInterview'?optionPrice('drinkOptions',priceFormula,'Bar de nuit'):undefined;
    const onChoose=(value:string)=>{
     if(f.id==='dietInterview'&&value==='Non'&&hasDietDetails&&!confirm('Des régimes ou allergies sont déjà renseignés. Les masquer et les exclure du déroulé et du calcul des repas ? Les détails resteront enregistrés.'))return;
@@ -380,10 +394,11 @@ export default function Portal({screen}:{screen:Screen}){
   </div>;
   if(f.id==='dessertByCouple'&&!administrator)return current==='Oui'?<p key={f.id} className="pc-wide">{f.label}</p>:null;
   if(f.kind==='choice'){
-   const choices=serviceChoiceOptions[f.id]||[];
+   const choices=roadTimelineChoiceOptions[f.id]??serviceChoiceOptions[f.id]??[];
+   const selected=f.id==='snackBarScheduled'?snackRoadAnswer(menuValues):f.id==='cocktailTwoSteps'?cocktailRoadAnswer(menuValues):current;
    return <div key={f.id} className="pc-field">
     <label htmlFor={'f-'+f.id}>{f.label}{locked&&<span className="pc-lock">Verrouillé</span>}</label>
-    <select id={'f-'+f.id} disabled={inactive} value={current} onChange={e=>{
+    <select id={'f-'+f.id} disabled={inactive} value={selected} onChange={e=>{
      set(f.id,e.target.value);queueRoadbook([f.id,...(serviceDependencies[f.id]??[])]);
     }}><option value="">À préciser…</option>{choices.map(option=><option key={option}>{option}</option>)}</select>
    </div>;
@@ -506,7 +521,7 @@ export default function Portal({screen}:{screen:Screen}){
    <label htmlFor={'f-'+f.id}>{shortLabel||f.label}{locked&&<span className="pc-lock">Verrouillé</span>}</label>
    {f.kind==='long'?<textarea id={'f-'+f.id} disabled={inactive} rows={3} maxLength={1400} value={current} onChange={e=>set(f.id,e.target.value)} onBlur={e=>queueOnBlur(f.id,e)}/>
    :f.kind==='menu'?<select id={'f-'+f.id} disabled={inactive} value={current||'À définir'} onChange={e=>set(f.id,e.target.value)} onBlur={e=>queueOnBlur(f.id,e)}>{offers(d.brochure).map(s=><option key={s}>{s}</option>)}</select>
-   :<><input id={'f-'+f.id} aria-label={shortLabel?f.label+(!f.id.endsWith('End')?' · début':''):undefined} type={f.kind} min={f.id==='veganCheeseCount'?1:f.kind==='number'?0:undefined} max={f.kind==='number'?2000:undefined} disabled={inactive} value={current} required={f.required&&!inactive} maxLength={230}
+   :<><input id={'f-'+f.id} aria-label={shortLabel?f.label:undefined} placeholder={/^stationName[23]?$/.test(f.id)?timelineDetail(menuValues,f.id==='stationName'?'stationTime':'stationTime'+f.id.at(-1)):undefined} type={f.kind} min={f.id==='veganCheeseCount'?1:f.kind==='number'?0:undefined} max={f.kind==='number'?2000:undefined} disabled={inactive} value={current} required={f.required&&!inactive} maxLength={230}
       aria-describedby={f.id==='allergyGuestCount'?'book-allergy-count-help':undefined}
       list={d.values.formula==='Osmose'&&suggestions[f.id]?'options-'+f.id:undefined} onChange={e=>set(f.id,e.target.value)} onBlur={e=>queueOnBlur(f.id,e)}/>
       {d.values.formula==='Osmose'&&suggestions[f.id]&&<datalist id={'options-'+f.id}>{suggestions[f.id].map(x=><option key={x} value={x}/>)}</datalist>}</>}
@@ -515,12 +530,44 @@ export default function Portal({screen}:{screen:Screen}){
    {screen==='client'&&!fixed&&locked&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>setProposal(proposal===f.id?null:f.id)}>Proposer une modification</button>}
   </div>
  }
+ function receptionPhoto(usage:keyof typeof receptionPhotoUsages){
+  if(!d||d.tasting||d.laboBirthday)return null;
+  return <div className="pc-wide"><DossierClientPhoto key={d.id+':'+usage}
+   source={'/api/traiteur/photo?usage='+usage+'&dossier='+encodeURIComponent(d.id)}
+   clientToken={screen==='client'?(access.current??undefined):undefined}
+   title={receptionPhotoUsages[usage]} description="Image JPEG, PNG ou WebP, réservée à ce dossier. Elle n’apparaît pas dans les PDF."
+   editable={writeAllowed&&d.status==='draft'&&!pending&&!autoSaving}/></div>;
+ }
  function roadField(f:Field){
-  if(isBookStage(f.id)){
-   const end=road.find(t=>t.id===f.id+'End');
-   if(end)return <fieldset key={f.id} className="pc-time-pair"><legend>{f.label}</legend><div className="pc-grid">{field(f,'Début')}{field(end,'Fin')}</div></fieldset>;
-  }
-  return f.kind==='time'&&f.id.endsWith('End')?null:field(f);
+  if(tableCounts.some(([id])=>id===f.id))return f.id===tableCounts[0][0]?<fieldset key="tables" className="pc-time-pair pc-wide"><legend>Tables</legend>
+   <div className="pc-grid">{tableCounts.flatMap(([id])=>road.filter(x=>x.id===id).map(x=>field(x)))}
+    {d?.values.linen&&<p className="pc-note pc-wide"><strong>Ancienne saisie (nappage) : </strong>{d.values.linen}</p>}
+    {receptionPhoto('implantation-salle')}
+   </div>
+  </fieldset>:null;
+  if(f.id==='decor'&&!d?.tasting&&!d?.laboBirthday)return <fieldset key="deco" className="pc-time-pair pc-wide"><legend>Décoration</legend>
+   <div className="pc-grid">{field(f)}{receptionPhoto('inspiration-deco-table')}
+    <aside className="pc-note pc-wide" aria-label="À savoir pour la décoration">{receptionWarnings.map(text=><p key={text}>{text}</p>)}</aside>
+   </div>
+  </fieldset>;
+
+  return field(f);
+ }
+ function roadTimeline(){
+  if(!d)return null;
+  const byId=new Map(roadFields.map(f=>[f.id,f]));
+  const rows=roadTimelineRows(menuValues,{wedding,starter:showStarterTime,formula:backupFormula({...d,values:menuValues})});
+  const short=(f:Field)=>f.kind==='time'?(f.id==='serviceFinishTime'?'Heure':f.id.endsWith('End')?'Fin':'Début'):
+   f.kind==='date'?(f.id==='welcomeDate'?'Date de début':f.id==='welcomeEndDate'?'Date de fin':'Date'):
+   ['photoLocation'].includes(f.id)||f.id.endsWith('Place')||/Place[23]$/.test(f.id)?'Lieu':undefined;
+  const rowFields=(ids:readonly string[])=>ids.map(id=>id==='brunchInterview'?field(allFields.find(f=>f.id===id)!):byId.has(id)?field(byId.get(id)!,short(byId.get(id)!)):null);
+  const mairie=rows.find(row=>row.id==='mairie');
+  return <>{mairie&&<fieldset className="pc-time-pair pc-wide"><legend>Mairie · informations séparées</legend><div className="pc-grid">{rowFields(mairie.fields)}</div></fieldset>}
+   <section className="pc-wide pc-road-timeline" aria-label="Horaires et lieux"><h3>Horaires et lieux</h3>
+    {rows.filter(row=>row.id!=='mairie').map(row=><fieldset key={row.id} className="pc-time-pair"><legend>{row.title}</legend><div className="pc-grid">{rowFields(row.fields)}</div></fieldset>)}
+   </section>
+  </>;
+
  }
  function save(e:FormEvent){e.preventDefault();queueRoadbook(Object.keys(auto.current.draft),true);}
  const hero=screen==='admin'?'Administration Traiteur':screen==='team'?'Espace expérience culinaire':'Votre réception';
@@ -633,7 +680,7 @@ export default function Portal({screen}:{screen:Screen}){
       {tab==='road'&&roadExtras.length>0&&<div role="region" aria-label="Convives supplémentaires" className="pc-road-extras"><strong>Convives supplémentaires</strong><ul>{roadExtras.map(v=><li key={v.id}>{v.label} <strong>+{v.extra}</strong> <span>({v.total} au total)</span></li>)}</ul></div>}
       {tab==='road'&&administrator&&<DossierClientPhoto key={d.id} dossierId={d.id}/>}
       {writeAllowed&&d.status==='draft'&&<small role="status">{autoSaving?'Enregistrement en cours…':pending?'Modifications pas encore enregistrées.':autoSaved?'Modifications enregistrées.':'Les modifications sont enregistrées en quittant un champ.'}</small>}
-      <form id="pc-roadbook-edit" onSubmit={save}><div className="pc-grid">{tab==='road'?road.filter(f=>!f.id.startsWith('part')).map(roadField):serviceSections.map(stage=>{const extra=stage.title==='Welcomer · accueil'?culinaryAttendance.welcomeExtra:stage.title==='Cocktail'?culinaryAttendance.cocktailExtra:undefined;const total=stage.title==='Welcomer · accueil'?culinaryAttendance.welcomeTotal:culinaryAttendance.cocktailTotal;const fields=stage.ids.filter(id=>stage.title==='Bar de nuit'?id==='nightInterview'||nightAnswer==='Oui':stage.title==='Brunch'?id==='brunchInterview'||brunchAnswer==='Oui':true).flatMap(id=>mealFields.filter(f=>f.id===id&&(f.id!=='dessertByCouple'||administrator||menuValues.dessertByCouple==='Oui')));if(stage.title==='Régime alimentaire'&&(administrator||dietAnswer!=='Oui'))return null;return fields.length?<fieldset key={stage.title} className="pc-menu-stage"><legend>{stage.title}</legend>{!d.tasting&&extra!==undefined&&<p className="pc-note">Roadbook : {serviceExtraText(extra,total)}{extra>0&&(!d.brochure||d.brochure==='Traiteur')&&<small className="pc-option-price"> · {optionPrice(stage.title==='Welcomer · accueil'?'welcomeExtra':'cocktailExtra',backupFormula({...d,values:menuValues}),undefined,undefined,!!d.tasting,!!d.custom)}</small>}</p>}<div className="pc-grid">{fields.filter(f=>!['chouxFlavours','macaronFlavours','entremetsNotes','champenoiseFlavour'].includes(f.id)).map(f=>field(f))}</div></fieldset>:null})}
+      <form id="pc-roadbook-edit" onSubmit={save}><div className="pc-grid">{tab==='road'?<>{road.filter(f=>!f.id.startsWith('part')&&!timelineFieldIds.includes(f.id)&&f.id!=='notes').map(roadField)}{roadTimeline()}{road.filter(f=>f.id==='notes').map(f=>field(f))}</>:serviceSections.map(stage=>{const extra=stage.title==='Welcomer · accueil'?culinaryAttendance.welcomeExtra:stage.title==='Cocktail'?culinaryAttendance.cocktailExtra:undefined;const total=stage.title==='Welcomer · accueil'?culinaryAttendance.welcomeTotal:culinaryAttendance.cocktailTotal;const fields=stage.ids.filter(id=>stage.title==='Bar de nuit'?id==='nightInterview'||nightAnswer==='Oui':stage.title==='Brunch'?id==='brunchInterview'||brunchAnswer==='Oui':true).flatMap(id=>mealFields.filter(f=>f.id===id&&(f.id!=='dessertByCouple'||administrator||menuValues.dessertByCouple==='Oui')));if(stage.title==='Régime alimentaire'&&(administrator||dietAnswer!=='Oui'))return null;return fields.length?<fieldset key={stage.title} className="pc-menu-stage"><legend>{stage.title}</legend>{!d.tasting&&extra!==undefined&&<p className="pc-note">Roadbook : {serviceExtraText(extra,total)}{extra>0&&(!d.brochure||d.brochure==='Traiteur')&&<small className="pc-option-price"> · {optionPrice(stage.title==='Welcomer · accueil'?'welcomeExtra':'cocktailExtra',backupFormula({...d,values:menuValues}),undefined,undefined,!!d.tasting,!!d.custom)}</small>}</p>}<div className="pc-grid">{fields.filter(f=>!['chouxFlavours','macaronFlavours','entremetsNotes','champenoiseFlavour'].includes(f.id)).map(f=>field(f))}</div></fieldset>:null})}
        {tab==='road'&&<><label className="pc-confirm-contract pc-wide"><input type="checkbox" checked={separate} disabled={actionBusy||!writeAllowed||d.status!=='draft'} onChange={e=>{setOverride(e.target.checked?d.id:'');if(!e.target.checked){const cleared=parts.filter(p=>(auto.current.draft[p.id]??d.values[p.id])&&!d.locks.includes(p.id));for(const p of cleared)set(p.id,'');queueRoadbook(cleared.map(p=>p.id));}}}/>Nombre de convives différent selon les temps forts</label>
        {separate&&<><small className="pc-wide">Au welcome et au cocktail, indique le nombre de convives en plus. Pour les autres temps forts, renseigne le total.{screen!=='client'&&' Le dimensionnement de l’équipe utilise le nombre global de convives du dossier.'}</small>{parts.map(f=>field(f))}</>}</>}</div>
        <div className="pc-actions">

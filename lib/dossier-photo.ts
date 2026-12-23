@@ -1,3 +1,13 @@
+// Fixed routing from query strings to private storage. Never interpolate caller-controlled SQL.
+export function dossierPhotoSlot(usage:string|null){
+ switch(usage){
+  case null:return {table:'dossier_client_photos',sharedWithCouple:false,dessertOnly:false} as const;
+  case 'inspiration-dessert':return {table:'dossier_dessert_photos',sharedWithCouple:true,dessertOnly:true} as const;
+  case 'implantation-salle':return {table:'dossier_layout_photos',sharedWithCouple:true,dessertOnly:false} as const;
+  case 'inspiration-deco-table':return {table:'dossier_table_decor_photos',sharedWithCouple:true,dessertOnly:false} as const;
+  default:return null;
+ }
+}
 export const DOSSIER_PHOTO_MAX_BYTES=1024*1024;
 export const DOSSIER_PHOTO_MAX_SIDE=4096;
 export const DOSSIER_PHOTO_MAX_PIXELS=12_000_000;

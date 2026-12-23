@@ -1,5 +1,5 @@
 import {serviceAttendance} from './service-attendance.ts';
-import {bookHours} from './book-details.ts';
+import {roadTimelineRows,timelineDetail,timelineHours,timelinePlace} from './book-timeline.ts';
 import {parts} from './portal-fields';
 export type RecapStep={id:string;label:string;when:string;place:string;begin:string;end:string;hours:string};
 const normalize=(s:string)=>s.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
@@ -8,22 +8,19 @@ export function photosOnReceptionSite(v:Record<string,string>){
  const photos=normalize(v.photoLocation||''),reception=normalize(v.place||'');
  return !!photos&&(photos===reception||['sur site','sur place','lieu de reception','sur le lieu de reception'].includes(photos));
 }
-export function clientTimeline(v:Record<string,string>,opts:{wedding:boolean;starter:boolean}){
- const atVenue=photosOnReceptionSite(v),showCeremony=v.secularOnSite==='Oui';
- const photo=['photo','Photos',v.photoLocation|| (atVenue?'Sur le lieu de réception':'')];
- const welcome=['welcome',opts.wedding?'Accueil des invités':'Début de prestation',v.welcomePlace];
- const steps=[
-  ...(opts.wedding?[
-   ['mairie','Mairie',v.mairiePlace],
-   ['ceremony',showCeremony?'Cérémonie laïque':'Cérémonie',v.ceremonyPlace||(showCeremony?'Sur le lieu de réception':'')],
-  ]:[]),
-  ...(atVenue?[welcome,photo]:[photo,welcome]),
-  ['cocktail','Cocktail',v.cocktailPlace],['stationTime','Animation culinaire',''],
-  ['dinner','Repas / entrée en salle',v.dinnerPlace],...(opts.starter?[['starterTime','Service de l’entrée','']]:[]),
-  ['mainTime','Service du plat',''],['cheeseTime','Service du fromage',''],['cakeTime','Dessert / gâteau',''],
-  ...(opts.wedding?[['dance','Ouverture du bal','']]:[]),['night','Bar de nuit',''],['brunchTime','Brunch',''],
- ] as string[][];
- return steps.map(([id,label,place])=>({id,label,when:bookHours(v,id),begin:v[id]||'',end:v[id+'End']||'',hours:bookHours(v,id,true),place:place||''})).filter(s=>s.when||s.place);
+export function clientTimeline(v:Record<string,string>,opts:{wedding:boolean;starter:boolean;formula?:string}){
+ const atVenue=photosOnReceptionSite(v);
+ const rows=roadTimelineRows(v,{...opts,formula:opts.formula||v.formula});
+ return rows.flatMap(s=>{
+  const id=s.id;
+  if(!s.fields.includes(id))return [];
+  const label=id==='welcome'?(opts.wedding?'Accueil des invités':'Début de prestation'):
+   id==='ceremony'&&v.secularOnSite!=='Oui'?'Cérémonie':
+   id==='cocktail'&&s.title==='Horaires du cocktail'?'Cocktail':s.title;
+  const place=[timelinePlace(v,id)||(id==='photo'&&atVenue?'Sur le lieu de réception':''),timelineDetail(v,id)].filter(Boolean).join(' · ');
+  const when=timelineHours(v,id),begin=v[id]||'',end=v[id+'End']||'',hours=timelineHours(v,id,true);
+  return when||place?[{id,label,when,begin,end,hours,place}]:[];
+ });
 }
 
 const count=(v:string|undefined)=>typeof v==='string'&&/^\d{1,4}$/.test(v.trim())&&Number(v)<=2000?Number(v):undefined;
