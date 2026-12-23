@@ -1,8 +1,8 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {formatPaymentEuros,paymentMonthlyForecast,paymentOverviewCells,paymentSteps,paymentWarningDays,parseQuoteCents,validPaymentDate,type PaymentState} from '../../lib/dossier-payments';
+import {formatPaymentEuros,paymentMonthlyForecast,paymentOverviewCells,paymentSteps,paymentQuoteLocks,paymentWarningDays,parseQuoteCents,validPaymentDate,type PaymentState} from '../../lib/dossier-payments';
 type Cell=ReturnType<typeof paymentOverviewCells>[number];
-type Row={id:string;version:number;title:string;eventDate:string;signed:boolean;quoteCents?:number;cells:Cell[]};
+type Row={id:string;version:number;title:string;eventDate:string;signed:boolean;quoteCents?:number;finalQuoteCents?:number;quoteLocked:boolean;cells:Cell[]};
 type Snapshot={today:string;rows:Row[]};
 type PaymentSnapshot={version:number;payments:PaymentState;eventDate:string;hasSignature:boolean;today:string};
 type Action={type:'receive';id:Cell['id'];date:string}|{type:'revoke';id:Cell['id']}|{type:'quote';cents:number|null};
@@ -25,7 +25,7 @@ function MonthlyForecast({rows}:{rows:Row[]}){
   {unsigned>0&&<p>Dossiers non signés, hors prévision : <strong>{unsigned}</strong>.</p>}
  </section>;
 }
-export default function PaymentsOverview({disabled,onOpen}:{disabled:boolean;onOpen:(id:string)=>void}){
+export default function PaymentsOverview({disabled,onOpen,refreshKey}:{disabled:boolean;refreshKey?:number;onOpen:(id:string)=>void}){
  const [open,setOpen]=useState(false),[reload,setReload]=useState(0),[data,setData]=useState<Snapshot>(),[error,setError]=useState('');
  const [saving,setSaving]=useState(false),[writeError,setWriteError]=useState(''),[note,setNote]=useState('');
  const [view,setView]=useState<'installments'|'monthly'>('installments');
@@ -50,7 +50,7 @@ export default function PaymentsOverview({disabled,onOpen}:{disabled:boolean;onO
    }
   }).catch((e:Error)=>{if(!controller.signal.aborted)setError(e.message||'Paiements indisponibles.')});
   return()=>controller.abort();
- },[open,reload]);
+ },[open,reload,refreshKey]);
  async function act(row:Row,action:Action){
   if(inFlight.current||writeError)return false;
   inFlight.current=true;setSaving(true);setNote('');
@@ -62,7 +62,7 @@ export default function PaymentsOverview({disabled,onOpen}:{disabled:boolean;onO
    const {version,payments,eventDate,hasSignature,today,error:rejection}=await res.json() as PaymentSnapshot&{error?:string};
    if(!res.ok)throw Error(rejection);
    const cells=paymentOverviewCells(payments,eventDate,today,hasSignature);
-   setData(old=>old&&({...old,today,rows:old.rows.map(r=>r.id===row.id?{...r,version,eventDate,signed:hasSignature,quoteCents:payments.quoteCents,cells}:r)}));
+   setData(old=>old&&({...old,today,rows:old.rows.map(r=>r.id===row.id?{...r,version,eventDate,signed:hasSignature,quoteCents:payments.quoteCents,finalQuoteCents:payments.finalQuoteCents,quoteLocked:paymentQuoteLocks(payments).estimate,cells}:r)}));
    setNote(row.title+' : '+(action.type==='quote'?'montant du devis mis à jour.':action.type==='revoke'?'marquage « reçu » retiré.':'acompte marqué reçu.'));
    return true;
   }catch{
@@ -108,17 +108,17 @@ export default function PaymentsOverview({disabled,onOpen}:{disabled:boolean;onO
     </div>
     <p role="status">{rows.length} sur {data.rows.length} prestations · situation au {format(data.today)}</p>
     {rows.length===0?<p>Aucune prestation pour cette recherche.</p>:<div className="pc-payment-scroll" tabIndex={0} role="region" aria-label="Échéances par prestation">
-     <table><thead><tr><th scope="col">Prestation</th><th scope="col">Montant du devis TTC</th><th scope="col">1er acompte <small>30 % · signature</small></th><th scope="col">2e acompte <small>40 % · J−60</small></th><th scope="col">3e acompte <small>30 % · J−30</small></th></tr></thead>
+     <table><thead><tr><th scope="col">Prestation</th><th scope="col">Devis initial TTC</th><th scope="col">1er acompte <small>30 % · signature</small></th><th scope="col">2e acompte <small>40 % · J−60</small></th><th scope="col">Solde <small>30 % estimé ou ajusté · J−30</small></th></tr></thead>
       <tbody>{rows.map(row=><tr key={row.id}><th scope="row"><button type="button" className="pc-inline" disabled={disabled} onClick={()=>onOpen(row.id)}>{row.title}</button><small>{validPaymentDate(row.eventDate)?format(row.eventDate):'Date à préciser'}{!row.signed?' · À signer':''}</small></th>
        <td>{editing?.id===row.id?<form className="pc-payment-quote" onSubmit={e=>{e.preventDefault();void saveQuote(row,editing.value)}}>
         <input aria-label={row.title+' : montant du devis TTC en euros'} inputMode="decimal" maxLength={14} placeholder="Ex. 12 000,00" disabled={saving||!!writeError} value={editing.value} onChange={e=>{setEditing({id:row.id,value:e.target.value});setAmountError('')}}/>
         {amountError&&<small role="alert">{amountError}</small>}
         <button type="submit" disabled={saving||!!writeError}>Enregistrer</button>
         <button type="button" className="pc-inline" disabled={saving} onClick={()=>{setEditing(null);setAmountError('')}}>Annuler</button>
-       </form>:<><strong>{row.quoteCents===undefined?'Non renseigné':formatPaymentEuros(row.quoteCents)}</strong><small><button type="button" className="pc-inline" disabled={saving||!!writeError||!!editing} aria-label={(row.quoteCents===undefined?'Saisir':'Modifier')+' le montant du devis : '+row.title} onClick={()=>setEditing({id:row.id,value:row.quoteCents===undefined?'':(row.quoteCents/100).toFixed(2).replace('.',',')})}>{row.quoteCents===undefined?'Saisir':'Modifier'}</button></small></>}</td>
+       </form>:<><strong>{row.quoteCents===undefined?'Non renseigné':formatPaymentEuros(row.quoteCents)}</strong><small><button type="button" className="pc-inline" disabled={saving||!!writeError||!!editing||row.quoteLocked} aria-label={(row.quoteCents===undefined?'Saisir':'Modifier')+' le montant du devis : '+row.title} onClick={()=>setEditing({id:row.id,value:row.quoteCents===undefined?'':(row.quoteCents/100).toFixed(2).replace('.',',')})}>{row.quoteCents===undefined?'Saisir':row.quoteLocked?'Figé':'Modifier'}</button></small>{row.finalQuoteCents!==undefined&&<small>Final : {formatPaymentEuros(row.finalQuoteCents)}</small>}</>}</td>
        {row.cells.map((cell,index)=><td key={cell.id}><div className={'pc-payment-cell pc-payment-'+cell.tone}>
         {cell.amountCents!==undefined&&<strong className="pc-payment-amount">{formatPaymentEuros(cell.amountCents)}</strong>}
-        <span>{cell.label}</span>{cell.receivedDate&&<small>Reçu le {format(cell.receivedDate)}</small>}{cell.due&&<small>{!cell.dueConfirmed?'Échéance théorique : ':'Échéance : '}{format(cell.due)}</small>}
+        <span>{cell.label}</span>{!!cell.creditCents&&<small>Écart : {formatPaymentEuros(cell.creditCents)}</small>}{cell.receivedDate&&<small>Reçu le {format(cell.receivedDate)}</small>}{cell.due&&<small>{!cell.dueConfirmed?'Échéance théorique : ':'Échéance : '}{format(cell.due)}</small>}
         <label className="pc-payment-check"><input type="checkbox" checked={cell.received} disabled={saving||!!writeError} aria-label={row.title+' : acompte '+(index+1)+' ('+paymentSteps[index].share+' %), reçu'} onChange={()=>void toggle(row,cell)}/> Reçu</label>
        </div></td>)}
       </tr>)}</tbody>

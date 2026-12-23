@@ -59,6 +59,7 @@ export default function Portal({screen}:{screen:Screen}){
  const busy=actionBusy||autoSaving;
  const auto=useRef(new RoadbookAutosave());
  const autoRun=useRef<Promise<void>|null>(null);
+ const [paymentRefresh,setPaymentRefresh]=useState(0);
  const [active,setActive]=useState(''),[tab,setTab]=useState<'road'|'culinary'|'review'|'links'|'contract'|'payments'|'venue'>('road'),[proposal,setProposal]=useState<string|null>(null),[invite,setInvite]=useState('');
  const [linkEvent,setLinkEvent]=useState('');
  const [prodRows,setProdRows]=useState(3),[prodDirty,setProdDirty]=useState(false);
@@ -529,7 +530,7 @@ export default function Portal({screen}:{screen:Screen}){
    <div className="pc-hero"><p className={screen==='client'?'pc-script':undefined}>{screen==='client'?'Votre espace privé':<>LE CERCLE-PROJECT · TRAITEUR</>}</p><h1>{hero}</h1><p>{screen==='client'?'Préparez votre réception avec Le Cercle. Retrouvez ici le déroulé et vos choix culinaires.':screen==='admin'?'Supervisez tous les dossiers et gérez les contrats, les accès clients et les actions en lot.':canCreate?'Consultez tous les dossiers, puis pilotez les prestations qui vous sont attribuées.':'Consultez les prestations, le déroulé et les choix culinaires en lecture seule.'}</p></div>
    {status==='load'&&<p role="status">Ouverture de l’espace…</p>}
    {status==='closed'&&<Card title="Accès privé"><p role="alert">{error}</p>{screen!=='client'&&<a href="/">Se connecter à l’espace Équipe</a>}{screen==='client'&&<p>Si le lien a été renouvelé ou a expiré, demande un nouveau lien à ton interlocuteur au Cercle.</p>}</Card>}
-   {status==='ok'&&responsible&&screen==='admin'&&<PaymentsOverview disabled={busy} onOpen={id=>{const target=data?.dossiers.find(x=>x.id===id);if(target){open(id,dossierCalendarMonth(target),'payments');window.requestAnimationFrame(()=>dossierPane.current?.scrollIntoView({block:'start'}));}}}/>}
+   {status==='ok'&&responsible&&screen==='admin'&&<PaymentsOverview disabled={busy} refreshKey={paymentRefresh} onOpen={id=>{const target=data?.dossiers.find(x=>x.id===id);if(target){open(id,dossierCalendarMonth(target),'payments');window.requestAnimationFrame(()=>dossierPane.current?.scrollIntoView({block:'start'}));}}}/>}
    {status==='ok'&&data&&<div className={screen==='client'?'pc-client-dossier':'pc-workspace'+(dossierView==='calendar'?' pc-calendar-workspace':'')+(collapsed?' pc-calendar-collapsed':'')}>
     {responsible&&screen==='admin'&&<details className="pc-template-install"><summary>Modèles PDF de secours</summary>
      <form onSubmit={installTemplates}><label>Pack de modèles vierges (.gz)<input type="file" name="pack" accept=".gz,application/gzip" required/></label>
@@ -673,7 +674,7 @@ export default function Portal({screen}:{screen:Screen}){
       {invite&&<div className="pc-invite"><label>Lien privé<input readOnly value={invite} onClick={e=>e.currentTarget.select()}/></label><button type="button" onClick={()=>void navigator.clipboard.writeText(invite).then(()=>setNote('Lien copié.'),()=>setNote('Sélectionne le lien et copie-le.'))}>Copier</button></div>}
      </Card>}
      {tab==='venue'&&(responsible||data.leader)&&!d.tasting&&!d.laboBirthday&&<Card title="Lieu de réception"><DossierReceptionVenue key={d.id} dossierId={d.id} place={d.values.place||''} selectable={administrator} autofill={administrator&&d.status==='draft'&&(!d.linkedEventId||!!(responsible&&d.planningSource&&!d.values.place))} onSelect={place=>mutate({type:'edit',fields:{place}},'Lieu de réception enregistré.')}/></Card>}
-     {tab==='payments'&&responsible&&!d.tasting&&!d.laboBirthday&&d.status!=='archived'&&<DossierPayments key={d.id} dossierId={d.id}/>}
+     {tab==='payments'&&responsible&&!d.tasting&&!d.laboBirthday&&d.status!=='archived'&&<DossierPayments key={d.id} dossierId={d.id} onChange={()=>setPaymentRefresh(n=>n+1)}/>}
      {tab==='contract'&&responsible&&!d.tasting&&!d.laboBirthday&&<Card title="Contrat de prestation à signer">
       <p>Recopie les éléments du devis approuvé. Le montant n’est pas calculé à partir des cases cochées. Joins le devis et les CGV référencés lors de l’envoi : le PDF ne part pas automatiquement et ne signe rien.</p>
       {!!d.contracts?.length&&<div className="pc-list">{[...d.contracts].reverse().map(c=><p key={c.id}><a href={'/api/traiteur?contrat='+c.id}>Télécharger la version {c.serial}</a> · {when(c.createdAt)}</p>)}</div>}

@@ -1,6 +1,6 @@
 export const paymentSteps=[{id:'signature',label:'À la signature',share:30,days:0},{id:'j60',label:'À J−60',share:40,days:60},{id:'j30',label:'À J−30',share:30,days:30}] as const;
 export type PaymentId=typeof paymentSteps[number]['id'];
-export type PaymentState={signatureDate?:string;quoteCents?:number;received:Partial<Record<PaymentId,{date?:string}>>};
+export type PaymentState={signatureDate?:string;quoteCents?:number;finalQuoteCents?:number;received:Partial<Record<PaymentId,{date?:string}>>};
 export const dateParis=(now=new Date())=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 export function validPaymentDate(x:unknown):x is string{
  return typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x&&x>='2000-01-01'&&x<='2199-12-31';
@@ -18,6 +18,12 @@ export function paymentSchedule(value:PaymentState,eventDate:string,today:string
   return {...step,due,beforeSignature,receipt,status};
  });
 }
+export function paymentQuoteLocks(value:PaymentState){
+ return {
+  estimate:value.quoteCents!==undefined&&(value.finalQuoteCents!==undefined||paymentSteps.some(step=>!!value.received[step.id])),
+  final:value.quoteCents===undefined||!!value.received.j30,
+ };
+}
 export function changePayment(before:PaymentState,cmd:unknown,today:string,hasSignature:boolean):PaymentState|null{
  if(!cmd||typeof cmd!=='object'||Array.isArray(cmd))return null;
  const x=cmd as Record<string,unknown>, date=x.date;
@@ -26,7 +32,12 @@ export function changePayment(before:PaymentState,cmd:unknown,today:string,hasSi
   const next={...before,signatureDate:undefined};return date?{...next,signatureDate:date as string}:next;
  }
  if(x.type==='quote'&&keys.length===2&&keys.includes('cents')&&(x.cents===null||validQuoteCents(x.cents))){
+  if(paymentQuoteLocks(before).estimate)return null;
   return {...before,quoteCents:x.cents??undefined};
+ }
+ if(x.type==='finalQuote'&&keys.length===2&&keys.includes('cents')&&(x.cents===null||validQuoteCents(x.cents))){
+  if(paymentQuoteLocks(before).final)return null;
+  return {...before,finalQuoteCents:x.cents??undefined};
  }
  const id=paymentSteps.find(s=>s.id===x.id)?.id;if(!id)return null;
  if(x.type==='receive'&&keys.length===3&&dateOk)return {...before,received:{...before.received,[id]:date?{date:date as string}:{} }};
@@ -59,18 +70,24 @@ export function parseQuoteCents(value:string):number|null|undefined{
 }
 const euro=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'});
 export const formatPaymentEuros=(cents:number)=>euro.format(cents/100);
-export function paymentAmounts(cents?:number){
+export const paymentInputValue=(cents?:number)=>cents===undefined?'':(cents/100).toFixed(2).replace('.',',');
+export function paymentAmounts(cents?:number,finalCents?:number){
  if(!validQuoteCents(cents))return undefined;
  const first=Math.round(cents*30/100),second=Math.round(cents*40/100);
- return {signature:first,j60:second,j30:cents-first-second};
+ const balance=(validQuoteCents(finalCents)?finalCents:cents)-first-second;
+ return {signature:first,j60:second,j30:Math.max(0,balance),creditCents:Math.max(0,-balance)};
 }
 export function paymentOverviewCells(value:PaymentState,eventDate:string,today:string,hasSignature:boolean){
- const amounts=paymentAmounts(value.quoteCents);
+ const amounts=paymentAmounts(value.quoteCents,value.finalQuoteCents);
  return paymentSchedule(hasSignature?value:{received:value.received},eventDate,today,hasSignature).map(row=>({
   id:row.id,due:row.due,received:!!row.receipt,receivedDate:row.receipt?.date,
   dueConfirmed:hasSignature&&validPaymentDate(value.signatureDate)&&validPaymentDate(row.due)&&!row.beforeSignature,
   forecastDue:hasSignature&&validPaymentDate(row.due)&&!row.beforeSignature?row.due:undefined,
-  amountCents:amounts?.[row.id],...paymentTraffic(row,today),
+  amountCents:amounts?.[row.id],
+  creditCents:row.id==='j30'?amounts?.creditCents:undefined,
+  ...paymentTraffic(row,today),
+  ...(row.id==='j30'&&!row.receipt&&amounts?.j30===0&&value.finalQuoteCents!==undefined
+    ?(amounts.creditCents>0?{tone:'gray',label:'Écart à régulariser'} as const:{tone:'green',label:'Aucun solde à encaisser'} as const):{}),
  }));
 }
 type Totals={expected:number;received:number;outstanding:number;count:number};
