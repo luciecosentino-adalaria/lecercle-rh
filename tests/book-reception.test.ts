@@ -63,6 +63,6 @@ test('Les photos sont séparées par usage ; le portrait ne devient pas partagea
   assert.equal(dossierPhotoSlot(id)?.dessertOnly,false);
  }
  assert.equal(dossierPhotoSlot('invalid'),null);
- assert.match(receptionWarnings[0],/soliflores.*70 € TTC/);
- assert.match(receptionWarnings[1],/fragiles, nous ne les installons pas/);
+ assert.match(receptionWarnings[0],/photophores.*nappe tachée de cire sera facturée 70 € TTC/);
+ assert.match(receptionWarnings[1],/peut vous aider.*nous n’installons pas les créations faites maison/);
 });
