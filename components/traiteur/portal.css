@@ -7,6 +7,10 @@
 @media(max-width:640px){.pc-grid,.pc-create,.pc-checks{grid-template-columns:1fr}.pc-banner,.pc-head{align-items:flex-start}.pc-invite{grid-template-columns:1fr}.pc-list button{align-items:flex-start;flex-direction:column}}
 @media print{.pc{background:#fff;padding:0}.pc-banner,.pc-container{display:none}.pc-print{display:block;padding:10mm;color:#111}.pc-print h2{margin-top:20px}.pc-print dl div{display:grid;grid-template-columns:1fr 2fr;border-bottom:1px solid #ddd;break-inside:avoid;padding:5px 0}.pc-print dd{margin:0;white-space:pre-wrap}}
 .pc-wide{grid-column:1/-1}
+.pc .pc-deco-reminders{position:static;min-width:0;margin:0;padding:6px 10px;font-size:.9em}
+.pc .pc-deco-reminders summary{cursor:pointer;font-weight:650}
+.pc .pc-deco-reminders p{margin:8px 0 0}
+
 /* Identité relevée sur la page Traiteur Mariage du site officiel. */
 @font-face{font-family:Roboto;src:url('/traiteur-marque/roboto-latin-wght-normal.woff2') format('woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:"Roboto Slab";src:url('/traiteur-marque/roboto-slab-latin-400-normal.woff2') format('woff2');font-weight:400;font-display:swap}

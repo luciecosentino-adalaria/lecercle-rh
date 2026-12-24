@@ -547,7 +547,10 @@ export default function Portal({screen}:{screen:Screen}){
   </fieldset>:null;
   if(f.id==='decor'&&!d?.tasting&&!d?.laboBirthday)return <fieldset key="deco" className="pc-time-pair pc-wide"><legend>Décoration</legend>
    <div className="pc-grid">{field(f)}{receptionPhoto('inspiration-deco-table')}
-    <aside className="pc-note pc-wide" aria-label="À savoir pour la décoration">{receptionWarnings.map(text=><p key={text}>{text}</p>)}</aside>
+    <details className="pc-note pc-wide pc-deco-reminders">
+     <summary>Bougies et déco DIY : à savoir</summary>
+     {receptionWarnings.map(text=><p key={text}>{text}</p>)}
+    </details>
    </div>
   </fieldset>;
 
