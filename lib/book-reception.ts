@@ -6,8 +6,8 @@ export const tableCounts=[
  ['round180TableCount','Nombre de tables rondes Ø 180 cm','Tables rondes Ø 180 cm'],
 ] as const;
 export const receptionWarnings=[
- 'Vous avez prévu des bougies pour réchauffer l’ambiance ? Pensez à les placer dans des soliflores qui retiennent la cire et protègent les nappes. Si de la cire tache une nappe, celle-ci sera facturée 70 € TTC. Merci d’y penser lors de la mise en place !',
- 'Notre équipe peut vous donner un coup de main pour mettre en place les éléments simples de votre décoration. Les créations faites maison étant souvent fragiles, nous ne les installons pas. Pour qu’elles soient manipulées avec le soin qu’elles méritent, pensez à confier leur mise en place à un proche ou à votre décorateur.',
+ 'Les bougies doivent être placées dans des photophores afin de protéger les nappes. Toute nappe tachée de cire sera facturée 70 € TTC.',
+ 'Notre équipe peut vous aider à installer les éléments simples de votre décoration. En raison de leur fragilité, nous n’installons pas les créations faites maison. Nous vous invitons à en confier la mise en place à un proche ou à votre décorateur.',
 ] as const;
 export const receptionPhotoUsages={
  'implantation-salle':'Croquis ou photo de l’implantation de la salle',
