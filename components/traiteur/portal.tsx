@@ -18,6 +18,8 @@ import {backupFormula,backupTemplateKey,type BackupKind} from '../../lib/backup-
 import {cocktailRoadAnswer,roadBrunchAnswer,roadTimelineChoiceOptions,roadTimelineRows,snackRoadAnswer,timelineDetail,timelineFieldIds} from '../../lib/book-timeline';
 import {clientExtraGuests} from '../../lib/client-roadbook-recap';
 import {upcomingDossierCounts} from '../../lib/traiteur-dashboard-counts';
+import DossierAlerts from './dossier-alerts';
+import {dossierAlerts} from '../../lib/dossier-alerts';
 import {dossierHeadingDetails} from '../../lib/dossier-heading';
 import {selectedBillingOptions} from '../../lib/culinary-billing';
 import {extraAnimationPrice,optionPrice} from '../../lib/culinary-option-prices';
@@ -653,6 +655,7 @@ export default function Portal({screen}:{screen:Screen}){
     {note&&<p className="pc-note" role="status">{note}</p>}
     {d&&<>
      <div className="pc-head"><div><h2>{dossierTitle(d)}</h2><p className={screen==='client'?undefined:'pc-note pc-dossier-summary'}>{screen==='client'?<>{df(d.values.date)} · {d.values.place}</>:[df(d.values.date),d.values.place?.trim()||'Lieu à préciser',...dossierHeadingDetails({...d,values:menuValues})].join(' · ')}</p></div>{d.laboBirthday?<span className="pc-status">Atelier anniversaire</span>:<Status status={d.stage} tasting={d.tasting} client={screen==='client'}/>}</div>
+     {screen!=='client'&&<DossierAlerts screen={screen} groups={dossierAlerts({...d,values:menuValues})} tab={tab} onNavigate={nav}/>}
      {screen==='client'&&d.stage==='ready'&&!d.tasting&&(!d.occasion||d.occasion==='Mariage')&&!d.title&&<WeddingCountdown date={d.values.date}/>}
      {screen!=='client'&&<p className="pc-context">{administrator?'Modification autorisée':'Lecture seule'} · {d.leaderLabel??'Leader expérience non attribué'}</p>}
      {administrator&&d.status==='draft'&&!d.laboBirthday&&<details className="pc-rename" key={'rename:'+d.id+':'+(d.displayTitle??'')}><summary>Renommer le dossier</summary>
