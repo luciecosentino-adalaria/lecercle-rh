@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useId,useRef,useState,type FormEvent,type ReactNode} from 'react';
-import {venueFieldVisible,venueSections,zoneFields,type FieldSpec,type VenueValues} from '../../lib/reception-venue-fields';
+import {venueFieldVisible,venueOverviewSections,venueOperationsSections,zoneFields,type FieldSpec,type VenueValues} from '../../lib/reception-venue-fields';
 import {effectiveVenueCode,generalPhotoGroup,newVenue,photoSlots,venueFields,venueMapLinks,venueNameKey,withStandardVenueZones,type ReceptionVenue,type VenueZone} from '../../lib/reception-venues';
 import DossierClientPhoto from './dossier-client-photo';
 
@@ -62,7 +62,7 @@ function EditableFields({specs,values,change}:{specs:FieldSpec[];values:VenueVal
   return <label key={f.key} className={'pc-field'+(f.kind==='note'?' full':'')}>{f.label}
    {f.kind==='choice'?<select value={value} onChange={e=>change(f.key,e.target.value)}><option value="">À préciser…</option>{f.options?.map(option=><option key={option}>{option}</option>)}</select>:
     f.kind==='note'?<textarea value={value} rows={2} maxLength={900} onChange={e=>change(f.key,e.target.value)}/>:
-    <input value={value} type={f.kind==='number'?'number':f.kind==='time'?'time':f.kind==='link'?'url':'text'} min={f.kind==='number'?f.min??0:undefined} max={f.kind==='number'?f.max??99999:undefined} step={f.kind==='number'?1:undefined}
+    <input value={value} type={f.kind==='number'?'number':f.kind==='time'?'time':f.kind==='link'?'url':f.kind==='tel'?'tel':'text'} min={f.kind==='number'?f.min??0:undefined} max={f.kind==='number'?f.max??99999:undefined} step={f.kind==='number'?1:undefined}
      maxLength={f.kind==='link'?2048:f.key==='address'?900:230} placeholder={f.kind==='link'?'Automatique si l’adresse est renseignée':undefined} onChange={e=>change(f.key,e.target.value)}/>}
   </label>;
  })}</div>;
@@ -107,13 +107,18 @@ function CodePanel({venue,dossierId,initial,editable=false,onSaved}:{venue:Recep
 }
 function Details({venue,access}:{venue:ReceptionVenue;access?:ReactNode}){
  const values={...venue.info,address:venue.address};
- const legacy=venueFields.filter(([id])=>id!=='accessCode'&&id!=='address'&&venue[id]);
+ const legacy=venueFields.filter(([id])=>!['accessCode','address','manager'].includes(id)&&venue[id]);
  return <section aria-label="Fiche du lieu">
-  {venueSections.map(({title,fields},index)=><section key={title} className="pc-venue-section">
+  {venueOverviewSections.map(({id,title,fields})=><section key={id} className="pc-venue-section">
    <h4>{title}</h4>
    <ReadingFields specs={fields} values={values}/>
-   {index===0&&<><MapLinks venue={venue}/><Gallery id={venue.id} group={generalPhotoGroup} title="Photos générales" editable={false}/></>}
+   {id==='identity'&&<>
+    {venue.manager&&<dl className="pc-venue-details"><div><dt>Ancienne saisie · propriétaire ou gestionnaire</dt><dd>{venue.manager}</dd></div></dl>}
+    <MapLinks venue={venue}/>
+    <Gallery id={venue.id} group={generalPhotoGroup} title="Photos générales" editable={false}/>
+   </>}
   </section>)}
+  {access}
   <section className="pc-venue-section"><h4>Zones du lieu</h4>
    {venue.zones.length===0&&<p>Aucune zone renseignée.</p>}
    {venue.zones.map(z=><details key={z.id} className="pc-venue-zone"><summary>{z.name}{z.info?.position?' · '+z.info.position:''}</summary>
@@ -121,7 +126,9 @@ function Details({venue,access}:{venue:ReceptionVenue;access?:ReactNode}){
     <Gallery id={venue.id} group={z.id} title="Galerie de la zone" editable={false}/>
    </details>)}
   </section>
-  {access}
+  {venueOperationsSections.map(({id,title,fields})=><section key={id} className="pc-venue-section">
+   <h4>{title}</h4><ReadingFields specs={fields} values={values}/>
+  </section>)}
   {!!legacy.length&&<section className="pc-venue-section"><h4>Informations complémentaires</h4>
    <dl className="pc-venue-details">{legacy.map(([id,label])=><div key={id}><dt>{label}</dt><dd>{venue[id]}</dd></div>)}</dl>
   </section>}
@@ -135,7 +142,7 @@ function VenueEditor({initial,onSave,onBusy,onDirty}:{initial:ReceptionVenue;onS
  useEffect(()=>{onDirty?.(dirty)},[onDirty,dirty]);
  const edit=(patch:Partial<ReceptionVenue>)=>setDraft(d=>({...d,...patch}));
  const zoneEdit=(id:string,fn:(z:VenueZone)=>VenueZone)=>setDraft(d=>({...d,zones:d.zones.map(z=>z.id===id?fn(z):z)}));
- const legacy=venueFields.filter(([id])=>!['address','accessCode'].includes(id));
+ const legacy=venueFields.filter(([id])=>!['address','accessCode','manager'].includes(id));
  async function save(e:FormEvent){
   e.preventDefault();if(busy)return;
   const {id,...fields}=draft;
@@ -151,11 +158,18 @@ function VenueEditor({initial,onSave,onBusy,onDirty}:{initial:ReceptionVenue;onS
  return <form className="pc-venue-editor" onSubmit={save} autoComplete="off">
   <fieldset className="pc-venue-form" disabled={busy}>
    <label className="pc-field">Nom du lieu<input value={draft.name} onChange={e=>edit({name:e.target.value})} readOnly={!!draft.id} required maxLength={160}/></label>
-   {venueSections.map(({title,fields},index)=><section className="pc-venue-section" key={title}>
+   {venueOverviewSections.map(({id,title,fields})=><section className="pc-venue-section" key={id}>
     <h4>{title}</h4>
     <EditableFields specs={fields} values={{...draft.info,address:draft.address}} change={(key,value)=>key==='address'?edit({address:value}):edit({info:{...draft.info,[key]:value}})}/>
-    {index===0&&<><MapLinks venue={draft}/>{saved.id&&<Gallery id={saved.id} group={generalPhotoGroup} title="Photos générales" editable/>}</>}
+    {id==='identity'&&<>
+     {draft.manager&&<label className="pc-field">Ancienne saisie · propriétaire ou gestionnaire<textarea maxLength={900} rows={2} value={draft.manager} onChange={e=>edit({manager:e.target.value})}/></label>}
+     <MapLinks venue={draft}/>
+     {saved.id&&<Gallery id={saved.id} group={generalPhotoGroup} title="Photos générales" editable/>}
+    </>}
    </section>)}
+   <section className="pc-venue-section"><h4>Code d’accès</h4>
+    <label className="pc-field">Code fixe du lieu<input type="password" autoComplete="new-password" maxLength={160} value={draft.accessCode} onChange={e=>edit({accessCode:e.target.value})}/></label>
+   </section>
    <section className="pc-venue-section"><h4>Zones du lieu</h4>
     <p className="pc-note">Pour une zone absente, choisis « Non ». Les photos sont disponibles après le premier enregistrement de la zone.</p>
     {draft.zones.map((z,i)=><details key={z.id} className="pc-venue-zone" open={i>=8&&!z.name?true:undefined}>
@@ -167,8 +181,12 @@ function VenueEditor({initial,onSave,onBusy,onDirty}:{initial:ReceptionVenue;onS
     </details>)}
     <button type="button" disabled={draft.zones.length>=23} onClick={()=>edit({zones:[...draft.zones,{id:crypto.randomUUID(),name:''}]})}>Ajouter une zone</button>
    </section>
-   <section className="pc-venue-section"><h4>Accès et informations complémentaires</h4>
-    <div className="pc-grid"><label className="pc-field">Code fixe du lieu<input type="password" autoComplete="new-password" maxLength={160} value={draft.accessCode} onChange={e=>edit({accessCode:e.target.value})}/></label>
+   {venueOperationsSections.map(({id,title,fields})=><section className="pc-venue-section" key={id}>
+    <h4>{title}</h4>
+    <EditableFields specs={fields} values={draft.info??{}} change={(key,value)=>edit({info:{...draft.info,[key]:value}})}/>
+   </section>)}
+   <section className="pc-venue-section"><h4>Informations complémentaires</h4>
+    <div className="pc-grid">
      {legacy.filter(([key])=>key==='technical'||key==='waste'||draft[key]).map(([key,label])=><label key={key} className="pc-field">{label}<textarea maxLength={900} rows={2} value={draft[key]} onChange={e=>edit({[key]:e.target.value})}/></label>)}
     </div>
    </section>
