@@ -44,7 +44,7 @@ async function errorMessage(res:Response){
  return payload.error??'La photo est temporairement indisponible.';
 }
 
-export default function DossierClientPhoto({dossierId,source,clientToken,initiallyOpen=false,title='Photo des clients',description='Réservée au responsable du dossier. Elle n’apparaît ni côté client ni dans les PDF.',editable=true}:{dossierId?:string;source?:string;clientToken?:string;initiallyOpen?:boolean;title?:string;description?:string;editable?:boolean}){
+export default function DossierClientPhoto({dossierId,source,clientToken,initiallyOpen=false,title='Photo des clients',description='Réservée au responsable du dossier. Elle n’apparaît ni côté client ni dans les PDF.',editable=true,onChange}:{dossierId?:string;source?:string;clientToken?:string;initiallyOpen?:boolean;title?:string;description?:string;editable?:boolean;onChange?:()=>void}){
  const endpoint=source??('/api/traiteur/photo?dossier='+encodeURIComponent(dossierId??''));
  const [open,setOpen]=useState(initiallyOpen),[attempt,setAttempt]=useState(0),[asset,setAsset]=useState<Asset|null>(null);
  const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[fault,setFault]=useState(''),[notice,setNotice]=useState('');
@@ -86,7 +86,7 @@ export default function DossierClientPhoto({dossierId,source,clientToken,initial
     if(res.status===412)setAttempt(x=>x+1);
     throw Error(await errorMessage(res));
    }
-   setNotice(file?'Photo enregistrée.':'Photo retirée.');setAttempt(x=>x+1);
+   setNotice(file?'Photo enregistrée.':'Photo retirée.');setAttempt(x=>x+1);onChange?.();
   }catch(error){if(!controller.signal.aborted)setFault(error instanceof Error?error.message:'Impossible de modifier la photo.')}
   finally{if(!controller.signal.aborted){mutation.current=null;setBusy(false)}}
  }

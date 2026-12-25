@@ -28,6 +28,7 @@ export async function ensureVenues(){
  await env.DB.batch([
   env.DB.prepare('CREATE TABLE IF NOT EXISTS reception_venues (id TEXT PRIMARY KEY NOT NULL, name_key TEXT NOT NULL UNIQUE, name TEXT NOT NULL, revision INTEGER NOT NULL, details TEXT NOT NULL CHECK (json_valid(details)))'),
   env.DB.prepare('CREATE TABLE IF NOT EXISTS reception_venue_dossiers (dossier_id TEXT PRIMARY KEY NOT NULL, venue_id TEXT NOT NULL REFERENCES reception_venues(id) ON DELETE CASCADE)'),
+  env.DB.prepare('CREATE TABLE IF NOT EXISTS reception_event_codes (dossier_id TEXT NOT NULL, venue_id TEXT NOT NULL REFERENCES reception_venues(id) ON DELETE CASCADE, version TEXT NOT NULL, code TEXT, PRIMARY KEY (dossier_id,venue_id))'),
   env.DB.prepare('CREATE TABLE IF NOT EXISTS reception_venue_photos (venue_id TEXT NOT NULL REFERENCES reception_venues(id) ON DELETE CASCADE, zone_id TEXT NOT NULL, version TEXT NOT NULL, mime TEXT, bytes BLOB, PRIMARY KEY (venue_id,zone_id))'),
  ]);
 }
@@ -49,9 +50,18 @@ export async function dossierVenueAccess(id:string,auth:Awaited<ReturnType<typeo
  const {user,admin}=auth;
  const manager=managesDossier({staff:true,admin:hasRole(user,'Responsable'),siteAdmin:admin,leader:hasRole(user,'Leader expérience'),label:user.displayName,key:user.id},dossier);
  if(mustManage&&!manager)throw new VenueHttpError('Seul le responsable du dossier peut y associer un lieu.',403);
- return {dossier,revision:row.revision};
+ return {dossier,revision:row.revision,manager};
 }
 export function linkedDossierVenue(id:string){
  return env.DB.prepare('SELECT v.id,v.name,v.revision,v.details FROM reception_venue_dossiers a JOIN reception_venues v ON v.id=a.venue_id WHERE a.dossier_id=?')
   .bind(id).first<VenueRow>();
+}
+
+export async function activeDossierVenue(id:string,place:string){
+ const linked=await linkedDossierVenue(id);
+ return {linked,row:linked??(place?await venueForPlace(place):null)};
+}
+export async function eventVenueCode(id:string,venue:string){
+ return env.DB.prepare('SELECT version,code FROM reception_event_codes WHERE dossier_id=? AND venue_id=?')
+  .bind(id,venue).first<{version:string;code:string|null}>();
 }
