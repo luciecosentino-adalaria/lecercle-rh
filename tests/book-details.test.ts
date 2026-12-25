@@ -218,3 +218,22 @@ test('Les champs du Book suivent le déroulé et les sélections courantes',()=>
  assert.ok(!on.some(row=>row.id==='stationTime3'));
  assert.equal(new Set(on.flatMap(row=>row.fields)).size,on.flatMap(row=>row.fields).length);
 });
+
+test('Le bar à goûter du menu partage le choix du Roadbook et conserve les saisies à la désactivation',()=>{
+ const s=fixture();
+ assert.throws(()=>act(s,{type:'edit',fields:{snackBarNotes:'Mini brioches'}},client),/Activez d’abord/);
+ const enabled=act(s,{type:'edit',fields:{snackBarScheduled:'Oui',snackBarNotes:'Mini brioches'}},client);
+ const timed=act(enabled,{type:'edit',fields:{snackBarTime:'17:45',snackBarPlace:'Salon'}},lead);
+ const initial=timed.catering![0];
+ const food=(d:typeof initial)=>buildClientInterview(d).sections.find(x=>x.title==='Boissons et restauration')!.rows;
+ assert.ok(food(initial).some(x=>x.id==='snackBarNotes'&&x.value==='Mini brioches'));
+ assert.ok(roadTimelineRows(initial.values,{wedding:true,starter:true}).find(row=>row.id==='snackBarTime')?.fields.includes('snackBarPlace'));
+ const disabled=act(timed,{type:'edit',fields:{snackBarScheduled:'Non'}},client).catering![0];
+ assert.ok(food(disabled).every(x=>!x.id?.startsWith('snackBar')));
+ assert.equal(disabled.values.snackBarNotes,'Mini brioches');
+ assert.equal(disabled.values.snackBarTime,'17:45');
+ assert.ok(!clientTimeline(disabled.values,{wedding:true,starter:true}).some(x=>x.id==='snackBarTime'));
+ const legacy={...initial,values:{date:'2027-07-12',snackBarTime:'18:00',snackBarNotes:'Brioches'}};
+ assert.equal(food(legacy).find(x=>x.id==='snackBarScheduled')?.value,'Oui');
+ assert.equal(food(legacy).find(x=>x.id==='snackBarNotes')?.value,'Brioches');
+});

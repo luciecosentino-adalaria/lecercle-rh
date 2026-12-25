@@ -1,12 +1,12 @@
-import {activeServiceValues,serviceFields} from './event-menu.ts';
+import {activeServiceValues,serviceFields,snackBarAnswer} from './event-menu.ts';
 import {culinary} from './portal-fields.ts';
 import {chouxText} from './book-details.ts';
 import {backupTemplateKey} from './backup-template-key';
 export type CulinaryWidget = {name:string;label:string;page:number};
 const fold=(s:string)=>s.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-const names:Record<string,string>=Object.fromEntries(culinary.filter(f=>f.id!=='formula').map(f=>[f.id,f.label]));
+const names:Record<string,string>={...Object.fromEntries(culinary.filter(f=>f.id!=='formula').map(f=>[f.id,f.label])),snackBarScheduled:'Bar à goûter'};
 export function culinaryBackupFields(values:Record<string,string>,formula:string,widgets:CulinaryWidget[]=[]):Record<string,string|boolean>{
- values=activeServiceValues({...values,chouxFlavours:chouxText(values).replaceAll('\n',', ')});
+ values=activeServiceValues({...values,chouxFlavours:chouxText(values).replaceAll('\n',', '),snackBarScheduled:snackBarAnswer(values)==='Oui'?'Oui':'Non'});
  const key=backupTemplateKey('culinary',formula),out:Record<string,string|boolean>={},notes=new Map<number,string[]>(),used=new Set<string>();
  const sig=['osmose','symbiose','fusion'].includes(key)||key.startsWith('brasero-');
  const veg=['flora','gaia','eden'].includes(key);
@@ -30,7 +30,7 @@ export function culinaryBackupFields(values:Record<string,string>,formula:string
  else if(key==='welcome-party'){include('station',2);include('soft',3);}
  else if(['brunch-banquet','brunch-banquet-party','brunch-party','plateau-grazing'].includes(key)){include('brunch',2);if(key==='brunch-party'||key==='brunch-banquet-party')include('station',key==='brunch-party'?2:3);const beverages=key==='brunch-banquet-party'?4:3;include('soft',beverages);include('wine',beverages);}
  else if(key==='infini')for(const x of ['wine','soft','bites','station','starter','main','sides','cheese','dessert','brunch'])include(x,2,{from:0,to:0});
- const extra=serviceFields.filter(id=>names[id]&&values[id]?.trim()&&!used.has(id)).map(id=>names[id]+': '+values[id].trim());
+ const extra=serviceFields.filter(id=>(id!=='snackBarScheduled'||snackBarAnswer(values)==='Oui')&&names[id]&&values[id]?.trim()&&!used.has(id)).map(id=>names[id]+': '+values[id].trim());
  for(const [page,list] of notes)out['notes_'+page]=list.join('\n');
  if(extra.length)out.ajustements=extra.join('\n');
  return out;

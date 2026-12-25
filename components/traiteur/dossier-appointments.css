@@ -1,0 +1,11 @@
+.pc-gestion-navigation{align-items:center;margin-top:12px}
+.pc-gestion-navigation b{text-transform:capitalize;min-width:9ch;text-align:center}
+.pc-gestion-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0}
+.pc-gestion-weekday{text-align:center;font-size:.78rem}
+.pc-gestion-calendar button.pc-gestion-day{border-radius:6px;min-width:0;min-height:58px;padding:4px;display:grid;gap:2px;align-content:start;text-align:center}
+.pc-gestion-day small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.68rem}
+.pc-gestion-day[aria-current="date"] b{text-decoration:underline}
+.pc-gestion-calendar .pc-gestion-day[aria-pressed="true"]{outline:2px solid #8a653d;outline-offset:1px}
+.pc-gestion-rdv{color:#215344}
+.pc-gestion-payment{color:#794b22}
+@media(max-width:480px){.pc-gestion-calendar{gap:2px}.pc-gestion-calendar button.pc-gestion-day{padding:1px;min-height:50px}.pc-gestion-day small{font-size:.57rem}}

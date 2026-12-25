@@ -1,4 +1,4 @@
-import {activeServiceValues,serviceSections} from '../../lib/event-menu';
+import {activeServiceValues,serviceSections,snackBarAnswer} from '../../lib/event-menu';
 import {chouxText} from '../../lib/book-details';
 import {clientExtraGuests,clientTimeline} from '../../lib/client-roadbook-recap';
 import {receptionRowFields} from '../../lib/book-reception';
@@ -26,7 +26,8 @@ export default function ClientRecap({values,names,wedding,starter,referenceTotal
   </section>
   <section><h3><span>03</span> Boissons et restauration</h3>{serviceSections.map(stage=>{
    const recorded=activeServiceValues({...values,chouxFlavours:chouxText(values).replaceAll('\n', ', ')},tasting);
-   const keys=[...stage.ids].filter(k=>k!=='distinctSpecialMealCount'&&recorded[k]?.trim());
+   if(!tasting&&snackBarAnswer(values)==='Oui')recorded.snackBarScheduled='Oui';
+   const keys=[...stage.ids].filter(k=>k==='snackBarScheduled'?!tasting&&recorded[k]==='Oui':k!=='distinctSpecialMealCount'&&recorded[k]?.trim());
    return keys.length?<div key={stage.title}><h4>{stage.title}</h4><Rows values={recorded} keys={keys}/></div>:null;
   })}</section>
  </div>;
