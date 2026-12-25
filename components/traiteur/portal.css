@@ -264,3 +264,5 @@
 .pc .pc-venue-combo li{cursor:pointer;padding:.5rem .7rem;border-radius:4px;overflow-wrap:anywhere}
 .pc .pc-venue-combo li:hover,.pc .pc-venue-combo li[data-active=true]{background:#f8ecd0}
 .pc .pc-venue-combo li[aria-selected=true]{font-weight:700}
+
+.pc-dossier-alerts{border:1px solid #d5ab70;border-radius:8px;background:#fff7e8;color:#644315;padding:10px 14px;margin:9px 0 14px}.pc-dossier-alerts h3{margin:0 0 5px;font-size:1rem}.pc-dossier-alerts ul{margin:0;padding-inline-start:1.15em}.pc-dossier-alerts li+li{margin-block-start:5px}.pc-dossier-alerts .pc-inline{display:inline-block;margin-inline-start:.55em;font-weight:600;white-space:normal}
