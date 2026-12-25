@@ -43,6 +43,7 @@ export const culinary:Field[]=[
  {id:'formula',label:'Formule du devis',kind:'menu'},
  serviceField('dietInterview','Avez-vous des invités avec des régimes alimentaires particuliers ?'),
  serviceField('nightInterview','Prévoir un bar de nuit ?'),serviceField('brunchInterview','Prévoir un brunch ?'),
+ serviceField('snackBarNotes','À servir au bar à goûter','long'),
  {id:'bites',label:'Pièces cocktail',kind:'checklist'},
  menuSelectionField('station'),{id:'starter',label:'Entrée',kind:'text'},
  serviceField('starterOptionEnabled','Entrée optionnelle','checkbox'),menuSelectionField('optionalStarter'),

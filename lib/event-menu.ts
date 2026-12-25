@@ -23,6 +23,7 @@ export const serviceChoiceOptions:Partial<Record<string,readonly string[]>>={
 export const serviceSections=[
  {title:'Formule du devis',ids:['formula','dietInterview','customTitle','customDetails']},
  {title:'Welcomer · accueil',ids:['welcomeFountains','welcomeLemonadeStyle','welcomeTeaFlavour','welcomeOther']},
+ {title:'Bar à goûter',ids:['snackBarScheduled','snackBarNotes']},
  {title:'Cocktail',ids:['cocktailAdultCount','bites','extraBitesEnabled','extraBites','doubledBitesEnabled','doubledBites','station','cocktailWine','wineColours','cocktailWineProvided','cocktailWineNotes','soft','wine','extraFountains','champenoiseFlavour','cocktailLemonadeStyle','drinkOptions','cocktailSoftChoices','cocktailJuiceFlavours','cocktailSoftOther','cocktailBarNotes','cocktailAlcoholNotes','beerBarNotes','beerTapNotes','cocktailChampagne','cocktailChampagneOther','cocktailChampagneTower']},
  {title:'Repas',ids:['amuseOptionEnabled','optionalAmuse','starter','starterOptionEnabled','optionalStarter','main','sides','childMenus','childMenuCount','childMenuDetails','dinnerWine','dinnerWineSupplier','dinnerWineColours','dinnerWineNotes','dinnerWater','dinnerWaterSupplier']},
  {title:'Fromage',ids:['cheese','cheeseWine']},
@@ -37,6 +38,7 @@ export const serviceFields=serviceSections.flatMap(s=>[...s.ids]);
 export const dietDetailIds=['vegetarianMenuCount','veganMenuCount','halalMenuCount','kosherMenuCount','allergyGuestCount','distinctSpecialMealCount','veganCheese','veganCheeseCount','diet'] as const;
 export const serviceDependencies:Record<string,string[]>={
  ...Object.fromEntries(dietDetailIds.map(field=>[field,['dietInterview']])),
+ snackBarNotes:['snackBarScheduled'],
 
  welcomeTeaFlavour:['welcomeFountains'],welcomeLemonadeStyle:['welcomeFountains'],cocktailLemonadeStyle:['soft','extraFountains'],champenoiseFlavour:['extraFountains'],extraBites:['extraBitesEnabled'],
  doubledBites:['doubledBitesEnabled','extraBitesEnabled','extraBites','bites'],
@@ -78,10 +80,12 @@ export function nightBarSelected(v:Record<string,string>){return v.nightIntervie
 const answer=(value:string|undefined,legacy:boolean)=>value==='Oui'||value==='Non'?value:legacy?'Oui':'';
 export const dietInterviewAnswer=(v:Record<string,string>,internalDetails=false)=>answer(v.dietInterview,internalDetails||dietDetailIds.some(key=>key==='diet'?!!v.diet?.trim():key==='veganCheese'?v.veganCheese==='Oui':Number(v[key])>0));
 export const nightInterviewAnswer=(v:Record<string,string>)=>answer(v.nightInterview,nightBarSelected(v)||v.snackEnabled==='Oui');
+export const snackBarAnswer=(v:Record<string,string>)=>answer(v.snackBarScheduled,['snackBarTime','snackBarTimeEnd','snackBarPlace'].some(k=>!!v[k]?.trim()));
 export const brunchInterviewAnswer=(v:Record<string,string>)=>answer(v.brunchInterview,!!(v.brunchType?.trim()||v.brunch?.trim()));
 export function serviceFieldVisible(field:string,v:Record<string,string>,tasting=false,fallbackFormula?:string){
  if((dietDetailIds as readonly string[]).includes(field)&&v.dietInterview==='Non')return false;
  switch(field){
+  case 'snackBarNotes':return !tasting&&snackBarAnswer(v)==='Oui';
   case 'cocktailSoftChoices':return hasCocktailSofts(v);
   case 'cocktailJuiceFlavours':return hasCocktailSofts(v)&&chopLines(v.cocktailSoftChoices).includes('Jus de fruits');
   case 'cocktailSoftOther':return hasCocktailSofts(v)&&chopLines(v.cocktailSoftChoices).includes('Autres');

@@ -88,7 +88,7 @@ export default function Portal({screen}:{screen:Screen}){
  const brunchAnswer=roadBrunchAnswer(menuValues);
  const includesStarter=!!d&&!d.tasting&&(starterInFormula(menuValues,d.planningSource?.formula)||(screen==='client'&&!Object.hasOwn(changed,'formula')&&!!d.starterInFormula));
  const courseVisible=(key:string)=>key==='brunchType'?!d?.tasting&&!isBrunchFormula(menuValues.formula||''):key==='station'&&isBrunchFormula(menuValues.formula||'')?!!menuValues.station:key==='starter'?(includesStarter||!!menuValues.starter||!!d?.custom):key==='starterOptionEnabled'?(!d?.tasting&&!includesStarter):key==='optionalStarter'?(!includesStarter):key==='amuseOptionEnabled'?!d?.tasting:true;
- const mealFields=culinary.filter(f=>!['childMenuCount','childMenuDetails','welcomeLemonadeStyle','cocktailLemonadeStyle','dinnerWater','dinnerWaterSupplier'].includes(f.id)&&(f.id!=='distinctSpecialMealCount'||screen!=='client')&&!(screen!=='client'&&['vegetarianMenuCount','veganMenuCount'].includes(f.id))&&(!d?.tasting||f.id!=='formula')&&courseVisible(f.id)&&serviceFieldVisible(f.id,menuValues,!!d?.tasting)&&(f.id!=='chouxFlavours'||isChouxDessert(menuValues.dessert||'')));
+ const mealFields=[...culinary,...roadFields.filter(f=>f.id==='snackBarScheduled'&&!d?.tasting)].filter(f=>!['childMenuCount','childMenuDetails','welcomeLemonadeStyle','cocktailLemonadeStyle','dinnerWater','dinnerWaterSupplier'].includes(f.id)&&(f.id!=='distinctSpecialMealCount'||screen!=='client')&&!(screen!=='client'&&['vegetarianMenuCount','veganMenuCount'].includes(f.id))&&(!d?.tasting||f.id!=='formula')&&courseVisible(f.id)&&serviceFieldVisible(f.id,menuValues,!!d?.tasting)&&(f.id!=='chouxFlavours'||isChouxDessert(menuValues.dessert||'')));
  const showStarterTime=!!d&&!d.tasting&&(screen==='client'&&d.starterIncluded||starterPlanned(menuValues,d.planningSource?.formula));
  const culinaryAttendance=serviceAttendance(menuValues,d?.guestSource?.total);
  const roadExtras=screen!=='client'&&d&&!d.tasting&&!d.laboBirthday?clientExtraGuests(menuValues,d.guestSource?.total):[];
@@ -394,6 +394,13 @@ export default function Portal({screen}:{screen:Screen}){
    <small>Total automatique des régimes saisis dans « Régime alimentaire ».</small>
   </div>;
   if(f.id==='dessertByCouple'&&!administrator)return current==='Oui'?<p key={f.id} className="pc-wide">{f.label}</p>:null;
+  if(f.id==='snackBarScheduled'&&tab==='culinary')return <div key={f.id} className="pc-field full">
+   <label className="pc-confirm-contract"><input type="checkbox" checked={snackRoadAnswer(menuValues)==='Oui'} disabled={inactive} onChange={e=>{
+    set(f.id,e.target.checked?'Oui':'Non');queueRoadbook([f.id]);
+   }}/> <span>Prévoir un bar à goûter</span>{locked&&<span className="pc-lock">Verrouillé</span>}</label>
+   {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
+   {screen==='client'&&locked&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>setProposal(proposal===f.id?null:f.id)}>Proposer une modification</button>}
+  </div>;
   if(f.kind==='choice'){
    const choices=roadTimelineChoiceOptions[f.id]??serviceChoiceOptions[f.id]??[];
    const selected=f.id==='snackBarScheduled'?snackRoadAnswer(menuValues):f.id==='cocktailTwoSteps'?cocktailRoadAnswer(menuValues):current;

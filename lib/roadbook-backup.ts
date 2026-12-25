@@ -114,4 +114,4 @@ export function renderRoadbookBackup(d:DossierSnapshot,{at,local=false}:{at:Date
  return new TextEncoder().encode(pdf).buffer as ArrayBuffer;
 }
 
-const menu=new Set(['customTitle','customDetails','formula','bites','wine','soft','station','starter','main','sides','cheese','dessert','chouxFlavours','brunch','portions','diet']);
+const menu=new Set(['customTitle','customDetails','snackBarNotes','formula','bites','wine','soft','station','starter','main','sides','cheese','dessert','chouxFlavours','brunch','portions','diet']);
