@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {formatPaymentEuros,paymentMonthlyForecast,paymentOverviewCells,paymentSteps,paymentQuoteLocks,paymentWarningDays,parseQuoteCents,validPaymentDate,type PaymentState} from '../../lib/dossier-payments';
+import {expectedPaymentsIcs,outstandingPayments} from '../../lib/payment-expected-calendar';
 type Cell=ReturnType<typeof paymentOverviewCells>[number];
 type Row={id:string;version:number;title:string;eventDate:string;signed:boolean;quoteCents?:number;finalQuoteCents?:number;quoteLocked:boolean;cells:Cell[]};
 type Snapshot={today:string;rows:Row[]};
@@ -25,16 +26,46 @@ function MonthlyForecast({rows}:{rows:Row[]}){
   {unsigned>0&&<p>Dossiers non signés, hors prévision : <strong>{unsigned}</strong>.</p>}
  </section>;
 }
+function OutstandingPayments({rows,today,disabled,onOpen}:{rows:Row[];today:string;disabled:boolean;onOpen:(id:string)=>void}){
+ const {dated,undated,missingQuotes,datedCents,undatedCents}=outstandingPayments(rows);
+ function download(){
+  const url=URL.createObjectURL(new Blob([expectedPaymentsIcs(dated)],{type:'text/calendar;charset=utf-8'}));
+  const link=document.createElement('a');
+  link.href=url;link.download='paiements-attendus-'+today+'.ics';
+  document.body.appendChild(link);link.click();link.remove();
+  window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }
+ return <section aria-label="Paiements attendus">
+  <h3>Paiements attendus</h3>
+  <p>Échéances non marquées reçues des dossiers signés, toutes prestations confondues.</p>
+  <p><strong>{formatPaymentEuros(datedCents+undatedCents)}</strong> à encaisser pour {dated.length+undated.length} échéances renseignées en montant.</p>
+  <div className="pc-payment-views"><button type="button" disabled={!dated.length} onClick={download}>Télécharger les échéances iCal (.ics)</button></div>
+  <p>À importer dans un agenda privé. Seules les échéances datées sont exportées, sans noms ni montants. Le fichier ne se synchronise pas : pour un nouvel export, remplace le calendrier d’import.</p>
+  {dated.length>0?<div className="pc-payment-scroll pc-payment-monthly" tabIndex={0} role="region" aria-label="Échéances attendues par date">
+   <table><thead><tr><th scope="col">Échéance</th><th scope="col">Prestation</th><th scope="col">Paiement</th><th scope="col">Montant TTC</th></tr></thead>
+    <tbody>{dated.map(row=><tr key={row.dossierId+':'+row.id}><td><time dateTime={row.date}>{format(row.date)}</time>{row.date<today&&<small>En retard</small>}</td><th scope="row"><button type="button" className="pc-inline" disabled={disabled} onClick={()=>onOpen(row.dossierId)}>{row.title}</button></th><td>{row.label}</td><td>{formatPaymentEuros(row.amountCents)}</td></tr>)}</tbody>
+    <tfoot><tr><th scope="row" colSpan={3}>Reste à encaisser, avec échéance datée</th><td><strong>{formatPaymentEuros(datedCents)}</strong></td></tr></tfoot>
+   </table>
+  </div>:<p>Aucun paiement attendu avec une date à exporter.</p>}
+  {undated.length>0&&<div className="pc-payment-scroll pc-payment-monthly" tabIndex={0} role="region" aria-label="Paiements attendus sans date confirmée">
+   <table><caption>Dates à vérifier, non exportées ({formatPaymentEuros(undatedCents)})</caption><thead><tr><th scope="col">Prestation</th><th scope="col">Paiement</th><th scope="col">Montant TTC</th></tr></thead>
+    <tbody>{undated.map(row=><tr key={row.dossierId+':'+row.id}><th scope="row"><button type="button" className="pc-inline" disabled={disabled} onClick={()=>onOpen(row.dossierId)}>{row.title}</button></th><td>{row.label}</td><td>{formatPaymentEuros(row.amountCents)}</td></tr>)}</tbody>
+   </table>
+  </div>}
+  {missingQuotes>0&&<p>Dossiers signés sans montant de devis : <strong>{missingQuotes}</strong>. Ils ne sont pas inclus dans les sommes.</p>}
+ </section>;
+}
 export default function PaymentsOverview({disabled,onOpen,refreshKey}:{disabled:boolean;refreshKey?:number;onOpen:(id:string)=>void}){
  const [open,setOpen]=useState(false),[reload,setReload]=useState(0),[data,setData]=useState<Snapshot>(),[error,setError]=useState('');
  const [saving,setSaving]=useState(false),[writeError,setWriteError]=useState(''),[note,setNote]=useState('');
- const [view,setView]=useState<'installments'|'monthly'>('installments');
+ const [view,setView]=useState<'installments'|'monthly'|'outstanding'>('installments');
  const [editing,setEditing]=useState<{id:string;value:string}|null>(null),[amountError,setAmountError]=useState('');
  const inFlight=useRef(false);
  const [query,setQuery]=useState(''),[filter,setFilter]=useState('tous');
  useEffect(()=>{
-  if(new URLSearchParams(location.search).get('paiements')==='mensuel'){
-   setOpen(true);setView('monthly');
+  const requested=new URLSearchParams(location.search).get('paiements');
+  if(requested==='mensuel'||requested==='attendus'){
+   setOpen(true);setView(requested==='mensuel'?'monthly':'outstanding');
   }
  },[]);
  useEffect(()=>{
@@ -92,6 +123,7 @@ export default function PaymentsOverview({disabled,onOpen,refreshKey}:{disabled:
   <div id="pc-payments-table" hidden={!open}>
    <div className="pc-payment-views" aria-label="Vues des paiements">
     <button type="button" aria-pressed={view==='installments'} disabled={saving} onClick={()=>setView('installments')}>Par prestation</button>
+    <button type="button" aria-pressed={view==='outstanding'} disabled={saving} onClick={()=>setView('outstanding')}>Paiements attendus · iCal</button>
     <button type="button" aria-pressed={view==='monthly'} disabled={saving} onClick={()=>setView('monthly')}>Encaissements mensuels</button>
     <button type="button" disabled={saving||(!data&&!error)} onClick={()=>{setData(undefined);setReload(n=>n+1)}}>Actualiser</button>
    </div>
@@ -99,6 +131,7 @@ export default function PaymentsOverview({disabled,onOpen,refreshKey}:{disabled:
    {writeError&&<p role="alert">{writeError}</p>}
    {error&&<p role="alert">{error}</p>}
    {!error&&!data&&open&&<p role="status">Chargement des échéances…</p>}
+   {data&&view==='outstanding'&&<OutstandingPayments rows={data.rows} today={data.today} disabled={disabled} onOpen={onOpen}/>}
    {data&&view==='monthly'&&<MonthlyForecast rows={data.rows}/>}
    {data&&view==='installments'&&<>
     <p>Vert : reçu ou dans les temps · Orange : échéance dans les {paymentWarningDays} jours · Rouge : en retard · Gris : à vérifier.</p>
