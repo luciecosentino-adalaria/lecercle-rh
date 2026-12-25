@@ -1,5 +1,5 @@
 import {bookHours} from './book-details.ts';
-import {brunchInterviewAnswer} from './event-menu.ts';
+import {brunchInterviewAnswer,snackBarAnswer} from './event-menu.ts';
 
 type Values=Record<string,string>;
 type Stage={id:string;title:string;fields:readonly string[];detail?:string;wedding?:boolean};
@@ -39,7 +39,7 @@ export function roadBrunchAnswer(v:Values){
 }
 const answer=(v:Values,key:string,keys:string[])=>v[key]==='Non'?'Non':v[key]==='Oui'||has(v,keys)?'Oui':'';
 export const cocktailRoadAnswer=(v:Values)=>answer(v,'cocktailTwoSteps',['cocktailDrinks','cocktailDrinksEnd','cocktailDrinksPlace']);
-export const snackRoadAnswer=(v:Values)=>answer(v,'snackBarScheduled',['snackBarTime','snackBarTimeEnd','snackBarPlace']);
+export const snackRoadAnswer=snackBarAnswer;
 export function animationLimit(formula:string|undefined){
  const f=(formula||'').trim().toLowerCase();
  return f==='osmose'?1:f==='symbiose'?2:f==='infini'?3:1;

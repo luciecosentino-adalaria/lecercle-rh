@@ -16,7 +16,7 @@ const validDate=(x:string)=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.
 const fmt=(x:string)=>validDate(x)?x.split('-').reverse().join('/'):x;
 // The new planning controls are operational, not additional terms of the devis.
 const existingContractTimingFields=new Set(['mairie','mairiePlace','mairieEnd','ceremony','ceremonyEnd','ceremonyPlace','secularOnSite','photo','photoEnd','photographer','photoLocation','photosOnSite','welcome','welcomeEnd','welcomePlace','cocktail','cocktailEnd','cocktailPlace','stationTime','stationTimeEnd','dinner','dinnerEnd','dinnerPlace','starterTime','starterTimeEnd','mainTime','mainTimeEnd','cheeseTime','cheeseTimeEnd','cakeTime','cakeTimeEnd','dance','danceEnd','night','nightEnd','brunchTime','brunchTimeEnd','brunchInterview']);
-const notForTerms=new Set(['planner','access',...receptionRowFields,...timelineFieldIds.filter(key=>!existingContractTimingFields.has(key)),'tastingDate','planB','external','council','diet','notes','portions']);
+const notForTerms=new Set(['planner','access',...receptionRowFields,...timelineFieldIds.filter(key=>!existingContractTimingFields.has(key)),'tastingDate','snackBarNotes','planB','external','council','diet','notes','portions']);
 const euro=(raw:string)=>{const s=raw.replace(/[\u0020\u00a0\u202f]/g,'').replace(',','.'); if(!/^\d{1,8}(?:\.\d{1,2})?$/.test(s)||!(Number(s)>0))throw Error('Indique le montant TTC exact du devis.');return Number(s).toFixed(2).replace('.',',');};
 export function createContract(values:Record<string,string>,input:unknown,actor:string,serial:number):Contract{
  if(!input||typeof input!=='object'||(input as ContractInput).confirmed!==true)throw Error('Confirme que les éléments correspondent au devis approuvé.');

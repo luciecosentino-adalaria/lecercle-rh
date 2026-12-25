@@ -1,4 +1,4 @@
-import {activeServiceValues,serviceFields} from './event-menu.ts';
+import {activeServiceValues,serviceFields,snackBarAnswer} from './event-menu.ts';
 import {chouxText} from './book-details.ts';
 import {PDFDocument,StandardFonts,rgb,type PDFFont} from 'pdf-lib';
 import {clientInterviewLogo} from './client-interview-brand';
@@ -29,6 +29,8 @@ export function buildClientInterview(d:Snapshot):ClientInterview{
  const extra=clientExtraGuests(v,d.guestSource?.total);
  const extraIds=new Set(extra.map(x=>x.id));
  const rows=(keys:readonly string[]):Row[]=>keys.filter(k=>v[k]).map(k=>({id:k,label:labels.get(k)??k,value:k==='tablewareChoices'?v[k].replaceAll('\n',', '):k==='tastingDate'?dateText(v[k]):v[k]}));
+ const selectedSnackBar=!d.tasting&&d.occasion!=='Dégustation'&&snackBarAnswer(v)==='Oui';
+ if(selectedSnackBar)v.snackBarScheduled='Oui';
  const receptionRows=rows(reception.filter(k=>!extraIds.has(k)));
  if(!['adults','children','providers','part3'].some(k=>v[k])&&Number.isInteger(d.guestSource?.total)&&d.guestSource!.total!>0)receptionRows.unshift({label:'Nombre de convives prévu',value:String(d.guestSource!.total)});
  const timeline=clientTimeline(v,{wedding,starter:!!d.starterIncluded||starterPlanned(v,d.planningSource?.formula),formula:!v.formula||v.formula==='À définir'?d.planningSource?.formula:v.formula});
@@ -39,7 +41,7 @@ export function buildClientInterview(d:Snapshot):ClientInterview{
   sections:[
    {title:'Votre réception',rows:receptionRows},
    {title:'Le déroulé de la journée',rows:[...timeline.map(s=>({label:s.label,value:[s.hours,s.place].filter(Boolean).join(' · '),when:s.hours??'',place:s.place??''})),...rows(['photographer','tastingDate','notes'])]},
-   {title:'Boissons et restauration',rows:rows(food.filter(k=>k!=='formula'||v.formula!=='Sur mesure'||!v.customTitle))},
+   {title:'Boissons et restauration',rows:rows(food.filter(k=>k==='snackBarScheduled'?selectedSnackBar:k!=='formula'||v.formula!=='Sur mesure'||!v.customTitle))},
   ],
  };
 }
