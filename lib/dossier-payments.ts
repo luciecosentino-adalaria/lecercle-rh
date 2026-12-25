@@ -5,7 +5,20 @@ export const dateParis=(now=new Date())=>new Intl.DateTimeFormat('sv-SE',{timeZo
 export function validPaymentDate(x:unknown):x is string{
  return typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x&&x>='2000-01-01'&&x<='2199-12-31';
 }
+// The current linked event controls its schedule. Never fall back to the
+// imported calendar snapshot, which can retain a previous date after a move.
+export function paymentEventDate(
+ events:ReadonlyArray<{id:string;date?:string}>,
+ dossier:{eventId?:string;linkedEventId?:string;values:{date?:string}},
+){
+ const {eventId,linkedEventId}=dossier;
+ const confirmedEvent=eventId?events.find(e=>e.id===eventId):undefined;
+ const linkedEvent=linkedEventId?events.find(e=>e.id===linkedEventId):undefined;
+ const date=eventId||linkedEventId?(confirmedEvent??linkedEvent)?.date:dossier.values.date;
+ return validPaymentDate(date)?date:'';
+}
 function beforeDate(date:string,days:number){
+ // Date-only inputs and UTC arithmetic count calendar days across DST.
  const d=new Date(date);d.setUTCDate(d.getUTCDate()-days);return d.toISOString().slice(0,10);
 }
 export function paymentSchedule(value:PaymentState,eventDate:string,today:string,hasSignature=validPaymentDate(value.signatureDate)){

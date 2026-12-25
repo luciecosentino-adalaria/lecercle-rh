@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {paymentSchedule,paymentAmounts,formatPaymentEuros,parseQuoteCents,paymentInputValue,paymentQuoteLocks,type PaymentState} from '../../lib/dossier-payments';
+import {paymentSchedule,paymentAmounts,formatPaymentEuros,parseQuoteCents,paymentInputValue,paymentQuoteLocks,validPaymentDate,type PaymentState} from '../../lib/dossier-payments';
 
 type Snapshot={version:number;payments:PaymentState;eventDate:string;hasSignature:boolean;today:string};
 const format=(date:string)=>date.split('-').reverse().join('/');
@@ -54,6 +54,10 @@ export function DossierPayments({dossierId,onChange}:{dossierId:string;onChange?
   {busy&&!data&&<p role="status">Chargement…</p>}
   {note&&<p role="status">{note}</p>}
   {data&&<>
+   <section className="pc-note" aria-label="Date de l’événement et calcul des échéances">
+    <strong>Date de l’événement : </strong>{validPaymentDate(data.eventDate)?<time dateTime={data.eventDate}>{format(data.eventDate)}</time>:'À préciser'}
+    <p>{validPaymentDate(data.eventDate)?'Les échéances J−60 et J−30 sont calculées en jours calendaires à partir de cette date.':'Impossible de calculer J−60 et J−30 sans la date de l’événement. Vérifie la date dans le Roadbook ou le planning lié.'}</p>
+   </section>
    <section className="pc-note" aria-label="Montants du devis">
     <form className="pc-payment-quote" onSubmit={e=>{e.preventDefault();saveAmount('quote',estimate)}}>
      <label>Montant estimé du premier devis (TTC) <input inputMode="decimal" maxLength={14} placeholder="Ex. 10 000,00" value={estimate} disabled={busy||locks.estimate} onChange={e=>{setEstimate(e.target.value);setAmountError('')}}/></label>
@@ -75,7 +79,7 @@ export function DossierPayments({dossierId,onChange}:{dossierId:string;onChange?
    </div>
    {rows.map(x=><section className="pc-note" key={x.id} aria-label={x.share+' % '+x.label}>
     <h4>{x.id==='j30'&&isFinal?'Solde ajusté':x.share+' %'} · {x.label}{amounts&&' · '+formatPaymentEuros(amounts[x.id])}</h4>
-    <p><strong>{x.id==='j30'&&isFinal&&amounts?.j30===0&&!x.receipt?(amounts.creditCents?'Écart à régulariser':'Aucun solde à encaisser'):x.status}</strong> · {x.due?'Échéance '+format(x.due):'Échéance à renseigner'}</p>
+    <p><strong>{x.id==='j30'&&isFinal&&amounts?.j30===0&&!x.receipt?(amounts.creditCents?'Écart à régulariser':'Aucun solde à encaisser'):x.status}</strong> · {x.due?'Échéance '+format(x.due):x.id==='signature'?'Date de signature à renseigner':'Échéance non calculée'}</p>
     {x.id==='j30'&&!!amounts?.creditCents&&<p>Les deux premiers acomptes prévus dépassent le total réel de {formatPaymentEuros(amounts.creditCents)}. Vérifie les encaissements avant toute régularisation.</p>}
     {x.beforeSignature&&<p>Cette échéance théorique précède la signature réelle ; à vérifier sans modification automatique.</p>}
     {x.receipt

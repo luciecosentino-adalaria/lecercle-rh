@@ -1,0 +1,7 @@
+# Rendez-vous clients et Calendrier gestion
+- Dans l’onglet Roadbook interne d’un dossier, la zone **Rendez-vous du dossier** permet d’enregistrer séparément les rendez-vous Roadbook et Expérience culinaire. La date seule donne une entrée sur la journée entière ; une heure facultative est interprétée en Europe/Paris. Ces dates ne sont pas celles de l’événement. Les anciennes données du champ générique restent en place sans migration ni nouvel affichage.
+- L’administration Traiteur et le Leader désigné peuvent modifier la fiche. Le calendrier transversal et le fichier .ics sont réservés à l’administration Traiteur. Ni l’espace mariés, ni le planning équipe général, ni les PDF client ne reçoivent ces données.
+- Le calendrier réunit les rendez-vous et les paiements attendus à date connue selon le suivi des paiements. Un paiement reçu ou une échéance sans date fiable ne devient pas un événement de l’agenda.
+- Le téléchargement privé est un instantané à importer dans un agenda privé, non un abonnement ni une invitation. Aucun agenda n’est consulté ou modifié par Book. À chaque export, l’identifiant d’un rendez-vous ou paiement reste stable ; le comportement de réimport dépend du logiciel d’agenda.
+- Les rendez-vous portent le titre du dossier. Les échéances financières apparaissent sans noms ni montants dans le fichier, avec un lien authentifié vers leur suivi ; le tableau interne garde les noms et montants.
+- Test de la route et du calendrier sur fixtures SQLite : `node --test lib/dossier-appointments.test.mjs`.

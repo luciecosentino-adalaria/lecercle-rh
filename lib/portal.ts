@@ -1,6 +1,7 @@
+import {validBookDate as safeDate} from './book-date.ts';
 import {serviceQuantities,serviceQuantitySummary} from './service-quantities.ts';
 import {formatChildMenus,readChildMenus} from './child-menus.ts';
-import {activeServiceValues,chopLines,cocktailSelection,serviceChoiceOptions,serviceFieldVisible,nightBarSelected,withLegacyDrinkOptions} from './event-menu.ts';
+import {activeServiceValues,chopLines,snackBarAnswer,cocktailSelection,serviceChoiceOptions,serviceFieldVisible,nightBarSelected,withLegacyDrinkOptions} from './event-menu.ts';
 import {brunchFormula,allowedMenuSelection,isMenuSelectionField} from './menu-selections.ts';
 import {chouxText, canonicalChouxFlavours, dietCountFields, dietCountOrder, dietTotal, isChouxDessert, readDietCounts, validateGuestFood, type GuestFood} from './book-details.ts';
 import type {ShoppingList} from './shopping-list';
@@ -8,7 +9,7 @@ import {pieceLabelKey, piecesWithoutFiche, soldPieces, withPieceIds} from './pie
 import {missingLogistics} from './logistics.ts';
 import {transition,eventDates,addDays,LABO_BUFFER,dateInLaboWindow,isLaboBirthday,importedLaboBirthdays,laboConflictForPrestation,teamWithoutPlanningDemos,blankRoadbook,staffingTargets,type State,type Event,type PlanningStage,type StaffingNeeds} from './model';
 import {animationSlotAllowed,roadTimelineChoiceOptions,roadTimelineRows,teamTimelineLabels,timelineDateText,timelineDetail,timelinePlace} from './book-timeline.ts';
-import {allCocktailChoices,allFields,formulas,offers,parts,occasions,brochures,dossierFields,starterInFormula,starterPlanned} from './portal-fields';
+import {allCocktailChoices,allFields,formulas,offers,parts,occasions,brochures,brochureForOccasion,dossierFields,starterInFormula,starterPlanned} from './portal-fields';
 import {canonicalTableware,tablewareSummary,tablesSummary} from './book-reception.ts';
 import {createContract,type Contract} from './contrat.ts';
 export type Actor={siteAdmin?:boolean;leader?:boolean;key:string;label:string;admin:boolean;staff:boolean;caseId?:string;slot?:'a'|'b'};
@@ -23,7 +24,6 @@ export class PortalError extends Error{constructor(message:string,public status=
 function requirePortal(v:unknown,msg:string,status=400):asserts v{if(!v)throw new PortalError(msg,status)}
 const now=()=>new Date().toISOString();
 const safeText=(x:unknown,max:number)=>{requirePortal(typeof x==='string'&&x.length<=max&&!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(x),'Texte invalide.');return x.trim()};
-const safeDate=(x:string)=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x&&x>='2020-01-01'&&x<='2100-12-31';
 const fieldMap=new Map(allFields.map(x=>[x.id,x]));
 const breakdown=(v:Record<string,string>)=>Number(v.adults||0)+Number(v.children||0)+Number(v.providers||0);
 const count=(v:Record<string,string>,d?:Dossier)=>breakdown(v)||d?.planningSource?.guests||0;
@@ -305,8 +305,8 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   const kind=action.kind??'Mariage',wedding=kind==='Mariage';
   requirePortal(occasions.includes(kind),'Type d’événement inconnu.');
   const occasion=kind==='Autre événement'?safeText(action.occasion??'',80):kind;
-  const brochure=kind==='Dégustation'?'Traiteur':kind==='Autre événement'?action.brochure:brochures[occasions.indexOf(kind)];
-  requirePortal(occasion&&brochures.includes(brochure)&&(kind!=='Autre événement'||!occasions.includes(occasion)),'Préciser l’événement et sa plaquette.');
+  const brochure=brochureForOccasion(kind,action.brochure);
+  requirePortal(occasion&&brochure&&brochures.includes(brochure)&&(kind!=='Autre événement'||!occasions.includes(occasion)),'Préciser l’événement et sa plaquette.');
   const title=wedding?undefined:safeText(action.title??'',120);
   const a=safeText(action.a??'',80),b=safeText(action.b??'',80);
   requirePortal(wedding?a&&b:title&&a,wedding?'Renseigner les deux prénoms.':'Indiquer un titre et un contact.');
@@ -574,7 +574,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    const quantityNote=(value:string)=>value?'Repère plaquette : '+value:'';
    const join=(...keys:string[])=>keys.map(k=>service[k]).filter(Boolean).join(' · ');
    const summary=(...keys:string[])=>keys.filter(k=>service[k]).map(k=>fieldMap.get(k)?.label+' : '+service[k]).join(' · ');
-   assignFilled(rb.food,{welcomer:[join('welcomeFountains','welcomeTeaFlavour','welcomeOther',...(v.welcomeFountains?[]:['soft'])),summary('welcomeLemonadeStyle'),quantityNote(quantities.welcome)].filter(Boolean).join(' · '),
+   assignFilled(rb.food,{welcomer:[join('welcomeFountains','welcomeTeaFlavour','welcomeOther',...(v.welcomeFountains?[]:['soft'])),summary('welcomeLemonadeStyle'),quantityNote(quantities.welcome),snackBarAnswer(v)==='Oui'?'Bar à goûter'+(service.snackBarNotes?' : '+service.snackBarNotes:' prévu'):''].filter(Boolean).join(' · '),
     cocktail:[join('bites','extraBites','wine',...(v.welcomeFountains||v.cocktailSoftProvided?['soft']:[]),'extraFountains','station'),summary('cocktailLemonadeStyle','champenoiseFlavour','doubledBites','cocktailWine','wineColours','cocktailWineProvided','cocktailWineNotes','cocktailSoftChoices','cocktailJuiceFlavours','cocktailSoftOther','drinkOptions','cocktailBarNotes','cocktailAlcoholNotes','beerBarNotes','beerTapNotes','cocktailChampagne','cocktailChampagneOther'),service.cocktailChampagneTower==='Oui'?'Champagne Tower au cocktail':'',quantityNote(quantities.cocktail)].filter(Boolean).join(' · '),
     diner:[join('customTitle','customDetails','formula','optionalAmuse','starter','optionalStarter','main','sides','cheese'),(service.veganCheese==='Oui'?'Fauxmage végan : '+(service.veganCheeseCount?service.veganCheeseCount+' portion(s)':'quantité à préciser'):'').trim(),summary('childMenus','childMenuCount','childMenuDetails','vegetarianMenuCount','veganMenuCount','halalMenuCount','kosherMenuCount','allergyGuestCount','dinnerWine','dinnerWineColours','dinnerWineSupplier','dinnerWineNotes','dinnerWater','dinnerWaterSupplier','cheeseWine'),quantityNote(quantities.meal)].filter(Boolean).join(' · '),
     gateau:[v.dessert,chouxText(v)&&'Arômes des choux : '+chouxText(v).replaceAll('\n',', '),summary('dessertByCouple','dessertFlavour','macaronFlavours','entremetsNotes','dessertChampagne','dessertChampagneOther'),service.dessertChampagneTower==='Oui'?'Champagne Tower au dessert':''].filter(Boolean).join(' · '),

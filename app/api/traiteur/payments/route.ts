@@ -2,7 +2,7 @@ import {env} from 'cloudflare:workers';
 import {accountCanAdminCatering} from '../../../../lib/account-roles';
 import {currentUser} from '../../../../lib/auth';
 import {hasPaymentTracking,type PortalState} from '../../../../lib/portal';
-import {changePayment,dateParis,paymentOverviewCells,paymentQuoteLocks,type PaymentState} from '../../../../lib/dossier-payments';
+import {changePayment,dateParis,paymentEventDate,paymentOverviewCells,paymentQuoteLocks,type PaymentState} from '../../../../lib/dossier-payments';
 
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Vary':'Cookie','Referrer-Policy':'no-referrer'};
 const respond=(body:unknown,status=200)=>Response.json(body,{status,headers});
@@ -14,10 +14,6 @@ async function authorized(req:Request){
  const user=await currentUser(req);
  return !!user&&accountCanAdminCatering(user.username,user.roles);
 }
-function paymentEventDate(state:PortalState,dossier:NonNullable<PortalState['catering']>[number]){
- const linked=state.events.find(e=>e.id===(dossier.eventId||dossier.linkedEventId));
- return linked?.date||dossier.values.date||dossier.planningSource?.dates[0]||'';
-}
 async function access(req:Request){
  if(!await authorized(req))return null;
  const id=new URL(req.url).searchParams.get('dossier');
@@ -26,7 +22,7 @@ async function access(req:Request){
  if(!row)return null;
  const state=JSON.parse(row.payload) as PortalState, dossier=state.catering?.find(d=>d.id===id);
  if(!dossier||!hasPaymentTracking(state,dossier))return null;
- return {id,revision:row.revision,eventDate:paymentEventDate(state,dossier),hasSignature:!!dossier.signedAt};
+ return {id,revision:row.revision,eventDate:paymentEventDate(state.events,dossier),hasSignature:!!dossier.signedAt};
 }
 async function ensureTable(){
  await env.DB.prepare('CREATE TABLE IF NOT EXISTS dossier_payments (dossier_id TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL, payload TEXT NOT NULL)').run();
@@ -48,7 +44,7 @@ async function overview(req:Request){
  const payments=new Map(paymentsResult.results.map(r=>[r.dossier_id,r]));
  const today=dateParis();
  const rows=(state.catering??[]).filter(d=>hasPaymentTracking(state,d)).map(d=>{
-  const eventDate=paymentEventDate(state,d);
+  const eventDate=paymentEventDate(state.events,d);
   const raw=payments.get(d.id);
   const value:PaymentState=raw?JSON.parse(raw.payload):{received:{}};
   const cells=paymentOverviewCells(value,eventDate,today,!!d.signedAt);
