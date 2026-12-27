@@ -2,7 +2,7 @@ import {env} from 'cloudflare:workers';
 import {managementCalendarIcs,type ManagementCalendar} from '../../../../../lib/dossier-appointments';
 import {managementCalendar,type AppointmentRecord} from '../../../../../lib/management-calendar';
 import {paymentSnapshotRows} from '../../../../../lib/payment-snapshot';
-import {feedHeaders,hashManagementToken,validManagementToken} from '../../../../../lib/management-feed';
+import {detailedToken,feedHeaders,hashManagementToken,managementFirstNames,storedManagementToken,validManagementToken} from '../../../../../lib/management-feed';
 import type {PortalState} from '../../../../../lib/portal';
 const denied=()=>new Response('Calendrier indisponible.',{status:404,headers:feedHeaders});
 async function validAccess(hash:string){
@@ -11,7 +11,7 @@ async function validAccess(hash:string){
 export async function GET(req:Request){
  const url=new URL(req.url),token=url.searchParams.get('cle');
  if(!validManagementToken(token))return denied();
- const hash=await hashManagementToken(token);
+ const hash=await storedManagementToken(token), detailed=detailedToken(token);
  try{if(!await validAccess(hash))return denied()}catch{return denied()}
  try{
   const [snapshot,payments,appointments]=await env.DB.batch<AppointmentRecord&{version?:number}>([
@@ -29,11 +29,12 @@ export async function GET(req:Request){
    if(!ids.has(id))ids.set(id,await hashManagementToken('book-calendrier:'+id));
    return ids.get(id)!;
   }
+  const names=new Map(detailed?(state.catering??[]).map(d=>[d.id,managementFirstNames(d)]):[]);
   const output:ManagementCalendar={...data,
-   appointments:await Promise.all(data.appointments.map(async row=>({...row,title:'',dossierId:await opaque(row.dossierId)}))),
-   payments:await Promise.all(data.payments.map(async row=>({...row,title:'',amountCents:0,dossierId:await opaque(row.dossierId)}))),
+   appointments:await Promise.all(data.appointments.map(async row=>({...row,title:names.get(row.dossierId)||'',dossierId:await opaque(row.dossierId)}))),
+   payments:await Promise.all(data.payments.map(async row=>({...row,title:names.get(row.dossierId)||'',amountCents:detailed?row.amountCents:0,dossierId:await opaque(row.dossierId)}))),
   };
   if(!await validAccess(hash))return denied();
-  return new Response(managementCalendarIcs(output,url.origin,new Date(),true),{headers:{...feedHeaders,'Content-Type':'text/calendar; charset=utf-8'}});
+  return new Response(managementCalendarIcs(output,url.origin,new Date(),detailed?'details':true),{headers:{...feedHeaders,'Content-Type':'text/calendar; charset=utf-8'}});
  }catch{return new Response('Calendrier temporairement indisponible.',{status:503,headers:feedHeaders})}
 }

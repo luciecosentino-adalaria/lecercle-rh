@@ -40,7 +40,10 @@ const fold=(s:string)=>{
  }
  return [...out,current].join('\r\n');
 };
-export function managementCalendarIcs(data:Pick<ManagementCalendar,'appointments'|'payments'>,origin:string,now=new Date(),minimal=false){
+export function managementCalendarIcs(data:Pick<ManagementCalendar,'appointments'|'payments'>,origin:string,now=new Date(),privacy:false|true|'details'=false){
+ const minimal=privacy!==false, detailed=privacy==='details';
+ const amount=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'});
+ const people=(title:string)=>title?' · '+title:'';
  const lines=[
   'BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Le Cercle Project//Calendrier gestion//FR','CALSCALE:GREGORIAN','METHOD:PUBLISH',
   'X-WR-CALNAME:Le Cercle Project - Gestion privée','X-WR-TIMEZONE:Europe/Paris',
@@ -56,7 +59,7 @@ export function managementCalendarIcs(data:Pick<ManagementCalendar,'appointments
   const updated=new Date(row.updatedAt);
   lines.push('BEGIN:VEVENT','UID:rdv-'+kind.id+'-'+encodeURIComponent(row.dossierId)+'@lecercle-project.com','DTSTAMP:'+(Number.isFinite(updated.valueOf())?stamp(updated):stampNow),'SEQUENCE:'+row.version,
    row.time?'DTSTART;TZID=Europe/Paris:'+compact(row.date)+'T'+row.time.replace(':','')+'00':'DTSTART;VALUE=DATE:'+compact(row.date),
-   'SUMMARY:'+escapeText('RDV '+kind.label+(minimal?'':' · '+row.title)),'CLASS:PRIVATE','END:VEVENT');
+   'SUMMARY:'+escapeText('RDV '+kind.label+(detailed?people(row.title):minimal?'':' · '+row.title)),'CLASS:PRIVATE','END:VEVENT');
  }
  for(const row of data.payments){
   if(!validAppointmentDate(row.date)||!/^[a-zA-Z0-9._:-]{1,128}$/.test(row.dossierId)||!['signature','j60','j30'].includes(row.id))continue;
@@ -64,7 +67,7 @@ export function managementCalendarIcs(data:Pick<ManagementCalendar,'appointments
   url.searchParams.set('paiements','attendus');
   url.searchParams.set('dossierPaiement',row.dossierId);
   lines.push('BEGIN:VEVENT','UID:paiement-'+encodeURIComponent(row.dossierId)+'-'+row.id+'@lecercle-project.com','DTSTAMP:'+stampNow,
-   'DTSTART;VALUE=DATE:'+compact(row.date),'SUMMARY:'+escapeText('Paiement attendu : '+row.label),
+   'DTSTART;VALUE=DATE:'+compact(row.date),'SUMMARY:'+escapeText('Paiement attendu : '+row.label+(detailed?people(row.title)+' · '+amount.format(row.amountCents/100)+' TTC':'')),
    ...(minimal?[]:['DESCRIPTION:'+escapeText('Consulter le dossier dans Book : '+url.toString())]),
    'CLASS:PRIVATE','TRANSP:TRANSPARENT','END:VEVENT');
  }

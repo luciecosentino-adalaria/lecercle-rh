@@ -62,9 +62,11 @@ export function DossierAppointmentsEditor({dossierId,onChange}:{dossierId:string
   </form>}
  </section>;
 }
+const googleCalendarSetup='https://calendar.google.com/calendar/r/settings/addbyurl';
 function CalendarSubscription(){
  const url='/api/traiteur/calendrier-abonnement';
- type Subscription={active:boolean;url?:string};
+ type Subscription={active:boolean;url?:string;mode?:'detaille'};
+ const [detailed,setDetailed]=useState(false);
  const [data,setData]=useState<Subscription>(),[error,setError]=useState(''),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
  useEffect(()=>{
   const request=new AbortController();
@@ -74,10 +76,14 @@ function CalendarSubscription(){
  },[reload]);
  async function update(action:'activer'|'renouveler'|'revoquer'){
   if(busy)return;
-  if(action!=='activer'&&!window.confirm(action==='revoquer'?'Révoquer le lien ? Google Agenda ne pourra plus le mettre à jour. Les événements déjà importés peuvent rester visibles.':'Créer un nouveau lien ? L’ancien cessera de fonctionner et devra être remplacé dans Google Agenda.'))return;
+  const warning=action==='revoquer'
+   ?'Révoquer le lien ? Google Agenda ne pourra plus le mettre à jour. Les événements déjà importés peuvent rester visibles.'
+   :(action==='renouveler'?'L’ancien lien cessera de fonctionner et devra être remplacé dans Google Agenda. ':'')
+    +(detailed?'Le nouveau lien affichera les prénoms confirmés et les montants des paiements. Toute personne en possession du lien pourra les lire. Continuer ?':'Créer un nouveau lien discret ?');
+  if((action!=='activer'||detailed)&&!window.confirm(warning))return;
   setBusy(true);setError('');setNote('');
   try{
-   const next=await read<Subscription>(await fetch(url+'?action='+action,{method:'POST',cache:'no-store',credentials:'same-origin'}));
+   const next=await read<Subscription>(await fetch(url+'?action='+action+(action==='revoquer'?'':'&mode='+(detailed?'detaille':'discret')),{method:'POST',cache:'no-store',credentials:'same-origin'}));
    setData(next);if(!next.active)setNote('Lien révoqué.');
   }catch(e){setError(e instanceof Error?e.message:'Échec de la modification.')}
   finally{setBusy(false)}
@@ -88,10 +94,28 @@ function CalendarSubscription(){
  }
  return <section className="pc-card" aria-label="Abonnement Google Agenda">
   <h3>Abonnement Google Agenda</h3>
-  <p>Dans Google Agenda sur ordinateur : Autres agendas → À partir de l’URL. Les changements dans Book apparaîtront aux prochaines actualisations, au rythme de Google. Ce flux affiche les types et dates, sans noms de clients, montants ni liens vers les dossiers.</p>
+  <p>Les changements dans Book apparaîtront aux prochaines actualisations, au rythme de Google. Aucun nom de famille ni lien vers les dossiers ne figure dans le flux.</p>
+  <details>
+   <summary>Configurer sur Android / Samsung</summary>
+   <ol>
+    <li>Copie le lien privé ci-dessous. Ouvre Google Agenda sur ordinateur avec le même compte Google que sur le téléphone.</li>
+    <li>Va dans « Autres agendas » → « À partir de l’URL », colle le lien et ajoute l’agenda. Google prévoit cette étape sur ordinateur, pas dans l’application Android.</li>
+    <li>Sur le Samsung, ouvre l’application Google Agenda avec le même compte, puis coche le nouvel agenda dans le menu s’il est masqué.</li>
+   </ol>
+   <div className="pc-actions"><a href={googleCalendarSetup} target="_blank" rel="noopener noreferrer">Ouvrir « À partir de l’URL » dans Google Agenda</a></div>
+   <img src="/google-agenda-configuration-qr.svg" width={132} height={132} alt="QR code de la page publique « À partir de l’URL » de Google Agenda"/>
+   <p>Le QR ouvre uniquement la page de réglages Google. Il ne contient pas le lien privé et ne crée pas l’abonnement.</p>
+  </details>
   <p>Garde le lien privé : toute personne qui le possède peut lire ce calendrier. Si tu as déjà importé le fichier .ics, masque ou supprime le calendrier d’import pour éviter les doublons.</p>
   {error&&<div role="alert"><p>{error}</p><button type="button" disabled={busy} onClick={()=>{setError('');setReload(n=>n+1)}}>Vérifier l’état de l’abonnement</button></div>}
   {note&&<p role="status">{note}</p>}
+  {data&&<fieldset>
+   <legend>Informations dans le nouveau lien</legend>
+   <label><input type="radio" name="gestion-feed-mode" checked={!detailed} disabled={busy} onChange={()=>setDetailed(false)}/> Discret : types et dates uniquement</label>
+   <label><input type="radio" name="gestion-feed-mode" checked={detailed} disabled={busy} onChange={()=>setDetailed(true)}/> Détaillé : prénoms confirmés et montants des paiements</label>
+   {detailed&&<p>À ajouter uniquement dans un agenda privé. Les prénoms non confirmés ou ambigus ne sont pas affichés.</p>}
+  </fieldset>}
+  {data?.active&&<p>Lien actif : <strong>{data.mode==='detaille'?'détaillé':'discret'}</strong>.</p>}
   {data&&<div className="pc-actions">{data.active?<>
    <button type="button" disabled={busy} onClick={()=>void update('renouveler')}>Renouveler le lien</button>
    <button type="button" disabled={busy} onClick={()=>void update('revoquer')}>Révoquer le lien</button>
