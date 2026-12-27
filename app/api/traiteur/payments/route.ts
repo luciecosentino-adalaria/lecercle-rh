@@ -1,8 +1,9 @@
+import {paymentSnapshotRows} from '../../../../lib/payment-snapshot';
 import {env} from 'cloudflare:workers';
 import {accountCanAdminCatering} from '../../../../lib/account-roles';
 import {currentUser} from '../../../../lib/auth';
 import {hasPaymentTracking,type PortalState} from '../../../../lib/portal';
-import {changePayment,dateParis,paymentEventDate,paymentOverviewCells,paymentQuoteLocks,type PaymentState} from '../../../../lib/dossier-payments';
+import {changePayment,dateParis,paymentEventDate,paymentQuoteLocks,type PaymentState} from '../../../../lib/dossier-payments';
 
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Vary':'Cookie','Referrer-Policy':'no-referrer'};
 const respond=(body:unknown,status=200)=>Response.json(body,{status,headers});
@@ -40,17 +41,7 @@ async function overview(req:Request){
   env.DB.prepare('SELECT dossier_id,version,payload FROM dossier_payments'),
  ]);
  const snapshot=stateResult.results[0];if(!snapshot)return unavailable();
- const state=JSON.parse(snapshot.payload) as PortalState;
- const payments=new Map(paymentsResult.results.map(r=>[r.dossier_id,r]));
- const today=dateParis();
- const rows=(state.catering??[]).filter(d=>hasPaymentTracking(state,d)).map(d=>{
-  const eventDate=paymentEventDate(state.events,d);
-  const raw=payments.get(d.id);
-  const value:PaymentState=raw?JSON.parse(raw.payload):{received:{}};
-  const cells=paymentOverviewCells(value,eventDate,today,!!d.signedAt);
-  return {id:d.id,version:raw?.version??0,title:d.displayTitle||d.title||d.planningSource?.title||d.names.filter(Boolean).join(' & ')||'Prestation',eventDate,signed:!!d.signedAt,quoteCents:value.quoteCents,finalQuoteCents:value.finalQuoteCents,quoteLocked:paymentQuoteLocks(value).estimate,cells};
- });
- return respond({today,rows});
+ return respond(paymentSnapshotRows(JSON.parse(snapshot.payload) as PortalState,paymentsResult.results));
 }
 export async function GET(req:Request){
  try{

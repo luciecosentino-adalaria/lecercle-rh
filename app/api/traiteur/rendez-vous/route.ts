@@ -1,10 +1,11 @@
+import {managementCalendar,type AppointmentRecord} from '../../../../lib/management-calendar';
 import {env} from 'cloudflare:workers';
 import {accountCanAdminCatering} from '../../../../lib/account-roles';
 import {currentUser,hasRole} from '../../../../lib/auth';
 import {hasPaymentTracking,managesDossier,type PortalState} from '../../../../lib/portal';
 import {GET as paymentSnapshot} from '../payments/route';
 import {outstandingPayments} from '../../../../lib/payment-expected-calendar';
-import {managementCalendarIcs,appointmentTypes,compareAppointments,initialAppointments,normalizeAppointments,type AppointmentRow,type ManagementCalendar} from '../../../../lib/dossier-appointments';
+import {managementCalendarIcs,appointmentTypes,initialAppointments,normalizeAppointments} from '../../../../lib/dossier-appointments';
 
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Vary':'Cookie, Authorization','Referrer-Policy':'no-referrer'};
 const send=(data:unknown,status=200)=>Response.json(data,{status,headers});
@@ -18,7 +19,7 @@ async function actor(req:Request){
  const siteAdmin=accountCanAdminCatering(user.username,user.roles),leader=hasRole(user,'Leader expérience');
  return siteAdmin||leader?{key:user.id,label:user.displayName,staff:true,admin:siteAdmin,siteAdmin,leader}:null;
 }
-type RecordRow={dossier_id:string;version:number;updated_at:string;payload:string};
+
 async function ensureTable(){
  await env.DB.prepare('CREATE TABLE IF NOT EXISTS dossier_appointments (dossier_id TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL, updated_at TEXT NOT NULL, payload TEXT NOT NULL)').run();
 }
@@ -38,24 +39,13 @@ async function overview(req:Request,format:string|null){
  if(!(await actor(req))?.siteAdmin)return noAccess();
  await ensureTable();
  const paymentRequest=new Request(new URL('/api/traiteur/payments?vue=ensemble',req.url),{headers:req.headers});
- const [paymentResponse,[stateResult,records]]=await Promise.all([paymentSnapshot(paymentRequest),env.DB.batch<RecordRow>([
+ const [paymentResponse,[stateResult,records]]=await Promise.all([paymentSnapshot(paymentRequest),env.DB.batch<AppointmentRecord>([
   env.DB.prepare('SELECT payload FROM demo_state WHERE id=1'),env.DB.prepare('SELECT dossier_id,version,updated_at,payload FROM dossier_appointments'),
  ])]);
  if(!stateResult.results[0]||!paymentResponse.ok)return unavailable();
  const {today,rows:paymentRows}=await paymentResponse.json() as {today:string;rows:Parameters<typeof outstandingPayments>[0]};
  if(!Array.isArray(paymentRows))return unavailable();
- const expected=outstandingPayments(paymentRows);
- const state=JSON.parse(stateResult.results[0].payload) as PortalState;
- const dossiers=new Map((state.catering??[]).filter(d=>hasPaymentTracking(state,d)).map(d=>[d.id,d]));
- const rows:AppointmentRow[]=records.results.flatMap(record=>{
-  const dossier=dossiers.get(record.dossier_id);
-  if(!dossier)return [];
-  const dates=normalizeAppointments(JSON.parse(record.payload));
-  if(!dates)throw Error('Rendez-vous illisibles.');
-  const title=dossier.displayTitle||dossier.title||dossier.planningSource?.title||dossier.names.filter(Boolean).join(' & ')||'Prestation';
-  return appointmentTypes.flatMap(kind=>dates[kind.id].date?[{...dates[kind.id],kind:kind.id,dossierId:dossier.id,title,version:record.version,updatedAt:record.updated_at}]:[]);
- }).sort(compareAppointments);
- const management:ManagementCalendar={today,appointments:rows,payments:expected.dated,undatedPayments:expected.undated.length,missingQuotes:expected.missingQuotes};
+ const management=managementCalendar(JSON.parse(stateResult.results[0].payload) as PortalState,today,paymentRows,records.results);
  if(format==='ics')return new Response(managementCalendarIcs(management,new URL(req.url).origin),{headers:{...headers,'Content-Type':'text/calendar; charset=utf-8','Content-Disposition':'attachment; filename="Le-Cercle-Calendrier-Gestion-Prive.ics"','X-Robots-Tag':'noindex, nofollow'}});
  return send(management);
 }

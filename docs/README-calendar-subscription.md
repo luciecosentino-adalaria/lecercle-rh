@@ -1,0 +1,6 @@
+# Abonnement au calendrier Gestion du Book
+Dans Administration Traiteur → Calendrier gestion, créer le lien d’abonnement puis le copier dans Google Agenda (sur ordinateur : Autres agendas → À partir de l’URL). Le fichier .ics existant et l'export manuel ne changent pas. Google gère le moment où il consulte le flux ; ce n’est pas instantané.
+
+Par défaut aucun flux n’est actif. La première activation administrative initialise la table D1 `management_calendar_subscription` sans migration manuelle ou modification de compte/origines. Elle stocke seulement l’empreinte d’un jeton aléatoire de 32 octets ; le lien brut est présenté uniquement après création/renouvellement. Le renouveler invalide l’ancien lien ; révoquer supprime la souscription. La route de flux ne fait que lire. Google peut conserver les événements déjà téléchargés : pour les enlever, retirer le calendrier Google. Le flux ne contient ni noms de clients, ni montants, ni contacts, ni liens vers les dossiers.
+
+Ne pas publier l’URL ou les journaux contenant cette URL. En cas de fuite, révoquer et recréer le lien. En cas de retour à une version antérieure, révoquer le lien avant pour ne pas le réactiver lors d’un futur déploiement.
