@@ -62,6 +62,45 @@ export function DossierAppointmentsEditor({dossierId,onChange}:{dossierId:string
   </form>}
  </section>;
 }
+function CalendarSubscription(){
+ const url='/api/traiteur/calendrier-abonnement';
+ type Subscription={active:boolean;url?:string};
+ const [data,setData]=useState<Subscription>(),[error,setError]=useState(''),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
+ useEffect(()=>{
+  const request=new AbortController();
+  fetch(url,{cache:'no-store',signal:request.signal}).then(read<Subscription>).then(value=>{if(!request.signal.aborted)setData(value);})
+   .catch((e:Error)=>{if(!request.signal.aborted)setError(e.message)});
+  return()=>request.abort();
+ },[reload]);
+ async function update(action:'activer'|'renouveler'|'revoquer'){
+  if(busy)return;
+  if(action!=='activer'&&!window.confirm(action==='revoquer'?'Révoquer le lien ? Google Agenda ne pourra plus le mettre à jour. Les événements déjà importés peuvent rester visibles.':'Créer un nouveau lien ? L’ancien cessera de fonctionner et devra être remplacé dans Google Agenda.'))return;
+  setBusy(true);setError('');setNote('');
+  try{
+   const next=await read<Subscription>(await fetch(url+'?action='+action,{method:'POST',cache:'no-store',credentials:'same-origin'}));
+   setData(next);if(!next.active)setNote('Lien révoqué.');
+  }catch(e){setError(e instanceof Error?e.message:'Échec de la modification.')}
+  finally{setBusy(false)}
+ }
+ async function copy(){
+  if(!data?.url)return;
+  try{await navigator.clipboard.writeText(data.url);setNote('Lien copié.')}catch{setNote('Sélectionne et copie le lien dans le champ ci-dessous.')}
+ }
+ return <section className="pc-card" aria-label="Abonnement Google Agenda">
+  <h3>Abonnement Google Agenda</h3>
+  <p>Dans Google Agenda sur ordinateur : Autres agendas → À partir de l’URL. Les changements dans Book apparaîtront aux prochaines actualisations, au rythme de Google. Ce flux affiche les types et dates, sans noms de clients, montants ni liens vers les dossiers.</p>
+  <p>Garde le lien privé : toute personne qui le possède peut lire ce calendrier. Si tu as déjà importé le fichier .ics, masque ou supprime le calendrier d’import pour éviter les doublons.</p>
+  {error&&<div role="alert"><p>{error}</p><button type="button" disabled={busy} onClick={()=>{setError('');setReload(n=>n+1)}}>Vérifier l’état de l’abonnement</button></div>}
+  {note&&<p role="status">{note}</p>}
+  {data&&<div className="pc-actions">{data.active?<>
+   <button type="button" disabled={busy} onClick={()=>void update('renouveler')}>Renouveler le lien</button>
+   <button type="button" disabled={busy} onClick={()=>void update('revoquer')}>Révoquer le lien</button>
+  </>:<button type="button" disabled={busy} onClick={()=>void update('activer')}>Créer le lien d’abonnement</button>}</div>}
+  {data?.active&&<p>{data.url?'Copie le lien maintenant : il ne sera plus affiché à la fermeture du panneau.':'Le lien est actif. Si tu ne l’as plus, renouvelle-le puis remplace l’adresse dans Google Agenda.'}</p>}
+  {data?.url&&<div className="pc-actions"><label className="pc-field">Lien privé d’abonnement <input readOnly value={data.url} onFocus={e=>e.target.select()}/></label>
+   <button type="button" disabled={busy} onClick={()=>void copy()}>Copier le lien</button></div>}
+ </section>;
+}
 function monthStart(month:string,offset=0){
  const day=new Date(month+'-01T12:00:00Z');day.setUTCMonth(day.getUTCMonth()+offset);return day;
 }
@@ -103,6 +142,7 @@ export function AppointmentsOverview({refreshKey,onOpen}:{refreshKey:number;onOp
    <div className="pc-actions">{data&&<a href={endpoint+'?vue=planning&format=ics'} download="Le-Cercle-Calendrier-Gestion-Prive.ics">Télécharger le calendrier privé (.ics)</a>}
     <button type="button" onClick={()=>setReload(n=>n+1)}>Actualiser le calendrier</button></div>
    <p>Importe le fichier dans un agenda Google privé. Il reprend toutes les dates connues au moment du téléchargement ; il ne se met pas à jour automatiquement après import.</p>
+   {open&&<CalendarSubscription/>}
    {error&&<p role="alert">{error}</p>}
    {!data&&!error&&<p role="status">Chargement…</p>}
    {data&&<>
