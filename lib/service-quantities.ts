@@ -1,9 +1,9 @@
-import {activeServiceValues,chopLines} from './event-menu.ts';
+import {activeServiceValues,chopLines,fountainOrders,fountainKey,fountainVariant} from './event-menu.ts';
 import {serviceAttendance,serviceExtraText} from './service-attendance.ts';
 import type {Piece} from './pieces-production.ts';
 
 type Quantity={quantity:number;unit:'pièces'|'portions'|'fontaines'};
-type Fountain=Quantity&{label:string;stage:'welcome'|'cocktail';field:'welcomeFountains'|'wine'|'soft'|'extraFountains'};
+type Fountain=Quantity&{ordered?:boolean;label:string;stage:'welcome'|'cocktail';field:'welcomeFountains'|'wine'|'soft'|'extraFountains'};
 type Counts={adults?:number;cocktailAdults?:number;welcomeGuests?:number;cocktailGuests?:number;welcomeExtra?:number;cocktailExtra?:number;standardMeals?:number;specialMeals?:number;warnings:string[];fountains:Fountain[]};
 const count=(value:string|undefined)=>typeof value==='string'&&/^\d{1,4}$/.test(value)&&Number(value)<=2000?Number(value):undefined;
 export function serviceQuantities(values:Record<string,string>,referenceTotal?:number):Counts {
@@ -42,7 +42,7 @@ export function serviceQuantities(values:Record<string,string>,referenceTotal?:n
  ] as const;
  const fountains:Fountain[]=groups.flatMap(({field,stage,labels,guests})=>{
   if(labels.length&&guests===undefined)warnings.push(stage==='welcome'?'Préciser l’effectif du welcome pour compter ses fontaines.':'Préciser l’effectif du cocktail pour compter ses fontaines.');
-  return guests===undefined?[]:labels.map(label=>({field,stage,label,quantity:Math.ceil(guests/25),unit:'fontaines'}));
+  return labels.flatMap<Fountain>(label=>{const n=field==='extraFountains'?fountainOrders(v.extraFountainOrders)[fountainKey(label)]:undefined;const flavour=field==='extraFountains'?fountainVariant(v,label):'';return n===undefined&&guests===undefined?[]:[{field,stage,label:flavour?label+' · '+flavour:label,quantity:n??Math.ceil(guests!/25),unit:'fontaines',ordered:n!==undefined}];});
  });
  const cocktailAdults=cockpitAdults!==undefined&&(cocktailGuests===undefined||cockpitAdults<=cocktailGuests)?cockpitAdults:undefined;
  return {adults,cocktailAdults,welcomeGuests,cocktailGuests,welcomeExtra,cocktailExtra,standardMeals,specialMeals,warnings:[...new Set(warnings)],fountains};
@@ -58,7 +58,7 @@ export function quantityForPiece(piece:Piece,values:Record<string,string>,calc:C
 
 export const fountainText=(n:number)=>n+' fontaine'+(n===1?'':'s');
 export function serviceQuantitySummary(calc:Counts,values:Record<string,string>){
- const fountains=(stage:Fountain['stage'])=>calc.fountains.filter(f=>f.stage===stage).map(f=>f.label+' : '+fountainText(f.quantity)).join(' ; ');
+ const fountains=(stage:Fountain['stage'])=>calc.fountains.filter(f=>f.stage===stage).map(f=>f.label+' : '+fountainText(f.quantity)+(f.field==='extraFountains'?(f.ordered?' commandée(s)':' (estimation, commande à préciser)'):'')).join(' ; ');
  return {
   welcome:[(calc.welcomeExtra??0)>0?serviceExtraText(calc.welcomeExtra!,calc.welcomeGuests):'',fountains('welcome')].filter(Boolean).join(' · '),
   cocktail:[calc.cocktailAdults!==undefined&&(chopLines(values.bites).length||(values.extraBitesEnabled==='Oui'&&chopLines(values.extraBites).length))?calc.cocktailAdults+' exemplaire(s) de chaque pièce cocktail ; '+(calc.cocktailAdults*2)+' si doublée':'',fountains('cocktail'),(calc.cocktailExtra??0)>0?serviceExtraText(calc.cocktailExtra!,calc.cocktailGuests):''].filter(Boolean).join(' · '),

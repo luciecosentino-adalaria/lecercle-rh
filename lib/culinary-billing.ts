@@ -1,7 +1,7 @@
 import {backupFormula} from './backup-template-key.ts';
 import {dessertOptionLabel} from './book-details.ts';
 import {optionPrice,extraAnimationPrice} from './culinary-option-prices.ts';
-import {activeServiceValues,chopLines,doubledCocktailSelection,champenoiseFountain} from './event-menu.ts';
+import {activeServiceValues,chopLines,doubledCocktailSelection,champenoiseFountain,fountainKey,fountainOrders,fountainVariant} from './event-menu.ts';
 import {brunchFormula,menuSelectionFor,type MenuSelectionField} from './menu-selections.ts';
 import {cocktailFor} from './portal-fields.ts';
 import {serviceAttendance} from './service-attendance.ts';
@@ -39,16 +39,24 @@ export function selectedBillingOptions(d:Booking):BillingOption[]{
  for(const item of doubledCocktailSelection(v))add('Cocktail','Bouchée doublée : '+item,rates('doubledBites',item));
  for(const item of chopLines(v.extraFountains)){
   const label=item===champenoiseFountain?'Fontaine de soupe champenoise · '+(v.champenoiseFlavour||'parfum à préciser'):item;
-  add('Cocktail',label,rates('extraFountains',item,groupFor('extraFountains',item)));
+  const ordered=fountainOrders(v.extraFountainOrders)[fountainKey(item)],flavour=fountainVariant(v,item);
+  add('Cocktail', (ordered===undefined?'':ordered+' × ')+label+(flavour?' · '+flavour:''),rates('extraFountains',item,groupFor('extraFountains',item)));
  }
  const drinks=chopLines(v.drinkOptions);
  for(const item of drinks){
   if(item==='Eau plate'||item==='Eau gazeuse'){
    const water=drinks.filter(v=>v==='Eau plate'||v==='Eau gazeuse').join(' et ').toLowerCase();
    add('Cocktail','Eaux en option : '+water,'+3 € / pers. (tarif commun)');
-  }else if(item==='Bar de nuit')add('Bar de nuit',item,rates('drinkOptions',item));
+  }else if(item==='Bar de nuit')continue;
   else add('Cocktail',item,rates('drinkOptions',item));
  }
+ if(v.nightLongDrinks==='Oui')add('Bar de nuit','Option bar de nuit · 3 long drinks','+14 € / personne');
+ else if(drinks.includes('Bar de nuit')&&!d.values.nightLongDrinks)add('Bar de nuit','Bar de nuit (ancien choix) · vérifier au devis si les 3 long drinks étaient commandés',rates('drinkOptions','Bar de nuit'));
+ if(v.cocktailChampagne==='Champagne'&&!drinks.includes('Champagne avec alcool'))add('Cocktail','Champagne au cocktail');
+ if(v.trouNormandEnabled==='Oui')add('Repas','Trou normand');
+ if(v.mignardisesEnabled==='Oui')add('Dessert','Mignardises');
+ if(v.iceCreamBar==='Oui')add('Dessert','Bar à glace');
+ if(v.fruitBar==='Oui')add('Dessert','Bar à fruits');
  if(v.cocktailWine==='Oui'&&v.cocktailWineProvided==='Oui')add('Cocktail','Vin fourni par Le Cercle · vérifier sa présence au devis');
  if(v.dinnerWine==='Oui'&&v.dinnerWineSupplier==='Le Cercle')add('Repas','Vin fourni par Le Cercle · vérifier sa présence au devis');
  if(v.cocktailChampagneTower==='Oui')add('Cocktail','Champagne Tower',rates('cocktailChampagneTower'));

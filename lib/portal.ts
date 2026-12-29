@@ -1,7 +1,7 @@
 import {validBookDate as safeDate} from './book-date.ts';
 import {serviceQuantities,serviceQuantitySummary} from './service-quantities.ts';
 import {formatChildMenus,readChildMenus} from './child-menus.ts';
-import {activeServiceValues,chopLines,snackBarAnswer,cocktailSelection,serviceChoiceOptions,serviceFieldVisible,nightBarSelected,withLegacyDrinkOptions} from './event-menu.ts';
+import {activeServiceValues,chopLines,orderedFountainText,fountainOrders,normandChoices,mignardiseChoices,snackBarAnswer,cocktailSelection,serviceChoiceOptions,serviceFieldVisible,nightBarSelected,withLegacyDrinkOptions} from './event-menu.ts';
 import {brunchFormula,allowedMenuSelection,isMenuSelectionField} from './menu-selections.ts';
 import {chouxText, canonicalChouxFlavours, dietCountFields, dietCountOrder, dietTotal, isChouxDessert, readDietCounts, validateGuestFood, type GuestFood} from './book-details.ts';
 import type {ShoppingList} from './shopping-list';
@@ -159,6 +159,9 @@ function fieldValue(key:string,val:unknown,d?:Dossier){
   if(key==='formula')requirePortal(!isTasting(d),'La dégustation n’a pas de formule.');
   if(key==='customTitle'||key==='customDetails')requirePortal(v,'Préciser la prestation personnalisée.');
  }
+ if(key==='extraFountainOrders'&&v){const normalized=fountainOrders(v);requirePortal(v===JSON.stringify(normalized)&&Object.keys(normalized).length<=16,'Quantités de fontaines invalides.');}
+ if(key==='trouNormandChoice'&&v)requirePortal(normandChoices.some(item=>item===v),'Choix de trou normand invalide.');
+ if(key==='mignardiseAssortment'&&v)requirePortal(chopLines(v).every(item=>mignardiseChoices.some(choice=>choice===item)),'Choix de mignardises invalide.');
  if(key==='veganCheeseCount'&&v)requirePortal(Number(v)>0,'Renseigner au moins une portion de fauxmage.');
  if(key==='tablewareChoices'){try{v=canonicalTableware(v)}catch(e){throw new PortalError((e as Error).message)}}
  if(key==='childMenus'){try{v=formatChildMenus(readChildMenus(v))}catch(e){throw new PortalError((e as Error).message)}}
@@ -486,6 +489,11 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    requirePortal(action.fields&&typeof action.fields==='object'&&!Array.isArray(action.fields),'Modifications invalides.');
    const list=Object.entries(action.fields);requirePortal(list.length<=allFields.length,'Modifications invalides.');
    const validated=list.map(([k,v])=>{requirePortal(actor.admin||!d.locks.includes(k),'Ce champ est verrouillé.',403);return [k,fieldValue(k,v,d)] as const;});
+   // The former general Oui generated a billing line; preserve that review
+   // indicator on existing dossiers, never implicitly mark the new option Oui.
+   if(validated.some(([k,v])=>k==='nightInterview'&&v==='Oui')&&!validated.some(([k])=>k==='nightLongDrinks')&&!d.values.nightLongDrinks&&!nightBarSelected(d.values)){
+    validated.push(['nightLongDrinks','Non']);
+   }
    const future={...d.values,...Object.fromEntries(validated)};
    const replacesLegacy=validated.some(([k])=>k==='drinkOptions')&&d.values.cocktailSoftProvided==='Oui';
    if(replacesLegacy)future.cocktailSoftProvided='';
@@ -575,10 +583,10 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    const join=(...keys:string[])=>keys.map(k=>service[k]).filter(Boolean).join(' · ');
    const summary=(...keys:string[])=>keys.filter(k=>service[k]).map(k=>fieldMap.get(k)?.label+' : '+service[k]).join(' · ');
    assignFilled(rb.food,{welcomer:[join('welcomeFountains','welcomeTeaFlavour','welcomeOther',...(v.welcomeFountains?[]:['soft'])),summary('welcomeLemonadeStyle'),quantityNote(quantities.welcome),snackBarAnswer(v)==='Oui'?'Bar à goûter'+(service.snackBarNotes?' : '+service.snackBarNotes:' prévu'):''].filter(Boolean).join(' · '),
-    cocktail:[join('bites','extraBites','wine',...(v.welcomeFountains||v.cocktailSoftProvided?['soft']:[]),'extraFountains','station'),summary('cocktailLemonadeStyle','champenoiseFlavour','doubledBites','cocktailWine','wineColours','cocktailWineProvided','cocktailWineNotes','cocktailSoftChoices','cocktailJuiceFlavours','cocktailSoftOther','drinkOptions','cocktailBarNotes','cocktailAlcoholNotes','beerBarNotes','beerTapNotes','cocktailChampagne','cocktailChampagneOther'),service.cocktailChampagneTower==='Oui'?'Champagne Tower au cocktail':'',quantityNote(quantities.cocktail)].filter(Boolean).join(' · '),
+    cocktail:[orderedFountainText(v),join('bites','extraBites','wine',...(v.welcomeFountains||v.cocktailSoftProvided?['soft']:[]),'station'),summary('cocktailLemonadeStyle','champenoiseFlavour','doubledBites','cocktailWine','wineColours','cocktailWineProvided','cocktailWineNotes','cocktailSoftChoices','cocktailJuiceFlavours','cocktailSoftOther','drinkOptions','cocktailBarNotes','cocktailAlcoholNotes','beerBarNotes','beerTapNotes','cocktailChampagne','cocktailChampagneOther'),service.cocktailChampagneTower==='Oui'?'Champagne Tower au cocktail':'',quantityNote(quantities.cocktail)].filter(Boolean).join(' · '),
     diner:[join('customTitle','customDetails','formula','optionalAmuse','starter','optionalStarter','main','sides','cheese'),(service.veganCheese==='Oui'?'Fauxmage végan : '+(service.veganCheeseCount?service.veganCheeseCount+' portion(s)':'quantité à préciser'):'').trim(),summary('childMenus','childMenuCount','childMenuDetails','vegetarianMenuCount','veganMenuCount','halalMenuCount','kosherMenuCount','allergyGuestCount','dinnerWine','dinnerWineColours','dinnerWineSupplier','dinnerWineNotes','dinnerWater','dinnerWaterSupplier','cheeseWine'),quantityNote(quantities.meal)].filter(Boolean).join(' · '),
-    gateau:[v.dessert,chouxText(v)&&'Arômes des choux : '+chouxText(v).replaceAll('\n',', '),summary('dessertByCouple','dessertFlavour','macaronFlavours','entremetsNotes','dessertChampagne','dessertChampagneOther'),service.dessertChampagneTower==='Oui'?'Champagne Tower au dessert':''].filter(Boolean).join(' · '),
-    brunch:join('brunchType','brunch'),aSavoir:[join('diet','portions'),summary('nightBar','nightService','nightAlcoholSupplier','nightBarNotes','nightProvidedByCouple','snackChoices')].filter(Boolean).join(' · ')});
+    gateau:[v.dessert,summary('trouNormandEnabled','trouNormandChoice','trouNormandCustom','mignardisesEnabled','mignardiseAssortment','mignardiseComment','iceCreamBar','fruitBar'),chouxText(v)&&'Arômes des choux : '+chouxText(v).replaceAll('\n',', '),summary('dessertByCouple','dessertFlavour','macaronFlavours','entremetsNotes','dessertChampagne','dessertChampagneOther'),service.dessertChampagneTower==='Oui'?'Champagne Tower au dessert':''].filter(Boolean).join(' · '),
+    brunch:join('brunchType','brunch'),aSavoir:[join('diet','portions'),summary('nightBar','nightService','nightAlcoholSupplier','nightLongDrinks','nightDrink1','nightDrink2','nightDrink3','nightBarNotes','nightProvidedByCouple','snackChoices')].filter(Boolean).join(' · ')});
    const wedding=!d.occasion?!d.title:d.occasion==='Mariage';
    const formula=v.formula&&v.formula!=='À définir'?v.formula:d.planningSource?.formula;
    const clientTimeline=roadTimelineRows(v,{wedding,starter:starterPlanned(v,d.planningSource?.formula),formula})
