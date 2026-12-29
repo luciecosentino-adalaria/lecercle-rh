@@ -34,6 +34,9 @@ test('Une dégustation et un anniversaire au Labo suivent uniquement leur propre
 test('Le composant de tête se rend côté équipe, sans alerte bloquante ni exposition côté client',()=>{
  const groups=dossierAlerts({values:{},stage:'signed'});
  const internal=renderToStaticMarkup(createElement(DossierAlerts,{screen:'admin',groups,tab:'road',onNavigate:()=>{}}));
+ // The shared layout styles every <aside> like a fixed navigation sidebar.
+ assert.match(internal,/<section class="pc-dossier-alerts" aria-labelledby="book-dossier-alert-title">/);
+ assert.doesNotMatch(internal,/<aside\b/);
  assert.match(internal,/Informations à compléter/);
  assert.match(internal,/Voir : Expérience culinaire/);
  assert.match(internal,/Voir : Validation et historique/);
