@@ -1,4 +1,5 @@
 'use client';
+import {fountainKey,fountainOrders,mojitoFountain,normandChoices,mignardiseChoices} from '@/lib/event-menu';
 import {champenoiseFountain,cocktailSelection,dietDetailIds,dietInterviewAnswer,nightInterviewAnswer,hasLemonade,inferredChampenoiseFlavour,isChampenoiseFountain,serviceChoiceOptions,serviceDependencies,serviceFieldVisible,serviceSections} from '../../lib/event-menu';
 import {brunchFormula,isBrunchFormula,isMenuSelectionField,menuSelectionFor,selectionLines} from '../../lib/menu-selections';
 import {bookHours,chouxFlavours,chouxText,dessertOptionLabel,hasCakeInspiration,isBookStage,isChouxDessert,isEntremetsDessert,isMacaronDessert,maxChouxFlavours,type GuestFood} from '../../lib/book-details';
@@ -380,17 +381,17 @@ export default function Portal({screen}:{screen:Screen}){
    <ChildMenus key={d.id} value={current} oldCount={d.values.childMenuCount} oldNote={d.values.childMenuDetails} disabled={inactive} onChange={value=>{set(f.id,value);queueRoadbook([f.id]);}}/>
    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller les menus enfants':'Verrouiller les menus enfants'}</button>}
   </div>;
-  if(f.id==='dietInterview'||f.id==='nightInterview'||f.id==='brunchInterview'){
-   const selected=f.id==='dietInterview'?dietAnswer:f.id==='nightInterview'?nightAnswer:roadBrunchAnswer(menuValues);
-   const previewRate=f.id==='nightInterview'?optionPrice('drinkOptions',priceFormula,'Bar de nuit'):undefined;
+  if(f.id==='dietInterview'||f.id==='nightInterview'||f.id==='brunchInterview'||f.id==='nightLongDrinks'){
+   const selected=f.id==='dietInterview'?dietAnswer:f.id==='nightInterview'?nightAnswer:f.id==='nightLongDrinks'?current:roadBrunchAnswer(menuValues);
    const onChoose=(value:string)=>{
     if(f.id==='dietInterview'&&value==='Non'&&hasDietDetails&&!confirm('Des régimes ou allergies sont déjà renseignés. Les masquer et les exclure du déroulé et du calcul des repas ? Les détails resteront enregistrés.'))return;
     set(f.id,value);queueRoadbook([f.id]);
    };
    return <fieldset key={f.id} className={'pc-bites'+(f.id==='dietInterview'?'':' pc-wide')}>
-    <legend>{f.label}{f.id==='nightInterview'&&(!d.brochure||d.brochure==='Traiteur')&&priceTag(previewRate)}</legend>
+    <legend>{f.label}{locked&&<span className="pc-lock">Verrouillé</span>}</legend>
     {f.id==='dietInterview'&&<p className="pc-cocktail-note">On prévoit une solution pour chaque invité. Si besoin, on notera les régimes et allergies ensemble en fin d’entretien.</p>}
     <div className="pc-actions">{['Oui','Non'].map(value=><label key={value}><input type="radio" name={'interview-'+f.id} checked={selected===value} disabled={inactive} onChange={()=>onChoose(value)}/> {value}</label>)}</div>
+    {f.id==='nightLongDrinks'&&administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
    </fieldset>;
   }
   if(f.id==='distinctSpecialMealCount')return <div key={f.id} className="pc-field full">
@@ -406,10 +407,15 @@ export default function Portal({screen}:{screen:Screen}){
    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
    {screen==='client'&&locked&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>setProposal(proposal===f.id?null:f.id)}>Proposer une modification</button>}
   </div>;
+  if(f.id==='extraFountainOrders'||f.id==='mojitoFlavour'&&!shortLabel)return null;
+  if(f.id==='trouNormandChoice')return <label key={f.id} className="pc-field">{f.label}
+   <select value={current} disabled={inactive} onChange={e=>{set(f.id,e.target.value);queueRoadbook([f.id,...serviceDependencies[f.id]]);}}><option value="">À préciser…</option>{normandChoices.map(x=><option key={x}>{x}</option>)}</select></label>;
+  if(f.id==='mignardiseAssortment')return <fieldset key={f.id} className="pc-bites pc-wide"><legend>{f.label}</legend><div className="pc-checks">{mignardiseChoices.map(item=><label key={item}><input type="checkbox" checked={selectionLines(current).includes(item)} disabled={inactive} onChange={e=>{const selected=new Set(selectionLines(current));if(e.target.checked)selected.add(item);else selected.delete(item);set(f.id,[...selected].join('\n'));queueRoadbook([f.id,...serviceDependencies[f.id]]);}}/>{item}</label>)}</div></fieldset>;
   if(f.kind==='choice'){
    const choices=roadTimelineChoiceOptions[f.id]??serviceChoiceOptions[f.id]??[];
    const selected=f.id==='snackBarScheduled'?snackRoadAnswer(menuValues):f.id==='cocktailTwoSteps'?cocktailRoadAnswer(menuValues):current;
    return <div key={f.id} className="pc-field">
+    {f.id==='cocktailChampagne'&&<label><input type="checkbox" checked={selected==='Champagne'} disabled={inactive} onChange={e=>{set(f.id,e.target.checked?'Champagne':'');queueRoadbook([f.id]);}}/> Champagne au cocktail</label>}
     <label htmlFor={'f-'+f.id}>{f.label}{locked&&<span className="pc-lock">Verrouillé</span>}</label>
     <select id={'f-'+f.id} disabled={inactive} value={selected} onChange={e=>{
      set(f.id,e.target.value);queueRoadbook([f.id,...(serviceDependencies[f.id]??[])]);
@@ -417,7 +423,7 @@ export default function Portal({screen}:{screen:Screen}){
    </div>;
   }
   if(f.kind==='checkbox')return <div key={f.id} className="pc-field full">
-   <label className="pc-confirm-contract"><input type="checkbox" checked={current==='Oui'} disabled={inactive} onChange={e=>{set(f.id,e.target.checked?'Oui':'');if(['dessertByCouple','cocktailWineProvided','starterOptionEnabled','amuseOptionEnabled','veganCheese','cocktailChampagneTower','dessertChampagneTower','snackEnabled'].includes(f.id))queueRoadbook([f.id,...(serviceDependencies[f.id]??[])]);}} onBlur={e=>queueOnBlur(f.id,e)}/> <span>{f.label}{priceTag(priceFor())}</span>{locked&&<span className="pc-lock">Verrouillé</span>}</label>
+   <label className="pc-confirm-contract"><input type="checkbox" checked={current==='Oui'} disabled={inactive} onChange={e=>{set(f.id,e.target.checked?'Oui':'');if(['dessertByCouple','cocktailWineProvided','starterOptionEnabled','amuseOptionEnabled','veganCheese','cocktailChampagneTower','dessertChampagneTower','snackEnabled','trouNormandEnabled','mignardisesEnabled','iceCreamBar','fruitBar'].includes(f.id))queueRoadbook([f.id,...(serviceDependencies[f.id]??[])]);}} onBlur={e=>queueOnBlur(f.id,e)}/> <span>{f.label}{priceTag(priceFor())}</span>{locked&&<span className="pc-lock">Verrouillé</span>}</label>
    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
   </div>;
   if(f.id==='chouxFlavours'){
@@ -479,7 +485,15 @@ export default function Portal({screen}:{screen:Screen}){
    const soupAnchor=champenoiseField?selected.includes(champenoiseFountain)?champenoiseFountain:selected.find(isChampenoiseFountain):undefined;
    const renderOption=(item:string,legacy=false,group?:string)=>{
     const option=<label className={((['drinkOptions','cocktailSoftChoices'].includes(f.id)&&['Eau plate','Eau gazeuse'].includes(item))||(dessertSection&&['Wedding cake','Nude cake'].includes(item)))?'pc-check-separate':undefined}><input type="checkbox" checked={selected.includes(item)} disabled={inactive} onChange={e=>toggle(item,!legacy&&e.target.checked)}/><span>{dessertSection?dessertOptionLabel(item):item===champenoiseFountain?'Fontaine de soupe champenoise':item}{!legacy&&priceTag(priceFor(item,group))}</span></label>;
-    if(champenoiseField&&item===soupAnchor)return <div key={item} className="pc-check-separate">{option}{field(champenoiseField)}</div>;
+    if(f.id==='extraFountains'&&selected.includes(item)){
+     const orders=fountainOrders(menuValues.extraFountainOrders),key=fountainKey(item),quantityLock=d.locks.includes('extraFountainOrders');
+     const mojito=mealFields.find(x=>x.id==='mojitoFlavour');
+     return <div key={item} className="pc-check-separate">{option}
+      <label className="pc-field">Quantité de fontaines commandées<input type="number" min={1} max={2000} step={1} aria-label={'Quantité commandée · '+item} disabled={inactive||(quantityLock&&!administrator)} value={orders[key]??''} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isInteger(n)&&n>=1&&n<=2000)orders[key]=n;else if(!e.target.value)delete orders[key];else return;set('extraFountainOrders',Object.keys(orders).length?JSON.stringify(orders):'');}} onBlur={e=>queueOnBlur('extraFountainOrders',e)}/></label>
+      {champenoiseField&&item===soupAnchor&&field(champenoiseField)}
+      {mojito&&item===mojitoFountain&&field(mojito,'Parfum du mojito')}
+     </div>;
+    }
     if(entremetsField&&entremetsChoice===item)return <div key={item} className="pc-check-separate">{option}{field(entremetsField)}</div>;
     return lemonStyle&&hasLemonade(item)?<div key={item} className="pc-lemonade-row">{option}{item===firstLemonade&&variant}</div>:<Fragment key={item}>{option}</Fragment>;
    };

@@ -1,4 +1,4 @@
-import {activeServiceValues,serviceFields,snackBarAnswer} from './event-menu.ts';
+import {activeServiceValues,serviceFields,snackBarAnswer,orderedFountainText} from './event-menu.ts';
 import {chouxText} from './book-details.ts';
 import {PDFDocument,StandardFonts,rgb,type PDFFont} from 'pdf-lib';
 import {clientInterviewLogo} from './client-interview-brand';
@@ -13,7 +13,7 @@ export type ClientInterview={names:string,date:string,place:string,extras:Row[],
 
 const reception=['adults','children','providers',...receptionRowFields,'planB',...parts.map(f=>f.id)] as const;
 const times=[...timelineFieldIds,'notes'] as const;
-const food=serviceFields.filter(id=>id!=='distinctSpecialMealCount');
+const food=serviceFields.filter(id=>id!=='distinctSpecialMealCount'&&id!=='extraFountainOrders');
 const labels=new Map(allFields.map(f=>[f.id,f.label]));
 const dateText=(iso:string)=>iso.replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3/$2/$1');
 const withoutGeneric=(v:string)=>v==='À définir'?'':v;
@@ -21,10 +21,11 @@ const withoutGeneric=(v:string)=>v==='À définir'?'':v;
 export function buildClientInterview(d:Snapshot):ClientInterview{
  // Never forward the original object or enumerate all dossier fields; only
  // fields already intended for the couple enter this export.
- const v=activeServiceValues(Object.fromEntries(['date','place',...reception,...times,'tastingDate',...food,'cocktailSoftProvided','nightBar'].map(k=>[k,d.values[k]?.trim()||''])),d.tasting||d.occasion==='Dégustation',d.planningSource?.formula);
+ const v=activeServiceValues(Object.fromEntries(['date','place',...reception,...times,'tastingDate',...food,'cocktailSoftProvided','nightBar','extraFountainOrders'].map(k=>[k,d.values[k]?.trim()||''])),d.tasting||d.occasion==='Dégustation',d.planningSource?.formula);
  const wedding=!d.occasion||d.occasion==='Mariage';
  if(!wedding)for(const k of ['mairie','mairiePlace','ceremony','ceremonyPlace','secularOnSite','dance','tastingDate'])delete v[k];
  v.chouxFlavours=chouxText(v).replaceAll('\n',', ');
+ v.extraFountains=orderedFountainText(v);
  v.formula=withoutGeneric(v.formula||'');
  const extra=clientExtraGuests(v,d.guestSource?.total);
  const extraIds=new Set(extra.map(x=>x.id));

@@ -49,3 +49,26 @@ test('une ancienne soupe champenoise conserve son parfum sans double ligne à fa
  assert.equal(selectedBillingOptions({values:{...values,extraFountains:'',champenoiseFlavour:'Framboise'}}).length,0);
  assert.equal(values.wine,'soupe champenoise exotique');
 });
+
+test('le tarif du bar de nuit exige un choix explicite, indépendant du fournisseur et de l’historique',()=>{
+ const old={nightInterview:'Oui',drinkOptions:'Bar de nuit',nightAlcoholSupplier:'Les mariés'};
+ assert.match(selectedBillingOptions({values:old})[0]?.label??'',/ancien choix/);
+ assert.deepEqual(selectedBillingOptions({values:{...old,nightLongDrinks:'Non'}}),[]);
+ const values={...old,nightLongDrinks:'Oui',nightDrink1:'Gin tonic',nightDrink2:'Mojito',nightDrink3:'Cuba libre'};
+ assert.equal(activeServiceValues(values).nightDrink3,'Cuba libre');
+ assert.deepEqual(selectedBillingOptions({values}),[{section:'Bar de nuit',label:'Option bar de nuit · 3 long drinks',price:'+14 € / personne'}]);
+ assert.deepEqual(selectedBillingOptions({values:{...values,nightInterview:'Non'}}),[]);
+ assert.equal(activeServiceValues({...values,nightLongDrinks:'Non'}).nightDrink1,undefined);
+ assert.equal(values.nightDrink1,'Gin tonic');
+});
+
+test('les quantités des fontaines ne créent pas de commande implicite et les options désactivées restent muettes',()=>{
+ const values={formula:'Symbiose',extraFountains:'Fontaine de mojito',extraFountainOrders:'{"Fontaine de mojito":3}',mojitoFlavour:'Fraise',cocktailChampagne:'Champagne',drinkOptions:'Champagne avec alcool',trouNormandEnabled:'Oui',trouNormandChoice:'Sur mesure',trouNormandCustom:'Glace citron',mignardisesEnabled:'Oui',mignardiseAssortment:'Macarons',iceCreamBar:'Oui',fruitBar:'Oui'};
+ const labels=selectedBillingOptions({values}).map(x=>x.label);
+ assert(labels.includes('3 × Fontaine de mojito · Fraise'));
+ assert.equal(labels.filter(x=>x.toLowerCase().includes('champagne')).length,1);
+ for(const label of ['Trou normand','Mignardises','Bar à glace','Bar à fruits'])assert(labels.includes(label),label);
+ assert.equal(activeServiceValues({...values,trouNormandEnabled:''}).trouNormandCustom,undefined);
+ assert.equal(activeServiceValues({...values,extraFountains:''}).extraFountainOrders,undefined);
+ assert(!selectedBillingOptions({values:{...values,extraFountainOrders:''}}).some(x=>x.label.startsWith('1 ×')));
+});
