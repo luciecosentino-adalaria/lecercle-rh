@@ -21,7 +21,7 @@ const withoutGeneric=(v:string)=>v==='À définir'?'':v;
 export function buildClientInterview(d:Snapshot):ClientInterview{
  // Never forward the original object or enumerate all dossier fields; only
  // fields already intended for the couple enter this export.
- const v=activeServiceValues(Object.fromEntries(['date','place',...reception,...times,'tastingDate',...food,'cocktailSoftProvided','nightBar','extraFountainOrders'].map(k=>[k,d.values[k]?.trim()||''])),d.tasting||d.occasion==='Dégustation',d.planningSource?.formula);
+ const v=activeServiceValues(Object.fromEntries(['date','place',...reception,...times,'tastingDate',...food,'cocktailSoftProvided','nightBar','extraFountainOrders'].filter(k=>k!=='childMenus'||Object.hasOwn(d.values,k)).map(k=>[k,d.values[k]?.trim()||''])),d.tasting||d.occasion==='Dégustation',d.planningSource?.formula);
  const wedding=!d.occasion||d.occasion==='Mariage';
  if(!wedding)for(const k of ['mairie','mairiePlace','ceremony','ceremonyPlace','secularOnSite','dance','tastingDate'])delete v[k];
  v.chouxFlavours=chouxText(v).replaceAll('\n',', ');

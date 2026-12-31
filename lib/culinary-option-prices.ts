@@ -14,6 +14,7 @@ const pricesByDrink:Record<string,string>={
 };
 export function optionPrice(field:string,formula:string,item?:string,group?:string,tasting=false,custom=false):string|undefined{
  if(tasting)return;
+ if(['optionalMain','optionalSides'].includes(field)&&item)return 'Sur devis';
  // Repères de la plaquette Traiteur 2026–2027 : uniquement affichés, jamais calculés ni enregistrés dans le devis.
  if(field==='extraFountains')return item?({'Cocktails':'+80 € / fontaine',Softs:'+25 € / fontaine',Mocktails:'+45 € / fontaine'}[group??'']??quotation):undefined;
  if(field==='drinkOptions'&&item)return pricesByDrink[item]??(formula==='Welcome Party'&&['Bar à rosé','Bar à Spritz'].includes(item)?perPerson(12):item==='Bar à rosé'&&formula.startsWith('Brunch')?perPerson(12):quotation);

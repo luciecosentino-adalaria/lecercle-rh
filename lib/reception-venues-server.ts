@@ -1,6 +1,6 @@
 import {env} from 'cloudflare:workers';
 import {currentUser,hasRole} from './auth';
-import {accountCanAdminCatering} from './account-roles';
+import {accountCanAdminCatering,accountIsLeaderHome} from './account-roles';
 import {managesDossier,type PortalState} from './portal';
 import {venueNameKey,type ReceptionVenue} from './reception-venues';
 export const venueHeaders={
@@ -21,8 +21,9 @@ export async function venueAuth(req:Request,write=false){
  const user=await currentUser(req);
  if(!user)throw new VenueHttpError('Connexion requise.',401);
  const admin=accountCanAdminCatering(user.username,user.roles);
- if(!admin&&(write||!hasRole(user,'Leader expérience')))throw new VenueHttpError('Accès réservé à l’équipe Traiteur autorisée.',403);
- return {admin,user};
+ const canEdit=admin||accountIsLeaderHome(user.roles);
+ if(!canEdit&&(write||!hasRole(user,'Leader expérience')))throw new VenueHttpError('Accès réservé à l’équipe Traiteur autorisée.',403);
+ return {admin,user,canEdit};
 }
 export async function ensureVenues(){
  await env.DB.batch([
@@ -43,6 +44,7 @@ export async function venueForPlace(place:string){
 }
 
 export async function dossierVenueAccess(id:string,auth:Awaited<ReturnType<typeof venueAuth>>,mustManage=false){
+ if(accountIsLeaderHome(auth.user.roles))throw new VenueHttpError('Ce dossier est hors du périmètre Leader Home.',403);
  if(!/^[a-zA-Z0-9._:-]{1,128}$/.test(id))throw new VenueHttpError('Dossier introuvable.',404);
  const row=await env.DB.prepare('SELECT revision,payload FROM demo_state WHERE id=1').first<{revision:number;payload:string}>();
  const dossier=row&&(JSON.parse(row.payload) as PortalState).catering?.find(d=>d.id===id&&d.status!=='archived');

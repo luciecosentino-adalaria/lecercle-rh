@@ -1,3 +1,4 @@
+import {planWithMignardises} from '../../../lib/mignardise-production';
 import {shoppingListForPlan} from '../../../lib/shopping-list-server';
 import {backupFormula,backupTemplateKey} from '../../../lib/backup-template-key';
 import {blankBackupTemplate,boundedBackupPack,installBackupPack} from '../../../lib/backup-template-server';
@@ -113,7 +114,7 @@ export async function POST(req:Request){
   const changed=applyPortal(x.state,a,x.user,issued,leaders.find(l=>l.id===a.leaderId));
   if(a.type==='go'){
    const dossier=changed.state.catering!.find(item=>item.id===changed.id)!;
-   dossier.shoppingList=await shoppingListForPlan(dossier.productionPlan??[]);
+   dossier.shoppingList=await shoppingListForPlan(planWithMignardises(dossier));
   }
   const payload=serializeState(changed.state);
   if(new TextEncoder().encode(payload).length>1_800_000)return send({error:'Capacité de stockage atteinte. Préviens Le Cercle.'},507);

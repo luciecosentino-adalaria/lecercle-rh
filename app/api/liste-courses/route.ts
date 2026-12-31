@@ -1,6 +1,7 @@
 import {env} from 'cloudflare:workers';
 import {currentUser} from '../../../lib/auth';
 import type {PortalState} from '../../../lib/portal';
+import {planWithMignardises} from '../../../lib/mignardise-production';
 import {shoppingListForPlan} from '../../../lib/shopping-list-server';
 
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
@@ -17,7 +18,7 @@ export async function GET(req:Request){
   const dossier=state?.catering?.filter(item=>item.status==='confirmed'&&item.goAt&&item.eventId===eventId)
    .sort((a,b)=>b.goAt!.localeCompare(a.goAt!))[0];
   if(!event||!dossier)return send({error:'La liste est disponible après le GO production. Une révision suspend la liste précédente.'},404);
-  const list=dossier.shoppingList??await shoppingListForPlan(dossier.productionPlan??[]);
+  const list=dossier.shoppingList??await shoppingListForPlan(planWithMignardises(dossier));
   return send({event:event.name,date:event.date,goAt:dossier.goAt,list});
  }catch{return send({error:'Liste de courses temporairement indisponible.'},503);}
 }

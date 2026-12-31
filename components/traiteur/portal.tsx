@@ -1,7 +1,7 @@
 'use client';
-import {fountainKey,fountainOrders,mojitoFountain,normandChoices,mignardiseChoices} from '@/lib/event-menu';
+import {fountainKey,fountainOrders,mojitoFountain,normandChoices} from '@/lib/event-menu';
 import {champenoiseFountain,cocktailSelection,dietDetailIds,dietInterviewAnswer,nightInterviewAnswer,hasLemonade,inferredChampenoiseFlavour,isChampenoiseFountain,serviceChoiceOptions,serviceDependencies,serviceFieldVisible,serviceSections} from '../../lib/event-menu';
-import {brunchFormula,isBrunchFormula,isMenuSelectionField,menuSelectionFor,selectionLines} from '../../lib/menu-selections';
+import {brunchFormula,isBrunchFormula,isMenuSelectionField,menuSelectionFor,optionalMealSelection,selectionLines} from '../../lib/menu-selections';
 import {bookHours,chouxFlavours,chouxText,dessertOptionLabel,hasCakeInspiration,isBookStage,isChouxDessert,isEntremetsDessert,isMacaronDessert,maxChouxFlavours,type GuestFood} from '../../lib/book-details';
 import {buildReceptionMenu,receptionMenuAvailable,receptionMenuFilename} from '../../lib/reception-menu';
 import ChildMenus from './child-menus';
@@ -35,7 +35,9 @@ import {parisDay} from '../../lib/prestation-calendar';
 import {dossierSearchTerms,matchesDossierSearch,dossierCalendarDates,dossierCalendarMonth} from '../../lib/prestation-search';
 import {serviceAttendance,serviceExtraText} from '../../lib/service-attendance';
 import {fountainText,quantityForPiece,serviceQuantities} from '../../lib/service-quantities';
-import {RoadbookAutosave} from '../../lib/roadbook-autosave';
+import {RoadbookAutosave,saveThenLock} from '../../lib/roadbook-autosave';
+import BookAdminTabs from './book-admin-tabs';
+import './book-admin.css';
 import './portal.css';
 type Screen='team'|'admin'|'client';
 type D={guestFood?:GuestFood[];serviceNote?:string;starterIncluded?:boolean;starterInFormula?:boolean;laboBirthday?:boolean;tasting?:boolean;ownerId?:string;leaderLabel?:string;planToReview?:boolean;canGo?:boolean;approvedAt?:string;approvedBy?:string;reopened?:boolean;ratios?:{kitchen:number;service:number;hosts:number;drivers:number};editable?:boolean;occasion?:string;title?:string;displayTitle?:string;brochure?:string;custom?:boolean;missionsOpenedAt?:string;staffingAlerts?:{date:string;role:string;needed:number;remaining:number}[];staffingNeeds?:{chauffeurs?:number;chefs:number;serveurs:number|null;maitreHotel:number};stage:'signature'|'signed'|'ready';guestSource?:{total?:number;label?:string};productionPlan?:{pieceId?:string;purchased?:boolean;recipe?:string;catalogVersion?:number;label:string;unit:string;quantity:number;plannedDate?:string}[];id:string;rev:number;names:[string,string];values:Record<string,string>;locks:string[];status:'draft'|'confirmed'|'archived';goAt?:string;eventId?:string;linkedEventId?:string;planningSource?:{title:string;dates:string[];reference:string;formula?:string;guests?:number;guestLabel?:string;hours?:string};
@@ -62,6 +64,9 @@ function WeddingCountdown({date}:{date:string}){
 export default function Portal({screen}:{screen:Screen}){
  const access=useRef<string|null>(null);
  const [data,setData]=useState<Data|null>(null),[status,setStatus]=useState<'load'|'ok'|'closed'>('load'),[error,setError]=useState(''),[note,setNote]=useState(''),[actionBusy,setBusy]=useState(false);
+ const lastData=useRef<Data|null>(null);
+ const lockInFlight=useRef(false);
+ function acceptData(value:Data){lastData.current=value;setData(value);}
  const [autoSaving,setAutoSaving]=useState(false),[autoSaved,setAutoSaved]=useState(false);
  const busy=actionBusy||autoSaving;
  const auto=useRef(new RoadbookAutosave());
@@ -159,7 +164,7 @@ export default function Portal({screen}:{screen:Screen}){
    return j as Data;
  }
  async function refresh(){
-  setError('');setNote('');try{const j=await call();setData(j);setStatus('ok');clearDraft();setBackupFailed(false);setServiceDraft(null);setFoodDirty(false);}
+  setError('');setNote('');try{const j=await call();acceptData(j);setStatus('ok');clearDraft();setBackupFailed(false);setServiceDraft(null);setFoodDirty(false);}
   catch(e){setError(e instanceof Error?e.message:'Chargement impossible.');setStatus('closed');}
  }
  useEffect(()=>{
@@ -172,14 +177,42 @@ export default function Portal({screen}:{screen:Screen}){
  },[screen]);
  useEffect(()=>{if(active&&screen!=='client'&&window.matchMedia('(max-width: 760px)').matches)dossierPane.current?.scrollIntoView({block:'start'});},[active,screen]);
  async function mutate(a:Record<string,unknown>,message='Enregistré.'){
-  if(busy||autoRun.current||backupInFlight.current)return false;setBusy(true);setError('');setNote('');
+  if(busy||lockInFlight.current||autoRun.current||backupInFlight.current)return false;setBusy(true);setError('');setNote('');
   try{
    const j=await call(d?{id:d.id,rev:d.rev,...a}:a);
-   setData(j);if(a.type==='create'&&j.id){setActive(j.id);if(dossierView==='calendar')setCalendarCollapsed(true);setFilter('Tous');setQuery('');setOverride(null);setProdRows(3);setTab('road');setLinkEvent('')}
+   acceptData(j);if(a.type==='create'&&j.id){setActive(j.id);if(dossierView==='calendar')setCalendarCollapsed(true);setFilter('Tous');setQuery('');setOverride(null);setProdRows(3);setTab('road');setLinkEvent('')}
    setInvite(j.invite?window.location.origin+j.invite:'');setProposal(null);
    if(a.type==='edit'||a.type==='create'){clearDraft();setBackupFailed(false)}
    setNote(message);return true;
   }catch(e){setError(e instanceof Error?e.message:'Enregistrement impossible.');return false}finally{setBusy(false)}
+ }
+ async function changeLock(field:string){
+  if(!d||!administrator||d.status!=='draft'||actionBusy||lockInFlight.current||backupInFlight.current)return;
+  // Check only changed fields, just as on a normal autosave.
+  for(const key of Object.keys(auto.current.draft)){
+   const input=document.getElementById('f-'+key);
+   if(input instanceof HTMLInputElement&&!input.validity.valid){input.reportValidity();setError('Corrige la saisie en cours avant de modifier le verrou.');return;}
+  }
+  // Leave the control clickable while a save is in flight: clicking can itself
+  // blur an edited field. Use the acknowledged revision, not this render's rev.
+  lockInFlight.current=true;setBusy(true);setError('');setNote('');
+  const dossierId=d.id,targetLocked=!d.locks.includes(field),buffer=auto.current;
+  const current=()=>lastData.current?.dossiers.find(x=>x.id===dossierId&&x.editable&&x.status==='draft');
+  const apply=async(snapshot:D,action:Record<string,unknown>)=>{
+   const result=await call({id:snapshot.id,rev:snapshot.rev,...action});
+   const next=result.dossiers.find(x=>x.id===dossierId);
+   if(!next||!next.editable||next.status!=='draft')throw Error('Ce dossier n’est plus disponible en modification.');
+   acceptData(result);return next;
+  };
+  try{
+   await saveThenLock({buffer,inFlight:autoRun.current,current,field,targetLocked,syncDraft,
+    save:async(snapshot,fields)=>{const saved=await apply(snapshot,{type:'edit',fields});setBackupFailed(false);setAutoSaved(true);return saved;},
+    toggle:(snapshot,field)=>apply(snapshot,{type:'lock',field})});
+   setNote(targetLocked?'Champ verrouillé.':'Champ déverrouillé.');
+  }catch(e){
+   const detail=e instanceof Error?e.message:'Réessaie lorsque la connexion est disponible.';
+   setError((buffer.blocked?'Enregistrement non confirmé. La saisie reste à l’écran. ':'Modification du verrou non confirmée. ')+detail);
+  }finally{lockInFlight.current=false;setBusy(false);}
  }
  function modelFor(snapshot:D,kind:BackupKind){
   const key=backupTemplateKey(kind,backupFormula(snapshot));
@@ -295,7 +328,7 @@ export default function Portal({screen}:{screen:Screen}){
     response=j;return current;
    };
    saved=await confirmedBackup(d,changed,()=>canonical(),()=>canonical({id:d.id,rev:d.rev,type:'edit',fields:changed}));
-   if(response)setData(response);clearDraft();
+   if(response)acceptData(response);clearDraft();
    const {standard,photoNotice}=await downloadBackup(saved,false,currentBackupKind);
    setNote((standard?'Version enregistrée vérifiée. Le modèle noir et or était indisponible : la copie de secours standard a été téléchargée.':'Version enregistrée vérifiée. Le téléchargement du PDF de secours a été lancé.')+photoNotice);
   }catch(e){
@@ -316,7 +349,7 @@ export default function Portal({screen}:{screen:Screen}){
  }
  function set(k:string,v:string){auto.current.stage(k,v);syncDraft();}
  function queueRoadbook(keys:readonly string[],manual=false){
-  if(!d||!writeAllowed||d.status!=='draft'||actionBusy||backupInFlight.current)return;
+  if(!d||!writeAllowed||d.status!=='draft'||actionBusy||lockInFlight.current||backupInFlight.current)return;
   const buffer=auto.current;
   if(buffer.blocked&&!manual)return; // A rejected revision is never silently rebased.
   if(!keys.some(key=>Object.hasOwn(buffer.draft,key)))return;
@@ -337,7 +370,7 @@ export default function Portal({screen}:{screen:Screen}){
      if(!saved)throw Error('Le dossier n’est plus disponible.');
      current=saved;
      buffer.received(fields);syncDraft();
-     setData(j);stored=true;
+     acceptData(j);stored=true;
     }
     if(stored){setBackupFailed(false);setAutoSaved(true);}
    }catch(e){
@@ -355,13 +388,13 @@ export default function Portal({screen}:{screen:Screen}){
   window.addEventListener('beforeunload',onLeave);
   return ()=>window.removeEventListener('beforeunload',onLeave);
  },[pending,autoSaving,foodDirty]);
- function nav(to:typeof tab){if(backupInFlight.current||to===tab)return;if(autoRun.current){void autoRun.current.then(()=>nav(to));return}if(to!==tab&&(Object.keys(auto.current.draft).length||prodDirty||foodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer d’onglet ?'))return;setTab(to);setFoodDirty(false);setProdDirty(false);clearDraft();setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
- function open(id:string,month?:string,to:typeof tab='road'){if(backupInFlight.current||actionBusy)return;if(autoRun.current){void autoRun.current.then(()=>open(id,month,to));return}if(id===active){if(to==='payments'&&tab!==to){if(serviceDirty&&!confirm('La note de service n’est pas enregistrée. Changer d’onglet ?'))return;nav(to)}if(month)setCalendarMonth(month);if(dossierView==='calendar'){setCalendarCollapsed(true);if(window.matchMedia('(max-width: 760px)').matches)window.requestAnimationFrame(()=>dossierPane.current?.scrollIntoView({block:'start'}))}return}if((Object.keys(auto.current.draft).length||prodDirty||serviceDirty||foodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer de dossier ?'))return;if(month)setCalendarMonth(month);setServiceDraft(null);setFoodDirty(false);if(dossierView==='calendar')setCalendarCollapsed(true);setActive(id);setOverride(null);setProdRows(3);setProdDirty(false);setTab(to);clearDraft();setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
+ function nav(to:typeof tab){if(lockInFlight.current||backupInFlight.current||to===tab)return;if(autoRun.current){void autoRun.current.then(()=>nav(to));return}if(to!==tab&&(Object.keys(auto.current.draft).length||prodDirty||foodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer d’onglet ?'))return;setTab(to);setFoodDirty(false);setProdDirty(false);clearDraft();setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
+ function open(id:string,month?:string,to:typeof tab='road'){if(lockInFlight.current||backupInFlight.current||actionBusy)return;if(autoRun.current){void autoRun.current.then(()=>open(id,month,to));return}if(id===active){if(to==='payments'&&tab!==to){if(serviceDirty&&!confirm('La note de service n’est pas enregistrée. Changer d’onglet ?'))return;nav(to)}if(month)setCalendarMonth(month);if(dossierView==='calendar'){setCalendarCollapsed(true);if(window.matchMedia('(max-width: 760px)').matches)window.requestAnimationFrame(()=>dossierPane.current?.scrollIntoView({block:'start'}))}return}if((Object.keys(auto.current.draft).length||prodDirty||serviceDirty||foodDirty)&&!confirm('Des modifications ne sont pas enregistrées. Changer de dossier ?'))return;if(month)setCalendarMonth(month);setServiceDraft(null);setFoodDirty(false);if(dossierView==='calendar')setCalendarCollapsed(true);setActive(id);setOverride(null);setProdRows(3);setProdDirty(false);setTab(to);clearDraft();setBackupFailed(false);setProposal(null);setInvite('');setError('');setNote('')}
  function field(f:Field,shortLabel?:string){
   if(!d)return null;
   const current=changed[f.id]??(d.values[f.id]||(f.id==='champenoiseFlavour'?inferredChampenoiseFlavour(menuValues):''));
   const priceFormula=backupFormula({...d,values:menuValues});
-  const priceFor=(item?:string,group?:string)=>d.brochure&&d.brochure!=='Traiteur'?undefined:optionPrice(f.id,f.id==='brunch'?brunchFormula(priceFormula,menuValues.brunchType):priceFormula,item,group,!!d.tasting,!!d.custom);
+  const priceFor=(item?:string,group?:string)=>['optionalMain','optionalSides'].includes(f.id)?(item?'Sur devis':undefined):d.brochure&&d.brochure!=='Traiteur'?undefined:optionPrice(f.id,f.id==='brunch'?brunchFormula(priceFormula,menuValues.brunchType):priceFormula,item,group,!!d.tasting,!!d.custom);
   const priceTag=(price?:string)=>price?<small className="pc-option-price"> · {price}</small>:null;
   const locked=d.locks.includes(f.id);
   const fixed=Boolean(d.linkedEventId&&['date','place'].includes(f.id)&&!(f.id==='place'&&administrator&&d.planningSource&&!d.values.place));
@@ -374,12 +407,12 @@ export default function Portal({screen}:{screen:Screen}){
      set(f.id,next.join('\n'));queueRoadbook([f.id]);
     }}/>{option}</label>)}</div>
     {d.values.tableware&&<p className="pc-note"><strong>Ancienne saisie : </strong>{d.values.tableware}</p>}
-    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
+    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={actionBusy} onClick={()=>void changeLock(f.id)}>{locked?'Déverrouiller':'Verrouiller'}</button>}
    </fieldset>;
   }
   if(f.id==='childMenus')return <div key={f.id} className="pc-wide">
    <ChildMenus key={d.id} value={current} oldCount={d.values.childMenuCount} oldNote={d.values.childMenuDetails} disabled={inactive} onChange={value=>{set(f.id,value);queueRoadbook([f.id]);}}/>
-   {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller les menus enfants':'Verrouiller les menus enfants'}</button>}
+   {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={actionBusy} onClick={()=>void changeLock(f.id)}>{locked?'Déverrouiller les menus enfants':'Verrouiller les menus enfants'}</button>}
   </div>;
   if(f.id==='dietInterview'||f.id==='nightInterview'||f.id==='brunchInterview'||f.id==='nightLongDrinks'){
    const selected=f.id==='dietInterview'?dietAnswer:f.id==='nightInterview'?nightAnswer:f.id==='nightLongDrinks'?current:roadBrunchAnswer(menuValues);
@@ -391,7 +424,7 @@ export default function Portal({screen}:{screen:Screen}){
     <legend>{f.label}{locked&&<span className="pc-lock">Verrouillé</span>}</legend>
     {f.id==='dietInterview'&&<p className="pc-cocktail-note">On prévoit une solution pour chaque invité. Si besoin, on notera les régimes et allergies ensemble en fin d’entretien.</p>}
     <div className="pc-actions">{['Oui','Non'].map(value=><label key={value}><input type="radio" name={'interview-'+f.id} checked={selected===value} disabled={inactive} onChange={()=>onChoose(value)}/> {value}</label>)}</div>
-    {f.id==='nightLongDrinks'&&administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
+    {f.id==='nightLongDrinks'&&administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={actionBusy} onClick={()=>void changeLock(f.id)}>{locked?'Déverrouiller':'Verrouiller'}</button>}
    </fieldset>;
   }
   if(f.id==='distinctSpecialMealCount')return <div key={f.id} className="pc-field full">
@@ -404,13 +437,12 @@ export default function Portal({screen}:{screen:Screen}){
    <label className="pc-confirm-contract"><input type="checkbox" checked={snackRoadAnswer(menuValues)==='Oui'} disabled={inactive} onChange={e=>{
     set(f.id,e.target.checked?'Oui':'Non');queueRoadbook([f.id]);
    }}/> <span>Prévoir un bar à goûter</span>{locked&&<span className="pc-lock">Verrouillé</span>}</label>
-   {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
+   {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={actionBusy} onClick={()=>void changeLock(f.id)}>{locked?'Déverrouiller':'Verrouiller'}</button>}
    {screen==='client'&&locked&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>setProposal(proposal===f.id?null:f.id)}>Proposer une modification</button>}
   </div>;
   if(f.id==='extraFountainOrders'||f.id==='mojitoFlavour'&&!shortLabel)return null;
   if(f.id==='trouNormandChoice')return <label key={f.id} className="pc-field">{f.label}
    <select value={current} disabled={inactive} onChange={e=>{set(f.id,e.target.value);queueRoadbook([f.id,...serviceDependencies[f.id]]);}}><option value="">À préciser…</option>{normandChoices.map(x=><option key={x}>{x}</option>)}</select></label>;
-  if(f.id==='mignardiseAssortment')return <fieldset key={f.id} className="pc-bites pc-wide"><legend>{f.label}</legend><div className="pc-checks">{mignardiseChoices.map(item=><label key={item}><input type="checkbox" checked={selectionLines(current).includes(item)} disabled={inactive} onChange={e=>{const selected=new Set(selectionLines(current));if(e.target.checked)selected.add(item);else selected.delete(item);set(f.id,[...selected].join('\n'));queueRoadbook([f.id,...serviceDependencies[f.id]]);}}/>{item}</label>)}</div></fieldset>;
   if(f.kind==='choice'){
    const choices=roadTimelineChoiceOptions[f.id]??serviceChoiceOptions[f.id]??[];
    const selected=f.id==='snackBarScheduled'?snackRoadAnswer(menuValues):f.id==='cocktailTwoSteps'?cocktailRoadAnswer(menuValues):current;
@@ -422,9 +454,20 @@ export default function Portal({screen}:{screen:Screen}){
     }}><option value="">À préciser…</option>{choices.map(option=><option key={option}>{option}</option>)}</select>
    </div>;
   }
+  if(f.id==='personalizedFormula')return <div key={f.id} className="pc-field full">
+   <label className="pc-confirm-contract"><input type="checkbox" checked={current==='Oui'} disabled={inactive} onChange={e=>{set(f.id,e.target.checked?'Oui':'');queueRoadbook([f.id]);}}/> <span>{f.label}</span>{locked&&<span className="pc-lock">Verrouillé</span>}</label>
+   <p className="pc-cocktail-note">La formule du devis reste inchangée. Les choix supplémentaires sont conservés si vous décochez cette case et réapparaissent à la réouverture.</p>
+   {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={actionBusy} onClick={()=>void changeLock(f.id)}>{locked?'Déverrouiller':'Verrouiller'}</button>}
+  </div>;
+  if(f.id==='globalDiet')return <div key={f.id} className="pc-field full">
+   <label htmlFor="f-globalDiet">{f.label}{locked&&<span className="pc-lock">Verrouillé</span>}</label>
+   <select id="f-globalDiet" disabled={inactive} value={current} onChange={e=>{set(f.id,e.target.value);queueRoadbook([f.id]);}}><option value="">À préciser…</option>{serviceChoiceOptions.globalDiet?.map(item=><option key={item}>{item}</option>)}</select>
+   <p className="pc-cocktail-note">Exigence globale à confirmer avec Le Cercle (origine des produits, préparation et service). Indépendante des repas individuels de remplacement.</p>
+   {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={actionBusy} onClick={()=>void changeLock(f.id)}>{locked?'Déverrouiller':'Verrouiller'}</button>}
+  </div>;
   if(f.kind==='checkbox')return <div key={f.id} className="pc-field full">
    <label className="pc-confirm-contract"><input type="checkbox" checked={current==='Oui'} disabled={inactive} onChange={e=>{set(f.id,e.target.checked?'Oui':'');if(['dessertByCouple','cocktailWineProvided','starterOptionEnabled','amuseOptionEnabled','veganCheese','cocktailChampagneTower','dessertChampagneTower','snackEnabled','trouNormandEnabled','mignardisesEnabled','iceCreamBar','fruitBar'].includes(f.id))queueRoadbook([f.id,...(serviceDependencies[f.id]??[])]);}} onBlur={e=>queueOnBlur(f.id,e)}/> <span>{f.label}{priceTag(priceFor())}</span>{locked&&<span className="pc-lock">Verrouillé</span>}</label>
-   {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
+   {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={actionBusy} onClick={()=>void changeLock(f.id)}>{locked?'Déverrouiller':'Verrouiller'}</button>}
   </div>;
   if(f.id==='chouxFlavours'){
    const selected=[...new Set(split(current))];
@@ -434,7 +477,7 @@ export default function Portal({screen}:{screen:Screen}){
      set(f.id,(e.target.checked?[...selected,flavour]:selected.filter(x=>x!==flavour)).join('\n'));
      queueRoadbook(['dessert',f.id]);
     }}/>{flavour}</label>)}</div>
-    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
+    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={actionBusy} onClick={()=>void changeLock(f.id)}>{locked?'Déverrouiller':'Verrouiller'}</button>}
    </fieldset>;
   }
   if(f.id==='extraBites'||f.id==='doubledBites'){
@@ -452,7 +495,8 @@ export default function Portal({screen}:{screen:Screen}){
   }
   if(isMenuSelectionField(f.id)){
    const activeFormula=changed.formula??d.values.formula??'';
-   const menu=menuSelectionFor(f.id,f.id==='brunch'?brunchFormula(activeFormula,menuValues.brunchType):activeFormula,!!d.custom,!!d.tasting);
+   const optional=f.id==='optionalMain'||f.id==='optionalSides';
+   const menu=optional?optionalMealSelection(f.id as 'optionalMain'|'optionalSides',priceFormula,menuValues[f.id==='optionalMain'?'main':'sides']):menuSelectionFor(f.id,f.id==='brunch'?brunchFormula(activeFormula,menuValues.brunchType):activeFormula,!!d.custom,!!d.tasting);
    const selected=selectionLines(current);
    const allowed=menu.mode==='catalog'?menu.groups.flatMap(g=>g.items):[];
    const previous=menu.mode==='free'?[]:selected.filter(item=>!allowed.includes(item));
@@ -469,7 +513,7 @@ export default function Portal({screen}:{screen:Screen}){
      set(lemonStyle,e.target.checked?'Version limonade':'Classique');
      queueRoadbook(['formula',...(serviceDependencies[lemonStyle]??[]),lemonStyle]);
     }}/> Version limonade</label>
-    {administrator&&d.status==='draft'&&<button className="pc-inline" type="button" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:lemonStyle})}>{lemonLocked?'Déverrouiller la variante':'Verrouiller la variante'}</button>}
+    {administrator&&d.status==='draft'&&<button className="pc-inline" type="button" disabled={actionBusy} onClick={()=>void changeLock(lemonStyle)}>{lemonLocked?'Déverrouiller la variante':'Verrouiller la variante'}</button>}
    </>;
    const firstLemonade=selected.find(hasLemonade);
    const dessertSection=f.id==='dessert';
@@ -484,7 +528,7 @@ export default function Portal({screen}:{screen:Screen}){
    const champenoiseField=f.id==='extraFountains'?mealFields.find(x=>x.id==='champenoiseFlavour'):undefined;
    const soupAnchor=champenoiseField?selected.includes(champenoiseFountain)?champenoiseFountain:selected.find(isChampenoiseFountain):undefined;
    const renderOption=(item:string,legacy=false,group?:string)=>{
-    const option=<label className={((['drinkOptions','cocktailSoftChoices'].includes(f.id)&&['Eau plate','Eau gazeuse'].includes(item))||(dessertSection&&['Wedding cake','Nude cake'].includes(item)))?'pc-check-separate':undefined}><input type="checkbox" checked={selected.includes(item)} disabled={inactive} onChange={e=>toggle(item,!legacy&&e.target.checked)}/><span>{dessertSection?dessertOptionLabel(item):item===champenoiseFountain?'Fontaine de soupe champenoise':item}{!legacy&&priceTag(priceFor(item,group))}</span></label>;
+    const option=<label className={((['drinkOptions','cocktailSoftChoices'].includes(f.id)&&['Eau plate','Eau gazeuse'].includes(item))||(dessertSection&&['Wedding cake','Nude cake'].includes(item)))?'pc-check-separate':undefined}><input type="checkbox" checked={selected.includes(item)} disabled={inactive} onChange={e=>toggle(item,!legacy&&e.target.checked)}/><span>{dessertSection?dessertOptionLabel(item):item===champenoiseFountain?'Fontaine de soupe champenoise':item}{(optional||!legacy)&&priceTag(priceFor(item,group))}</span></label>;
     if(f.id==='extraFountains'&&selected.includes(item)){
      const orders=fountainOrders(menuValues.extraFountainOrders),key=fountainKey(item),quantityLock=d.locks.includes('extraFountainOrders');
      const mojito=mealFields.find(x=>x.id==='mojitoFlavour');
@@ -513,7 +557,7 @@ export default function Portal({screen}:{screen:Screen}){
      </fieldset>;
     })}
     {customSides&&<label className="pc-field">Autres accompagnements convenus au devis<textarea rows={2} maxLength={1200} disabled={inactive} defaultValue={previous.join('\n')} key={d.id+':autres-accompagnements'} onBlur={e=>{set(f.id,[...selected.filter(item=>allowed.includes(item)),...selectionLines(e.target.value)].join('\n'));queueRoadbook(['formula',f.id]);}}/></label>}
-    {!customSides&&!!previous.length&&<fieldset className="pc-bites"><legend>Choix précédents, hors carte actuelle</legend><div className="pc-checks">{previous.filter(item=>f.id!=='drinkOptions'||item!=='Bar de nuit').map(item=>renderOption(item,true))}</div></fieldset>}
+    {!customSides&&!!previous.length&&<fieldset className="pc-bites"><legend>{optional?'Choix antérieurs à vérifier (hors dotation ou déjà inclus)':'Choix précédents, hors carte actuelle'}</legend><div className="pc-checks">{previous.filter(item=>f.id!=='drinkOptions'||item!=='Bar de nuit').map(item=>renderOption(item,true))}</div></fieldset>}
     {!chouxGroup&&chouxField&&field(chouxField)}
     {!macaronGroup&&macaronField&&field(macaronField)}
     {menu.mode==='free'&&entremetsField&&field(entremetsField)}
@@ -522,7 +566,7 @@ export default function Portal({screen}:{screen:Screen}){
    return <div key={f.id} className="pc-field full pc-cocktail">
     <h3>{f.label} {locked&&<span className="pc-lock">Verrouillé</span>}</h3>
     {options}
-    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
+    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={actionBusy} onClick={()=>void changeLock(f.id)}>{locked?'Déverrouiller':'Verrouiller'}</button>}
    </div>;
   }
   if(f.kind==='checklist'){
@@ -541,7 +585,7 @@ export default function Portal({screen}:{screen:Screen}){
       <div className="pc-checks">{g.items.map(b=><label key={b}><input type="checkbox" disabled={inactive} checked={selected.includes(b)} onChange={e=>toggle(b,e.target.checked)} onBlur={e=>queueOnBlur(f.id,e)}/>{b}</label>)}</div></fieldset>;
     })}
     {!!previous.length&&<fieldset className="pc-bites"><legend>Choix précédents, hors carte actuelle</legend><p className="pc-cocktail-note">Décochez-les si le devis ne les prévoit plus. Ils ne sont pas comptés dans la dotation.</p><div className="pc-checks">{previous.map(b=><label key={b}><input type="checkbox" disabled={inactive} checked onChange={()=>{toggle(b,false);queueRoadbook([f.id]);}}/>{b}</label>)}</div></fieldset>}
-    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller les pièces':'Verrouiller les pièces'}</button>}
+    {administrator&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={actionBusy} onClick={()=>void changeLock(f.id)}>{locked?'Déverrouiller les pièces':'Verrouiller les pièces'}</button>}
    </div>
   }
   return <div key={f.id} className={'pc-field '+(f.kind==='long'?'full':'')}>
@@ -553,7 +597,7 @@ export default function Portal({screen}:{screen:Screen}){
       list={d.values.formula==='Osmose'&&suggestions[f.id]?'options-'+f.id:undefined} onChange={e=>set(f.id,e.target.value)} onBlur={e=>queueOnBlur(f.id,e)}/>
       {d.values.formula==='Osmose'&&suggestions[f.id]&&<datalist id={'options-'+f.id}>{suggestions[f.id].map(x=><option key={x} value={x}/>)}</datalist>}</>}
    {f.id==='allergyGuestCount'&&<small id="book-allergy-count-help">Compter chaque personne une seule fois, même si elle a plusieurs allergies ou un menu végé.</small>}
-   {administrator&&!fixed&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>void mutate({type:'lock',field:f.id})}>{locked?'Déverrouiller':'Verrouiller'}</button>}
+   {administrator&&!fixed&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={actionBusy} onClick={()=>void changeLock(f.id)}>{locked?'Déverrouiller':'Verrouiller'}</button>}
    {screen==='client'&&!fixed&&locked&&d.status==='draft'&&<button type="button" className="pc-inline" disabled={busy||pending} onClick={()=>setProposal(proposal===f.id?null:f.id)}>Proposer une modification</button>}
   </div>
  }
@@ -607,6 +651,7 @@ export default function Portal({screen}:{screen:Screen}){
    <div className="pc-hero"><p className={screen==='client'?'pc-script':undefined}>{screen==='client'?'Votre espace privé':<>LE CERCLE-PROJECT · TRAITEUR</>}</p><h1>{hero}</h1><p>{screen==='client'?'Préparez votre réception avec Le Cercle. Retrouvez ici le déroulé et vos choix culinaires.':screen==='admin'?'Supervisez tous les dossiers et gérez les contrats, les accès clients et les actions en lot.':canCreate?'Consultez tous les dossiers, puis pilotez les prestations qui vous sont attribuées.':'Consultez les prestations, le déroulé et les choix culinaires en lecture seule.'}</p></div>
    {status==='load'&&<p role="status">Ouverture de l’espace…</p>}
    {status==='closed'&&<Card title="Accès privé"><p role="alert">{error}</p>{screen!=='client'&&<a href="/">Se connecter à l’espace Équipe</a>}{screen==='client'&&<p>Si le lien a été renouvelé ou a expiré, demande un nouveau lien à ton interlocuteur au Cercle.</p>}</Card>}
+   {status==='ok'&&responsible&&screen==='admin'&&<BookAdminTabs/>}
    {status==='ok'&&responsible&&screen==='admin'&&<AppointmentsOverview refreshKey={appointmentsRefresh} onOpen={(id,to)=>{const target=data?.dossiers.find(x=>x.id===id);if(target){if(id===active&&tab!==to)nav(to);else open(id,dossierCalendarMonth(target),to);window.requestAnimationFrame(()=>((to==='road'?document.getElementById('pc-client-appointments'):null)??dossierPane.current)?.scrollIntoView({block:'start'}));}}}/>}
    {status==='ok'&&responsible&&screen==='admin'&&<PaymentsOverview disabled={busy} refreshKey={paymentRefresh} onOpen={id=>{const target=data?.dossiers.find(x=>x.id===id);if(target){open(id,dossierCalendarMonth(target),'payments');window.requestAnimationFrame(()=>dossierPane.current?.scrollIntoView({block:'start'}));}}}/>}
    {status==='ok'&&data&&<div className={screen==='client'?'pc-client-dossier':'pc-workspace'+(dossierView==='calendar'?' pc-calendar-workspace':'')+(collapsed?' pc-calendar-collapsed':'')}>
@@ -676,7 +721,7 @@ export default function Portal({screen}:{screen:Screen}){
     {responsible&&!!data.logisticsMissing&&<div className="pc-note"><strong>Logistique :</strong> {data.logisticsMissing} mission(s) à ouvrir <button type="button" disabled={busy||pending} onClick={()=>{if(confirm('Ouvrir les missions logistiques manquantes des prestations signées ?'))void mutate({type:'open-logistics'},'Les missions logistiques manquantes sont ouvertes.')}}>Ouvrir les missions de logistique</button></div>}
     {responsible&&!!missionsRestantes&&<div className="pc-note"><button type="button" disabled={busy||pending} onClick={()=>{if(confirm('Ouvrir les missions des dossiers signés repris, sur la date de chaque prestation et sans horaires ?'))void mutate({type:'open-import-staffing'},'Les missions des dossiers signés sont ouvertes sans horaires.')}}>Ouvrir les missions des 53 dossiers signés</button></div>}
     {!d&&screen!=='client'&&<Card title="Fiche de prestation"><p>Sélectionnez une prestation {dossierView==='calendar'?'dans le calendrier':'dans la liste'} pour ouvrir sa fiche.</p></Card>}
-    {error&&<p className="pc-alert" role="alert">{error} <button type="button" disabled={busy} onClick={()=>{if(autoRun.current)return;if((!pending&&!serviceDirty)||confirm('Recharger sans les modifications en cours ?'))void refresh()}}>Recharger</button></p>}
+    {error&&<p className="pc-alert" role="alert">{error} <button type="button" disabled={busy} onClick={()=>{if(lockInFlight.current||autoRun.current)return;if((!pending&&!serviceDirty)||confirm('Recharger sans les modifications en cours ?'))void refresh()}}>Recharger</button></p>}
     {note&&<p className="pc-note" role="status">{note}</p>}
     {d&&<>
      <div className="pc-head"><div><h2>{dossierTitle(d)}</h2><p className={screen==='client'?undefined:'pc-note pc-dossier-summary'}>{screen==='client'?<>{df(d.values.date)} · {d.values.place}</>:[df(d.values.date),d.values.place?.trim()||'Lieu à préciser',...dossierHeadingDetails({...d,values:menuValues})].join(' · ')}</p></div>{d.laboBirthday?<span className="pc-status">Atelier anniversaire</span>:<Status status={d.stage} tasting={d.tasting} client={screen==='client'}/>}</div>
@@ -711,7 +756,7 @@ export default function Portal({screen}:{screen:Screen}){
       {tab==='road'&&d.guestSource&&<p className="pc-note"><strong>Convives prévus (tableau des prestations) : </strong>{d.guestSource.total??'À confirmer'}{d.guestSource.label&&d.guestSource.label!==String(d.guestSource.total??'')?' · '+d.guestSource.label:''}</p>}
       {tab==='road'&&roadExtras.length>0&&<div role="region" aria-label="Convives supplémentaires" className="pc-road-extras"><strong>Convives supplémentaires</strong><ul>{roadExtras.map(v=><li key={v.id}>{v.label} <strong>+{v.extra}</strong> <span>({v.total} au total)</span></li>)}</ul></div>}
       {tab==='road'&&administrator&&<DossierClientPhoto key={d.id+':client-photo'} dossierId={d.id}/>}
-      {writeAllowed&&d.status==='draft'&&<small role="status">{autoSaving?'Enregistrement en cours…':pending?'Modifications pas encore enregistrées.':autoSaved?'Modifications enregistrées.':'Les modifications sont enregistrées en quittant un champ.'}</small>}
+      {writeAllowed&&d.status==='draft'&&<small role="status">{lockInFlight.current?'Enregistrement et modification du verrou en cours…':autoSaving?'Enregistrement en cours…':pending?'Modifications pas encore enregistrées.':autoSaved?'Modifications enregistrées.':'Les modifications sont enregistrées en quittant un champ.'}</small>}
       {tab==='road'&&showVenue&&<DossierReceptionVenue key={d.id+':road-venue'} dossierId={d.id} place={d.values.place||''} selectable={administrator} autofill={administrator&&d.status==='draft'&&(!d.linkedEventId||!!(responsible&&d.planningSource&&!d.values.place))} onSelect={place=>mutate({type:'edit',fields:{place}},'Lieu de réception enregistré.')}/>}
       <form id="pc-roadbook-edit" onSubmit={save}><div className="pc-grid">{tab==='road'?<>{road.filter(f=>!f.id.startsWith('part')&&!timelineFieldIds.includes(f.id)&&f.id!=='notes'&&(f.id!=='place'||!showVenue)).map(roadField)}{roadTimeline()}{road.filter(f=>f.id==='notes').map(f=>field(f))}</>:serviceSections.map(stage=>{const extra=stage.title==='Welcomer · accueil'?culinaryAttendance.welcomeExtra:stage.title==='Cocktail'?culinaryAttendance.cocktailExtra:undefined;const total=stage.title==='Welcomer · accueil'?culinaryAttendance.welcomeTotal:culinaryAttendance.cocktailTotal;const fields=stage.ids.filter(id=>stage.title==='Bar de nuit'?id==='nightInterview'||nightAnswer==='Oui':stage.title==='Brunch'?id==='brunchInterview'||brunchAnswer==='Oui':true).flatMap(id=>mealFields.filter(f=>f.id===id&&(f.id!=='dessertByCouple'||administrator||menuValues.dessertByCouple==='Oui')));if(stage.title==='Régime alimentaire'&&(administrator||dietAnswer!=='Oui'))return null;return fields.length?<fieldset key={stage.title} className="pc-menu-stage"><legend>{stage.title}</legend>{!d.tasting&&extra!==undefined&&<p className="pc-note">Roadbook : {serviceExtraText(extra,total)}{extra>0&&(!d.brochure||d.brochure==='Traiteur')&&<small className="pc-option-price"> · {optionPrice(stage.title==='Welcomer · accueil'?'welcomeExtra':'cocktailExtra',backupFormula({...d,values:menuValues}),undefined,undefined,!!d.tasting,!!d.custom)}</small>}</p>}<div className="pc-grid">{fields.filter(f=>!['chouxFlavours','macaronFlavours','entremetsNotes','champenoiseFlavour'].includes(f.id)).map(f=>field(f))}</div></fieldset>:null})}
        {tab==='road'&&<><label className="pc-confirm-contract pc-wide"><input type="checkbox" checked={separate} disabled={actionBusy||!writeAllowed||d.status!=='draft'} onChange={e=>{setOverride(e.target.checked?d.id:'');if(!e.target.checked){const cleared=parts.filter(p=>(auto.current.draft[p.id]??d.values[p.id])&&!d.locks.includes(p.id));for(const p of cleared)set(p.id,'');queueRoadbook(cleared.map(p=>p.id));}}}/>Nombre de convives différent selon les temps forts</label>

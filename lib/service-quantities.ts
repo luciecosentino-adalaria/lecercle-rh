@@ -32,7 +32,7 @@ export function serviceQuantities(values:Record<string,string>,referenceTotal?:n
   if(adultMeals===undefined)warnings.push('Renseigner les adultes et les prestataires pour calculer les plats standards.');
   else if(specialMeals===undefined)warnings.push('Confirmer le nombre de repas de remplacement sans doublon (saisir 0 si aucun).');
   else if(specialMeals>adultMeals)warnings.push('Les repas de remplacement dépassent le total adultes + prestataires.');
-  if(chopLines(v.main).length>1)warnings.push('Plusieurs plats choisis : répartir manuellement le total des portions entre eux.');
+  if(chopLines(v.main).length>1||!!v.optionalMain)warnings.push('Plusieurs plats choisis : répartir manuellement le total des portions entre eux.');
  }
  const groups=[
   {field:'welcomeFountains',stage:'welcome',labels:chopLines(v.welcomeFountains),guests:welcomeGuests},
@@ -52,7 +52,7 @@ const isWineFountain=(x:string)=>/^(?:fontaine|jarre)\b|(?:vin blanc.*sureau|vin
 const isSoftFountain=(x:string)=>/^(?:fontaine|jarre)\b|^(?:citronnade|pamplemoussade|thé glacé|détox)(?:\s|$|[·,])/i.test(x);
 export function quantityForPiece(piece:Piece,values:Record<string,string>,calc:Counts):Quantity|undefined{
  if(piece.field==='bites'&&calc.cocktailAdults!==undefined)return {quantity:calc.cocktailAdults*(piece.doubled?2:1),unit:'pièces'};
- if(piece.field==='main'&&calc.standardMeals!==undefined&&chopLines(values.main).length===1)return {quantity:calc.standardMeals,unit:'portions'};
+ if(piece.field==='main'&&calc.standardMeals!==undefined&&chopLines(values.main).length===1&&!activeServiceValues(values).optionalMain)return {quantity:calc.standardMeals,unit:'portions'};
  if(piece.field==='wine'||piece.field==='soft')return calc.fountains.find(f=>f.field===piece.field&&f.label===piece.label);
 }
 

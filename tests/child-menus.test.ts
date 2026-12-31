@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {childMenuTotal,formatChildMenus,readChildMenus,setChildMenuPortions} from '../lib/child-menus.ts';
+import {childMenuEditor,childMenuTotal,formatChildMenus,readChildMenus,setChildMenuPortions} from '../lib/child-menus.ts';
 import {activeServiceValues} from '../lib/event-menu.ts';
 
 test('plusieurs tranches et menus enfants gardent chacun leur nombre de portions',()=>{
@@ -19,13 +19,26 @@ test('la liste remplace le total manuel dans le récapitulatif sans l’effacer 
  assert.equal(newValues.childMenuCount,'8');
  assert.equal(activeServiceValues(newValues).childMenuCount,undefined);
  assert.equal(activeServiceValues(newValues).childMenus,newValues.childMenus);
- assert.equal(activeServiceValues(newValues).childMenuDetails,'Précision ancienne');
+ assert.equal(newValues.childMenuDetails,'Précision ancienne');
+ assert.equal(activeServiceValues(newValues).childMenuDetails,undefined);
+ assert.equal(activeServiceValues({...newValues,childMenus:''}).childMenuCount,undefined);
 });
 
-test('un même menu prend deux nombres de portions sans écraser un autre choix déjà saisi',()=>{
- const old=readChildMenus('3–9 ans · Fish and chips × 1\n9–14 ans · Burger-frites × 2');
- const next=setChildMenuPortions(old,'Burger-frites',['3','4']);
- assert.equal(formatChildMenus(next),'3–9 ans · Fish and chips × 1\n3–9 ans · Burger-frites × 3\n9–14 ans · Burger-frites × 4');
- assert.equal(formatChildMenus(setChildMenuPortions(next,'Burger-frites',['0','5'])),'3–9 ans · Fish and chips × 1\n9–14 ans · Burger-frites × 5');
+test('changer d’avis remplace le menu entier et conserve les deux nombres de portions',()=>{
+ const old=readChildMenus('3–9 ans · Burger-frites × 3\n9–14 ans · Burger-frites × 5');
+ const editor=childMenuEditor(old);
+ assert.deepEqual(editor,{meal:'Burger-frites',counts:['3','5'],mixed:false});
+ const next=setChildMenuPortions(old,'Fish and chips',editor.counts);
+ assert.equal(formatChildMenus(next),'3–9 ans · Fish and chips × 3\n9–14 ans · Fish and chips × 5');
+ assert.equal(childMenuTotal(next),8);
+ assert.equal(formatChildMenus(setChildMenuPortions(next,'Fish and chips',['0','5'])),'9–14 ans · Fish and chips × 5');
+ assert.equal(formatChildMenus(setChildMenuPortions(next,'Fish and chips',['0','0'])),'');
  assert.throws(()=>setChildMenuPortions(next,'Burger-frites',['-1','1']),/nombre entier/);
+});
+
+test('une saisie historique mixte ne préremplit pas les doubles portions',()=>{
+ const old=readChildMenus('3–9 ans · Burger-frites × 8\n3–9 ans · Fish and chips × 8');
+ assert.deepEqual(childMenuEditor(old),{meal:'',counts:['',''],mixed:true});
+ assert.equal(childMenuTotal(old),16); // No silent inference or migration.
+ assert.equal(formatChildMenus(setChildMenuPortions(old,'Fish and chips',['8','0'])),'3–9 ans · Fish and chips × 8');
 });

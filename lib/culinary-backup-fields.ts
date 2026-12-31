@@ -6,7 +6,7 @@ export type CulinaryWidget = {name:string;label:string;page:number};
 const fold=(s:string)=>s.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const names:Record<string,string>={...Object.fromEntries(culinary.filter(f=>f.id!=='formula').map(f=>[f.id,f.label])),snackBarScheduled:'Bar à goûter'};
 export function culinaryBackupFields(values:Record<string,string>,formula:string,widgets:CulinaryWidget[]=[]):Record<string,string|boolean>{
- values=activeServiceValues({...values,chouxFlavours:chouxText(values).replaceAll('\n',', '),snackBarScheduled:snackBarAnswer(values)==='Oui'?'Oui':'Non'});
+ values=activeServiceValues({...values,chouxFlavours:chouxText(values).replaceAll('\n',', '),snackBarScheduled:snackBarAnswer(values)==='Oui'?'Oui':'Non'},false,formula);
  const key=backupTemplateKey('culinary',formula),out:Record<string,string|boolean>={},notes=new Map<number,string[]>(),used=new Set<string>();
  const sig=['osmose','symbiose','fusion'].includes(key)||key.startsWith('brasero-');
  const veg=['flora','gaia','eden'].includes(key);

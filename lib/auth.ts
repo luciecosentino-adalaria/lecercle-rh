@@ -1,3 +1,4 @@
+import {accountIsLeaderHome,leaderHomeRequestAllowed} from './account-roles';
 const PBKDF2_ITERATIONS=100000;
 const SESSION_DAYS=30;
 
@@ -51,6 +52,7 @@ export async function currentUser(req:Request):Promise<AuthUser|null>{
   if(!row)return null;
   let roles:string[]=[];
   try{roles=JSON.parse(row.roles)}catch{roles=[]}
+  if(accountIsLeaderHome(roles)&&!leaderHomeRequestAllowed(req))return null;
   return {id:row.id,username:row.username,displayName:row.display_name,roles};
 }
 

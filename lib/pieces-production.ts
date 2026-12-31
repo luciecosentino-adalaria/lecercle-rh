@@ -1,7 +1,7 @@
-import {cocktailSelection,doubledCocktailSelection,serviceFieldVisible} from './event-menu.ts';
+import {activeServiceValues,cocktailSelection,doubledCocktailSelection,serviceFieldVisible} from './event-menu.ts';
 import {cocktailFor, culinary, pieceLinks} from './portal-fields.ts';
 
-const fields = ['bites', 'optionalAmuse', 'starter', 'optionalStarter', 'main', 'sides', 'cheese', 'dessert', 'soft', 'wine', 'station', 'brunch', 'customDetails'] as const;
+const fields = ['bites', 'optionalAmuse', 'starter', 'optionalStarter', 'main', 'sides', 'optionalMain', 'optionalSides', 'cheese', 'dessert', 'soft', 'wine', 'station', 'brunch', 'customDetails'] as const;
 export type Piece = {id: string; label: string; field: typeof fields[number]; section: string; doubled?:boolean};
 type ProductionLine = {pieceId?: string; label: string; recipe?: string; catalogVersion?: number};
 
@@ -10,12 +10,13 @@ export function pieceLabelKey(label: string) {
 }
 
 export function soldPieces(values: Record<string, string>,tasting=false,fallbackFormula?:string): Piece[] {
+ const active=activeServiceValues(values,tasting,fallbackFormula);
  const doubled=new Set(doubledCocktailSelection(values));
  return fields.flatMap(field => {
   if(!serviceFieldVisible(field,values,tasting,fallbackFormula))return [];
   const section = culinary.find(f => f.id === field)!.label;
   const seen = new Set<string>();
-  return (field==='bites'?cocktailSelection(values):(values[field] || '').split(/\r?\n/)).flatMap(line => {
+  return (field==='bites'?cocktailSelection(values):((field==='optionalMain'||field==='optionalSides'?active[field]:values[field])||'').split(/\r?\n/)).flatMap(line => {
    const label = line.trim();
    const key = pieceLabelKey(label);
    if (!label || seen.has(key)) return [];

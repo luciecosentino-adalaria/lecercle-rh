@@ -1,0 +1,14 @@
+.pc .book-admin-tabs{margin:0 0 1.25rem}
+.pc .book-admin-tabs a{border:1px solid var(--pc-line);background:#fff;text-decoration:none;padding:.75rem 1rem;border-radius:3px}
+.pc .book-admin-tabs a[aria-current=page]{background:#2a231b;color:white;border-color:#2a231b}
+.pc .book-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
+.pc .book-summary div{border:1px solid var(--pc-line);padding:10px;overflow-wrap:anywhere}
+.pc .book-summary strong,.pc .book-summary small{display:block}
+.pc .book-docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:15px}
+.pc .book-docs .pc-card{min-width:0;margin:0}
+.pc .book-actions{display:flex;flex-flow:row wrap;gap:12px;align-items:center;margin-top:12px}
+.pc .book-transport{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:10px;align-items:start}
+.pc .book-transport label,.pc .book-docs label{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pc .book-transport input,.pc .book-docs input{width:100%;min-width:0}
+.pc .book-docs .book-confirm{display:flex;flex-direction:row;align-items:start;gap:6px;margin:12px 0}
+.pc .book-docs .book-confirm input{width:auto}

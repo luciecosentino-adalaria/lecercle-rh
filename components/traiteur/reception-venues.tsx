@@ -309,7 +309,7 @@ export function DossierReceptionVenue({dossierId,place,selectable,autofill,onSel
  </div>;
 }
 
-export default function ReceptionVenues(){
+export default function ReceptionVenues({home=false}:{home?:boolean}={}){
  const [items,setItems]=useState<Summary[]|null>(null),[selected,setSelected]=useState(''),[canEdit,setCanEdit]=useState(false);
  const [venue,setVenue]=useState<ReceptionVenue|null>(null),[editor,setEditor]=useState(false);
  const [fault,setFault]=useState(''),[busy,setBusy]=useState(false),[dirty,setDirty]=useState(false),[loading,setLoading]=useState(false);
@@ -342,7 +342,7 @@ export default function ReceptionVenues(){
  }
  return <main className="pc pc-staff">
   <div className="pc-banner"><div className="pc-brand"><img src="/traiteur-marque/le-cercle.png" alt="Le Cercle-Project" width="56" height="56"/><span aria-hidden="true">LE CERCLE-PROJECT</span></div>
-   <nav aria-label="Espaces du Cercle"><a href="/traiteur">Espace expérience culinaire</a><a href="/traiteur/lieux" aria-current="page">Lieux de réception</a><a href="/">Espace Équipe</a></nav>
+   <nav aria-label="Espaces du Cercle">{home?<><a href="/leader-home">Retour Leader Home</a><a href="/leader-home/lieux" aria-current="page">Lieux de réception</a></>:<><a href="/traiteur">Espace expérience culinaire</a><a href="/traiteur/lieux" aria-current="page">Lieux de réception</a><a href="/">Espace Équipe</a></>}</nav>
   </div>
   <div className="pc-container">
    <div className="pc-hero"><p>LE CERCLE-PROJECT · TRAITEUR</p><h1>Lieux de réception</h1><p>Le répertoire privé des lieux, des zones et de leurs contraintes techniques.</p></div>
