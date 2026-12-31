@@ -45,6 +45,7 @@ export function leaderHomeRequestAllowed(req:Request):boolean{
   const path=new URL(req.url).pathname.replace(/\/$/,'');
   const method=req.method.toUpperCase();
   if(path==='/api/me'||path==='/api/leader-home')return method==='GET';
+  if(path==='/api/account-password')return method==='POST';
   if(path==='/api/traiteur/lieux')return ['GET','POST'].includes(method)&&!new URL(req.url).searchParams.has('dossier');
   if(path==='/api/traiteur/lieux/photo')return ['GET','PUT','DELETE'].includes(method);
   return false;
