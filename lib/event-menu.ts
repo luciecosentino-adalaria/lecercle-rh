@@ -1,3 +1,4 @@
+import {menuSelectionFor} from './menu-selections.ts';
 import {isEntremetsDessert,isMacaronDessert} from './book-details.ts';
 // These formulas have a separate starter in the Cercle menu; an optional amuse-bouche is not a starter.
 const formulasWithStarter=new Set(['osmose','fusion','flora','eden','buffet energie gourmande','menu vitalite','soiree d excellence','plateaux repas','murmure','ivresse','eclipse']);
@@ -10,6 +11,7 @@ export function starterInFormula(values:Record<string,string>,fallback?:string){
  * appearing in the customer's recap or in production when its parent is off. */
 export const champenoiseFountain='Fontaine de soupe de champagne';
 export const serviceChoiceOptions:Partial<Record<string,readonly string[]>>={
+ globalDiet:['Classique','100 % halal','100 % casher'],
  dietInterview:['Oui','Non'],nightInterview:['Oui','Non'],brunchInterview:['Oui','Non'],
  mojitoFlavour:['Classique','Fraise'],
  champenoiseFlavour:['Framboise','Exotique'], cocktailWine:['Oui','Non'], extraBitesEnabled:['Oui','Non'], doubledBitesEnabled:['Oui','Non'],
@@ -22,14 +24,14 @@ export const serviceChoiceOptions:Partial<Record<string,readonly string[]>>={
  nightBar:['Oui','Non'], nightLongDrinks:['Oui','Non'], nightService:['Autonome','Serveur'], nightAlcoholSupplier:['Les mariés','Le Cercle'],
 };
 export const serviceSections=[
- {title:'Formule du devis',ids:['formula','dietInterview','customTitle','customDetails']},
+ {title:'Formule du devis',ids:['formula','dietInterview','globalDiet','personalizedFormula','customTitle','customDetails']},
  {title:'Welcomer · accueil',ids:['welcomeFountains','welcomeLemonadeStyle','welcomeTeaFlavour','welcomeOther']},
  {title:'Bar à goûter',ids:['snackBarScheduled','snackBarNotes']},
  {title:'Cocktail',ids:['cocktailAdultCount','bites','extraBitesEnabled','extraBites','doubledBitesEnabled','doubledBites','station','cocktailWine','wineColours','cocktailWineProvided','cocktailWineNotes','soft','wine','extraFountains','extraFountainOrders','mojitoFlavour','champenoiseFlavour','cocktailLemonadeStyle','drinkOptions','cocktailSoftChoices','cocktailJuiceFlavours','cocktailSoftOther','cocktailBarNotes','cocktailAlcoholNotes','beerBarNotes','beerTapNotes','cocktailChampagne','cocktailChampagneOther','cocktailChampagneTower']},
- {title:'Repas',ids:['amuseOptionEnabled','optionalAmuse','starter','starterOptionEnabled','optionalStarter','main','sides','childMenus','childMenuCount','childMenuDetails','dinnerWine','dinnerWineSupplier','dinnerWineColours','dinnerWineNotes','dinnerWater','dinnerWaterSupplier']},
+ {title:'Repas',ids:['amuseOptionEnabled','optionalAmuse','starter','starterOptionEnabled','optionalStarter','main','sides','optionalMain','optionalSides','childMenus','childMenuCount','childMenuDetails','dinnerWine','dinnerWineSupplier','dinnerWineColours','dinnerWineNotes','dinnerWater','dinnerWaterSupplier']},
  {title:'Fromage',ids:['cheese','cheeseWine']},
  {title:'Trou normand',ids:['trouNormandEnabled','trouNormandChoice','trouNormandCustom']},
- {title:'Dessert',ids:['dessertByCouple','dessert','dessertFlavour','chouxFlavours','macaronFlavours','entremetsNotes','dessertChampagne','dessertChampagneOther','dessertChampagneTower','mignardisesEnabled','mignardiseAssortment','mignardiseComment','iceCreamBar','fruitBar']},
+ {title:'Dessert',ids:['dessertByCouple','dessert','dessertFlavour','chouxFlavours','macaronFlavours','entremetsNotes','dessertChampagne','dessertChampagneOther','dessertChampagneTower','mignardisesEnabled','iceCreamBar','fruitBar']},
  {title:'Bar de nuit',ids:['nightInterview','nightAlcoholSupplier','nightLongDrinks','nightDrink1','nightDrink2','nightDrink3','nightService','nightBarNotes','nightProvidedByCouple','snackEnabled','snackChoices']},
  {title:'Brunch',ids:['brunchInterview','brunchType','brunch']},
  {title:'Précisions générales',ids:['portions']},
@@ -41,6 +43,7 @@ export const dietDetailIds=['vegetarianMenuCount','veganMenuCount','halalMenuCou
 export const serviceDependencies:Record<string,string[]>={
  ...Object.fromEntries(dietDetailIds.map(field=>[field,['dietInterview']])),
  snackBarNotes:['snackBarScheduled'],
+ optionalMain:['personalizedFormula'],optionalSides:['personalizedFormula'],
  extraFountainOrders:['extraFountains'],mojitoFlavour:['extraFountains'],trouNormandChoice:['trouNormandEnabled'],trouNormandCustom:['trouNormandEnabled','trouNormandChoice'],mignardiseAssortment:['mignardisesEnabled'],mignardiseComment:['mignardisesEnabled'],
 
  welcomeTeaFlavour:['welcomeFountains'],welcomeLemonadeStyle:['welcomeFountains'],cocktailLemonadeStyle:['soft','extraFountains'],champenoiseFlavour:['extraFountains'],extraBites:['extraBitesEnabled'],
@@ -104,6 +107,9 @@ export const brunchInterviewAnswer=(v:Record<string,string>)=>answer(v.brunchInt
 export function serviceFieldVisible(field:string,v:Record<string,string>,tasting=false,fallbackFormula?:string){
  if((dietDetailIds as readonly string[]).includes(field)&&v.dietInterview==='Non')return false;
  switch(field){
+  case 'personalizedFormula':return !tasting;
+  case 'optionalMain':case 'optionalSides':return !tasting&&v.personalizedFormula==='Oui';
+
   case 'snackBarNotes':return !tasting&&snackBarAnswer(v)==='Oui';
   case 'cocktailSoftChoices':return hasCocktailSofts(v);
   case 'cocktailJuiceFlavours':return hasCocktailSofts(v)&&chopLines(v.cocktailSoftChoices).includes('Jus de fruits');
@@ -113,7 +119,7 @@ export function serviceFieldVisible(field:string,v:Record<string,string>,tasting
   case 'mojitoFlavour':return chopLines(v.extraFountains).includes(mojitoFountain);
   case 'trouNormandChoice':return v.trouNormandEnabled==='Oui';
   case 'trouNormandCustom':return v.trouNormandEnabled==='Oui'&&v.trouNormandChoice==='Sur mesure';
-  case 'mignardiseAssortment':case 'mignardiseComment':return v.mignardisesEnabled==='Oui';
+  case 'mignardiseAssortment':case 'mignardiseComment':return false;
   case 'champenoiseFlavour':return chopLines(v.extraFountains).some(isChampenoiseFountain);
   case 'cocktailLemonadeStyle':return hasLemonade(v.soft)||hasLemonade(v.extraFountains);
   case 'welcomeTeaFlavour':return chopLines(v.welcomeFountains).includes('Thé glacé');
@@ -161,8 +167,17 @@ export function activeServiceValues(values:Record<string,string>,tasting=false,f
   if(!v.champenoiseFlavour){const inferred=inferredChampenoiseFlavour(v);if(inferred)v.champenoiseFlavour=inferred;}
   v.extraFountains=[...new Set(chopLines(v.extraFountains).map(item=>isChampenoiseFountain(item)?champenoiseFountain:item))].join('\n');
  }
+ if(tasting)delete v.personalizedFormula;
+ // A selected supplement may later become included in the amended base meal.
+ // Keep its stored choice, but never count it twice in recaps/production.
+ if(v.optionalMain){
+  const card=menuSelectionFor('main',v.formula&&v.formula!=='À définir'?v.formula:fallbackFormula||'');
+  const included=card.mode==='catalog'?card.groups.flatMap(g=>g.items):[];
+  v.optionalMain=chopLines(v.optionalMain).filter(item=>!included.includes(item)&&!chopLines(v.main).includes(item)).join('\n');
+ }
+ if(v.optionalSides)v.optionalSides=chopLines(v.optionalSides).filter(item=>!chopLines(v.sides).includes(item)).join('\n');
  if(v.doubledBites)v.doubledBites=doubledCocktailSelection(values).join('\n');
- if(v.childMenus?.trim())delete v.childMenuCount;
+ if(Object.hasOwn(values,'childMenus')){delete v.childMenuCount;delete v.childMenuDetails;}
  if(v.dessertByCouple!=='Oui')delete v.dessertByCouple;
  return v;
 }

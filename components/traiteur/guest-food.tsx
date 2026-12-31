@@ -1,9 +1,10 @@
 'use client';
 import {useId, useState, type FormEvent} from 'react';
 import {dietCountOrder,dietNumber,dietTotal,dietTotals,guestFoodRowLimit,type Diet,type DietCounts,type DietaryGuest,type AllergyGuest,type GuestFood} from '../../lib/book-details';
+import {alternativeMealOptions} from '../../lib/menu-selections';
 type AllergyRow=AllergyGuest&{key:string};
-type DietRows=Record<number,{firstName:string;table:string}>;
-const empty={firstName:'',table:''};
+type DietRows=Record<number,{firstName:string;table:string;meal?:string}>;
+const empty={firstName:'',table:'',meal:''};
 
 function initialDietRows(value:GuestFood[]){
  return Object.fromEntries(dietCountOrder.map(diet=>{
@@ -29,10 +30,10 @@ export default function GuestFoodEditor({value,values,onDirty,onSave,disabled}:{
  function submit(e:FormEvent){
   e.preventDefault();
   if(dietCountOrder.some(diet=>counts[diet]!==''&&dietNumber(counts[diet])===undefined)||dietTotal(counts)>2000){setError('Renseigner un effectif entier de 0 à 2 000, au total.');return;}
-  const affected=dietCountOrder.flatMap(diet=>Object.entries(details[diet]).filter(([slot,r])=>Number(slot)>(dietNumber(counts[diet])??0)&&(r.firstName.trim()||r.table.trim())));
+  const affected=dietCountOrder.flatMap(diet=>Object.entries(details[diet]).filter(([slot,r])=>Number(slot)>(dietNumber(counts[diet])??0)&&(r.firstName.trim()||r.table.trim()||r.meal?.trim())));
   if(affected.length&&!confirm('Cette baisse supprime '+affected.length+' ligne(s) déjà renseignée(s). Confirmer le retrait ?'))return;
-  const rows:GuestFood[]=dietCountOrder.flatMap(diet=>Object.entries(details[diet]).flatMap(([slot,r])=>Number(slot)<=(dietNumber(counts[diet])??0)&&(r.firstName.trim()||r.table.trim())?[{...r,kind:'diet' as const,diet,slot:Number(slot)}]:[]));
-  if(rows.some(r=>!r.firstName.trim())){setError('Indiquer un prénom sur chaque ligne où une table est renseignée. Les lignes vides peuvent être complétées plus tard.');return;}
+  const rows:GuestFood[]=dietCountOrder.flatMap(diet=>Object.entries(details[diet]).flatMap(([slot,r])=>Number(slot)<=(dietNumber(counts[diet])??0)&&(r.firstName.trim()||r.table.trim()||r.meal?.trim())?[{...r,kind:'diet' as const,diet,slot:Number(slot)}]:[]));
+  if(rows.some(r=>!r.firstName.trim()&&(r.kind!=='diet'||!!r.table.trim()||!r.meal?.trim()))){setError('Indiquer un prénom sur chaque ligne où une table est renseignée. Les lignes vides peuvent être complétées plus tard.');return;}
   rows.push(...allergies.map(({key,...row})=>row));
   if(rows.length>guestFoodRowLimit){setError('Au maximum '+guestFoodRowLimit+' convives nominatifs, allergies comprises.');return;}
   const output=dietDirty?rows:[...value.filter(row=>row.kind==='diet'),...rows.filter(row=>row.kind==='allergy')];
@@ -40,7 +41,7 @@ export default function GuestFoodEditor({value,values,onDirty,onSave,disabled}:{
  }
  const pageSize=50;
  return <form onSubmit={submit}>
-  <p>Les prénoms et les tables restent réservés aux responsables du dossier. Les lignes vides peuvent être complétées plus tard.</p>
+  <p>Les prénoms et les tables restent réservés aux responsables du dossier. Vous pouvez choisir le plat avant de connaître le prénom. Les lignes vides peuvent être complétées plus tard.</p>
   <fieldset className="pc-bites"><legend>Repas alternatifs</legend>
    <div className="pc-grid">{dietCountOrder.map(diet=>{
     const prefix=uid+'-'+diet,total=dietNumber(counts[diet])??0;
@@ -55,6 +56,15 @@ export default function GuestFoodEditor({value,values,onDirty,onSave,disabled}:{
       return <fieldset className="pc-food-guest" key={slot}><legend>Convive {slot}</legend><div className="pc-grid">
        <label htmlFor={key+'-name'}>Prénom<input id={key+'-name'} maxLength={60} value={detail.firstName} onChange={e=>edit({firstName:e.target.value})} disabled={disabled}/></label>
        <label htmlFor={key+'-table'}>Table<input id={key+'-table'} maxLength={30} value={detail.table} onChange={e=>edit({table:e.target.value})} disabled={disabled}/></label>
+       {alternativeMealOptions(diet).length?<label htmlFor={key+'-meal'}>Plat de remplacement
+        <select id={key+'-meal'} value={detail.meal||''} onChange={e=>edit({meal:e.target.value})} disabled={disabled}>
+         <option value="">À préciser…</option>
+         {alternativeMealOptions(diet).map(meal=><option key={meal}>{meal}</option>)}
+         {!!detail.meal&&!alternativeMealOptions(diet).includes(detail.meal)&&<option>{detail.meal}</option>}
+        </select></label>:<label htmlFor={key+'-meal'}>Plat de remplacement (à valider avec Le Cercle)
+         <input id={key+'-meal'} maxLength={230} value={detail.meal||''} onChange={e=>edit({meal:e.target.value})} disabled={disabled} placeholder="Plat et adaptation convenus"/>
+         <small>La carte ne garantit pas de certification {diet.toLowerCase()}.</small>
+        </label>}
       </div></fieldset>;
      })}
      {total>pageSize&&<div className="pc-actions">

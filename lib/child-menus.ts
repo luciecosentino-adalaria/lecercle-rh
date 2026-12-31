@@ -32,13 +32,19 @@ export function readChildMenus(value:string):ChildMenuRow[]{
  return rows;
 }
 
-// One menu choice can feed both age bands; the stored rows still preserve prior mixed menus.
-export function setChildMenuPortions(rows:readonly ChildMenuRow[],meal:string,counts:readonly [string,string]){
+// Legacy mixed choices stay readable, but new choices use one menu for both age bands.
+export function childMenuEditor(rows:readonly ChildMenuRow[]){
+ const mixed=new Set(rows.map(row=>row.meal)).size>1;
+ const meal=mixed?'':rows[0]?.meal??'';
+ const counts=childAgeBands.map(age=>mixed?'':String(rows.find(row=>row.age===age)?.quantity??'')) as [string,string];
+ return {mixed,meal,counts};
+}
+
+export function setChildMenuPortions(_rows:readonly ChildMenuRow[],meal:string,counts:readonly [string,string]){
  if(!(childMealChoices as readonly string[]).includes(meal))throw Error('Choisir un menu enfant.');
  const replacement=childAgeBands.flatMap((age,i)=>{
   const value=counts[i].trim();
   return value===''||value==='0'?[]:[parseChildMenuRow(age,meal,value)];
  });
- const next=[...rows.filter(row=>row.meal!==meal),...replacement];
- return readChildMenus(formatChildMenus(next));
+ return readChildMenus(formatChildMenus(replacement));
 }

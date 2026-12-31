@@ -1,5 +1,6 @@
 import {env} from 'cloudflare:workers';
 import {initialState,normalizeState} from '../../../lib/model';
+import {brochurePrefix} from '../../../lib/book-share-documents';
 import {currentUser,hasRole,canEditWorkshop} from '../../../lib/auth';
 
 const MAX_BYTES=25*1024*1024;
@@ -12,6 +13,7 @@ export async function GET(req:Request){
   const url=new URL(req.url);
   const key=url.searchParams.get('key');
   const token=url.searchParams.get('token');
+  if(key?.startsWith(brochurePrefix))return new Response(null,{status:403});
   if(!key)return Response.json({error:'Fichier introuvable.'},{status:400});
   if(token){
     const row=await env.DB.prepare('SELECT payload FROM demo_state WHERE id=1').first<{payload:string}>();

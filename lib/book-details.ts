@@ -59,7 +59,7 @@ export function readDietCounts(input:unknown):DietCounts{
  if(dietTotal(counts)>2000)throw new Error('Le nombre total de repas spéciaux ne peut pas dépasser 2 000.');
  return counts;
 }
-export type DietaryGuest = {kind:'diet'; firstName:string; table:string; diet:Diet; slot?:number};
+export type DietaryGuest = {kind:'diet'; firstName:string; table:string; diet:Diet; slot?:number; meal?:string};
 export type AllergyGuest = {kind:'allergy'; firstName:string; table:string; allergen:string; details:string};
 export type GuestFood = DietaryGuest | AllergyGuest;
 export function validateGuestFood(value:unknown):GuestFood[]{
@@ -69,15 +69,28 @@ export function validateGuestFood(value:unknown):GuestFood[]{
  return value.map((row):GuestFood=>{
   if(!row||typeof row!=='object')return fail();
   const firstName=clean(row.firstName,60),table=clean(row.table,30);
-  if(!firstName)return fail();
   if(row.kind==='diet'&&dietTypes.includes(row.diet)){
    if(row.slot!==undefined&&(!Number.isInteger(row.slot)||row.slot<1||row.slot>2000))return fail();
-   return {kind:'diet',firstName,table,diet:row.diet,...(row.slot===undefined?{}:{slot:row.slot})};
+   const meal=row.meal===undefined?'':clean(row.meal,230);
+   if(!firstName&&(!meal||!row.slot||table))return fail();
+   return {kind:'diet',firstName,table,diet:row.diet,...(row.slot===undefined?{}:{slot:row.slot}),...(meal?{meal}:{})};
   }
+  if(!firstName)return fail();
   if(row.kind==='allergy'){
    const allergen=clean(row.allergen,90),details=clean(row.details,320);
    if(allergen)return {kind:'allergy',firstName,table,allergen,details};
   }
   return fail();
  });
+}
+
+/** Aggregated kitchen summary, without guest names or table numbers. */
+export function alternativeMealSummary(guests:readonly GuestFood[]=[],values:Record<string,string>={}){
+ if(values.dietInterview==='Non')return '';
+ const counts=new Map<string,number>();
+ for(const guest of guests)if(guest.kind==='diet'&&guest.meal){
+  const key=guest.diet+' · '+guest.meal+(['Halal','Casher'].includes(guest.diet)?' (à confirmer)':'');
+  counts.set(key,(counts.get(key)??0)+1);
+ }
+ return [...counts].map(([key,n])=>n+' × '+key).join(' ; ');
 }

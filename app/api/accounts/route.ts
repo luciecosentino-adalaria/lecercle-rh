@@ -1,7 +1,7 @@
 import {env} from 'cloudflare:workers';
 import {currentUser,hasRole,hashPassword} from '../../../lib/auth';
 
-import {addAccountRoles,cleanRoles} from '../../../lib/account-roles';
+import {addAccountRoles,cleanRoles,validAccountUsername} from '../../../lib/account-roles';
 
 export async function GET(req:Request){
   const user=await currentUser(req);
@@ -20,10 +20,10 @@ export async function POST(req:Request){
     const password=typeof body.password==='string'?body.password:'';
     const displayName=typeof body.displayName==='string'?body.displayName.trim():'';
     const roles=cleanRoles(body.roles);
-    if(username.length<3||username.length>50||!/^[a-z0-9._-]+$/.test(username))return Response.json({error:'Identifiant invalide (3 caractères minimum, lettres/chiffres/._- uniquement).'},{status:400});
+    if(!validAccountUsername(username))return Response.json({error:'Identifiant invalide (nom de connexion ou adresse e-mail).'},{status:400});
     if(password.length<8||password.length>200)return Response.json({error:'Mot de passe trop court (8 caractères minimum).'},{status:400});
     if(!displayName||displayName.length>100)return Response.json({error:'Nom à afficher requis.'},{status:400});
-    if(!roles.length)return Response.json({error:'Choisissez au moins un rôle.'},{status:400});
+    if(!roles.length)return Response.json({error:'Choisissez au moins un rôle. Leader Home ne peut pas être cumulé.'},{status:400});
     const hash=await hashPassword(password);
     const id=crypto.randomUUID();
     await env.DB.prepare('INSERT INTO users (id,username,password_hash,display_name,roles,active,created_at) VALUES (?,?,?,?,?,1,?)').bind(id,username,hash,displayName,JSON.stringify(roles),new Date().toISOString()).run();
@@ -51,7 +51,7 @@ export async function PATCH(req:Request){
       return Response.json({ok:true,roles});
     }
     const sets:string[]=[];const binds:any[]=[];
-    if(body.roles!==undefined){const roles=cleanRoles(body.roles);if(!roles.length)return Response.json({error:'Choisissez au moins un rôle.'},{status:400});sets.push('roles=?');binds.push(JSON.stringify(roles))}
+    if(body.roles!==undefined){const roles=cleanRoles(body.roles);if(!roles.length)return Response.json({error:'Choisissez au moins un rôle. Leader Home ne peut pas être cumulé.'},{status:400});sets.push('roles=?');binds.push(JSON.stringify(roles))}
     if(body.active!==undefined){sets.push('active=?');binds.push(body.active?1:0)}
     if(typeof body.displayName==='string'&&body.displayName.trim()){sets.push('display_name=?');binds.push(body.displayName.trim())}
     if(typeof body.password==='string'&&body.password){if(body.password.length<8||body.password.length>200)return Response.json({error:'Mot de passe trop court (8 caractères minimum).'},{status:400});sets.push('password_hash=?');binds.push(await hashPassword(body.password))}

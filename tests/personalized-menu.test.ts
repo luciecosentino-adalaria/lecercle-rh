@@ -1,0 +1,83 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {emptyProductionState,blankRoadbook} from '../lib/model';
+import {applyPortal,view,type Actor,type PortalState} from '../lib/portal';
+import {activeServiceValues,serviceFieldVisible} from '../lib/event-menu';
+import {alternativeMealOptions,optionalMealSelection} from '../lib/menu-selections';
+import {alternativeMealSummary} from '../lib/book-details';
+import {soldPieces} from '../lib/pieces-production';
+import {selectedBillingOptions} from '../lib/culinary-billing';
+import {serviceQuantities,quantityForPiece} from '../lib/service-quantities';
+import {buildClientInterview} from '../lib/client-interview-pdf';
+import {roadbookModelFields} from '../lib/roadbook-model-fields';
+
+const admin:Actor={key:'owner',label:'Responsable',staff:true,admin:true,siteAdmin:true};
+const client:Actor={key:'d:a',label:'Camille',staff:false,admin:false,caseId:'d',slot:'a'};
+function fixture():PortalState{
+ const s=emptyProductionState();
+ s.events.push({id:'ev',date:'2027-07-12',name:'Mariage test',place:'Lieu fictif',guests:40,budget:0,lat:null,lng:null});
+ s.roadbooks.push(blankRoadbook('ev'));
+ return {...s,catering:[{id:'d',rev:1,names:['Camille','Sacha'],occasion:'Mariage',brochure:'Traiteur',values:{formula:'Osmose',date:'2027-07-12',place:'Lieu fictif',adults:'40',children:'0',providers:'0',dietInterview:'Oui',main:'Pad thaï au poulet',sides:'Ratatouille'},eventId:'ev',linkedEventId:'ev',signedAt:'2026-12-01',approvedAt:'2026-12-02',locks:[],status:'draft',keys:{},events:[],proposals:[],accord:{}}]};
+}
+const act=(s:PortalState,body:Record<string,unknown>,actor:Actor=admin)=>applyPortal(s,{id:'d',rev:s.catering![0].rev,...body},actor).state;
+const edit=(s:PortalState,fields:Record<string,string>)=>act(s,{type:'edit',fields});
+const mains=(formula:string)=>{const c=optionalMealSelection('optionalMain',formula);return c.mode==='catalog'?c.groups.flatMap(g=>g.items):[];};
+const extra='Tataki de bœuf aux saveurs thaï';
+const veggie='Trio de ravioles véganes, sauce aux herbes';
+const side='Légumes grillés';
+
+test('Formule personnalisée : vrais choix hors carte, conservés mais masqués à la fermeture',()=>{
+ let s=fixture();
+ assert(!serviceFieldVisible('optionalMain',s.catering![0].values));
+ assert.throws(()=>edit(s,{optionalMain:extra}),/Activez d’abord/);
+ assert(!mains('Osmose').includes('Pad thaï au poulet'));
+ assert(mains('Osmose').includes(extra)&&mains('Osmose').includes(veggie));
+ s=edit(s,{personalizedFormula:'Oui',optionalMain:extra+'\n'+veggie,optionalSides:side});
+ const d=s.catering![0];
+ assert.equal(d.values.main,'Pad thaï au poulet');
+ assert.equal(d.values.sides,'Ratatouille');
+ assert.equal(selectedBillingOptions(d).filter(x=>x.price==='Sur devis').length,3);
+ assert(soldPieces(d.values).some(p=>p.field==='optionalMain'&&p.label===veggie));
+ assert.equal(quantityForPiece(soldPieces(d.values).find(p=>p.field==='main')!,d.values,serviceQuantities(d.values)),undefined);
+ assert.throws(()=>edit(s,{optionalMain:'Pad thaï au poulet'}),/choix supplémentaire/);
+ assert.throws(()=>edit(s,{optionalSides:'Ratatouille'}),/choix supplémentaire/);
+ assert.throws(()=>edit(s,{optionalMain:'Plat inventé'}),/choix supplémentaire/);
+ assert.match(JSON.stringify(buildClientInterview(d)),/sur devis/);
+ s=edit(s,{personalizedFormula:''});
+ assert.equal(s.catering![0].values.optionalMain,extra+'\n'+veggie);
+ assert.equal(activeServiceValues(s.catering![0].values).optionalMain,undefined);
+ assert(!soldPieces(s.catering![0].values).some(p=>p.field==='optionalMain'));
+ assert(!selectedBillingOptions(s.catering![0]).some(x=>x.label.includes(extra)));
+ assert(!JSON.stringify(buildClientInterview(s.catering![0])).includes(extra));
+ s=edit(s,{personalizedFormula:'Oui'});
+ assert(activeServiceValues(s.catering![0].values).optionalMain.includes(veggie));
+ s=edit(s,{formula:'Fusion'});
+ assert.equal(activeServiceValues(s.catering![0].values).optionalMain,veggie);
+ assert(s.catering![0].values.optionalMain.includes(extra));
+});
+
+test('Exigence globale exclusive et repas alternatifs : choix du catalogue, noms privés',()=>{
+ let s=fixture();
+ s=edit(s,{globalDiet:'100 % halal'});
+ s=edit(s,{globalDiet:'100 % casher'});
+ assert.equal(s.catering![0].values.globalDiet,'100 % casher');
+ assert.throws(()=>edit(s,{globalDiet:'100 % halal\n100 % casher'}),/choix/);
+ assert(!alternativeMealOptions('Végan').includes('Crémeux à la truffe, œuf parfait et fricassée de champignons de saison'));
+ assert(alternativeMealOptions('Végétarien').includes('Crémeux à la truffe, œuf parfait et fricassée de champignons de saison'));
+ const rows=[{kind:'diet',diet:'Végan',slot:1,firstName:'',table:'',meal:veggie},{kind:'diet',diet:'Halal',slot:1,firstName:'Privé',table:'7',meal:'Poulet (fournisseur à confirmer)'}];
+ const dietCounts={'Végétarien':'0','Végan':'1','Halal':'1','Casher':'0'};
+ s=act(s,{type:'save-guest-food',rows,dietCounts});
+ const d=s.catering![0];
+ assert.equal(d.guestFood?.length,2);
+ assert.equal(d.values.distinctSpecialMealCount,'2');
+ assert.match(alternativeMealSummary(d.guestFood,d.values),/1 × Végan/);
+ assert.match(roadbookModelFields(d,new Date()).f_diner as string,/100 % casher/);
+ assert.match(roadbookModelFields(d,new Date()).f_diner as string,/Poulet.*à confirmer/);
+ assert(!JSON.stringify(view(s,client)).includes('Privé'));
+ assert.throws(()=>act(s,{type:'save-guest-food',rows:[{...rows[0],meal:'Pad thaï au poulet'}],dietCounts}),/carte correspondant/);
+ assert.throws(()=>act(s,{type:'save-guest-food',rows,dietCounts},client),{status:403});
+ s=edit(s,{dietInterview:'Non'});
+ assert.equal(alternativeMealSummary(s.catering![0].guestFood,s.catering![0].values),'');
+ assert.equal(s.catering![0].values.globalDiet,'100 % casher');
+ assert.equal(s.catering![0].guestFood?.length,2);
+});

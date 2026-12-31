@@ -3,7 +3,7 @@ import {chouxDessert,dessertBar,entremetsDessert} from './book-details.ts';
 // Source : plaquette Traiteur 2026–2027 du Cercle, p. 5–8, 11, 13–16 et 19–27.
 // Les suppléments restent soumis au devis ; aucune tarification n'est calculée ici.
 export const menuSelectionLabels = {
- station:'Animations culinaires', brunch:'Brunch', snackChoices:'Choix du snacking de nuit', optionalStarter:'Entrée à choisir', optionalAmuse:'Mise en bouche à choisir', main:'Plat', sides:'Accompagnements', dessert:'Dessert',
+ station:'Animations culinaires', brunch:'Brunch', snackChoices:'Choix du snacking de nuit', optionalStarter:'Entrée à choisir', optionalAmuse:'Mise en bouche à choisir', main:'Plat', sides:'Accompagnements', optionalMain:'Plats supplémentaires · sur devis', optionalSides:'Accompagnements supplémentaires · sur devis', dessert:'Dessert',
  welcomeFountains:'Fontaines d’accueil', wine:'Fontaine de cocktail de vin',
  soft:'Boissons sans alcool', extraFountains:'Fontaines en option',
  cocktailSoftChoices:'Softs fournis par Le Cercle', drinkOptions:'Boissons en option', wineColours:'Couleurs de vin au cocktail', dinnerWineColours:'Couleurs de vin au repas',
@@ -27,6 +27,29 @@ const brasero={
 } as const;
 const flora=['Roulé fleuri de courgette','Mini-tatins d’oignons','Patates douces confites panées au sésame noir','Maki de concombre, vinaigrette mousse au citron','Mini-burgers véganes','Crème de petits pois aux herbes, œuf parfait et sarrasin kasha soufflé','Risotto de saison','Pad thaï végan','Mini-hot-dogs végétariens','Bourguignon de champignons'];
 const vegetal=['Trio de ravioles véganes, sauce aux herbes','Tataki de patates douces panées au sésame noir','Crémeux à la truffe, œuf parfait et fricassée de champignons de saison'];
+// Repas alternatifs : la carte végétale comprend des plats avec des œufs et/ou des produits laitiers.
+export function alternativeMealOptions(diet:string):readonly string[]{
+ if(diet==='Végétarien')return [...new Set([...vegetal,...flora])];
+ if(diet==='Végan')return [...vegetal,...flora].filter(label=>/végan/i.test(label));
+ return [];
+}
+export function optionalMealSelection(id:'optionalMain'|'optionalSides',formula:string,base=''):MenuSelection{
+ const selected=new Set(selectionLines(base));
+ if(id==='optionalSides')return catalog(group('Garnitures supplémentaires · sur devis',commonSides.filter(x=>!selected.has(x))));
+ const main=menuSelectionFor('main',formula);
+ const included=new Set(main.mode==='catalog'?main.groups.flatMap(g=>g.items):[]);
+ const groups:SelectionGroup[]=[];
+ const used=new Set([...included,...selected]);
+ for(const [label,items] of [
+  ...Object.entries(classic),
+  ...Object.entries(brasero).map(([name,card])=>[name,card.items] as const),
+  ['Carte végétale · Flora',flora],['Carte végétale · Gaïa / Eden',vegetal]
+ ] as [string,readonly string[]][]){
+  const remaining=items.filter(x=>!used.has(x));remaining.forEach(x=>used.add(x));
+  if(remaining.length)groups.push(group(label+' · sur devis',remaining));
+ }
+ return {mode:'catalog',groups,notice:'Demandes hors formule, à confirmer au devis. Les quantités sont à répartir avant le GO.'};
+}
 // Garnitures des deux listes Traiteur (Signature et Brasero), partagées entre les formules.
 const commonSides=['Haricots verts en persillade légère','Riz délicatement étuvé','Légumes rôtis de saison','Écrasé de pomme de terre truffé','Écrasé de pomme de terre à l’huile d’olive','Écrasé de patate douce','Ratatouille','Pommes de terre grenailles','Légumes grillés'];
 // Plaquette Traiteur, p. 6, 10, 14 et 16. Les granités du trou normand sont à part.
@@ -101,6 +124,7 @@ export function menuSelectionFor(id:MenuSelectionField,formula:string,custom=fal
   groups.push(group('Boissons du brunch',['Fontaine de jus d’orange','Fontaine de thé glacé','Café et thé','Bar à rosé']));
   return catalog(...groups);
  }
+ if(id==='optionalMain'||id==='optionalSides')return optionalMealSelection(id,formula);
  if(id==='optionalStarter')return catalog(group('Toutes les entrées de la plaquette',starterOptions));
  if(id==='optionalAmuse')return catalog(group('Toutes les mises en bouche de la plaquette',amuseOptions));
  if(id==='cocktailSoftChoices')return catalog(group('Boissons sans alcool au cocktail',['Eau plate','Eau gazeuse','Coca','Coca zéro','Jus de fruits','Ice Tea','Autres']));

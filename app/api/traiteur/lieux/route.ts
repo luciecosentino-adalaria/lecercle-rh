@@ -5,7 +5,7 @@ const send=(data:unknown)=>Response.json(data,{headers:venueHeaders});
 const failed=(error:unknown)=>error instanceof VenueHttpError?venueError(error.message,error.status):venueError('Répertoire des lieux temporairement indisponible.',503);
 export async function GET(req:Request){
  try{
-  const auth=await venueAuth(req);const {admin}=auth;
+  const auth=await venueAuth(req);const {canEdit}=auth;
   await ensureVenues();
   const params=new URL(req.url).searchParams;
   const place=params.get('lieu'),id=params.get('id'),dossierId=params.get('dossier');
@@ -16,13 +16,13 @@ export async function GET(req:Request){
    return send({venue:row?venueFromRow(row):null,linkedVenueId:linked?.id??null,eventCode:code,canEditCode:manager});
   }
   if(id!==null&&!venueId(id))return venueError('Lieu introuvable.',404);
-  if(place!==null&&place.length>160)return send({venue:null,canEdit:admin});
+  if(place!==null&&place.length>160)return send({venue:null,canEdit});
   if(place!==null||id!==null){
    const row=id?await env.DB.prepare('SELECT id,name,revision,details FROM reception_venues WHERE id=?').bind(id).first<VenueRow>():await venueForPlace(place!);
-   return send({venue:row?venueFromRow(row):null,canEdit:admin});
+   return send({venue:row?venueFromRow(row):null,canEdit});
   }
   const {results}=await env.DB.prepare('SELECT id,name FROM reception_venues ORDER BY name_key').all<{id:string;name:string}>();
-  return send({venues:results??[],canEdit:admin});
+  return send({venues:results??[],canEdit});
  }catch(error){return failed(error)}
 }
 export async function POST(req:Request){

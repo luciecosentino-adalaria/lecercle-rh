@@ -75,6 +75,8 @@ export function selectedBillingOptions(d:Booking):BillingOption[]{
   if(items.length)for(const item of items)add('Repas',label+' : '+item,rates(id,item));
   else add('Repas',label+' · choix à préciser',rates(enabled));
  }
+ for(const item of chopLines(v.optionalMain))rows.push({section:'Repas',label:'Plat supplémentaire : '+item,price:'Sur devis'});
+ for(const item of chopLines(v.optionalSides))rows.push({section:'Repas',label:'Accompagnement supplémentaire : '+item,price:'Sur devis'});
  // Les menus enfants sont facturés séparément du menu adulte ; le devis confirme la tranche tarifaire.
  try{
   for(const row of readChildMenus(v.childMenus||''))add('Repas',row.quantity+' × Menu enfant · '+row.age+' · '+row.meal,'Tarif au devis selon l’âge et la formule');
