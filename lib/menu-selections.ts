@@ -139,6 +139,11 @@ export function menuSelectionFor(id:MenuSelectionField,formula:string,custom=fal
   return catalog(group('Carte complète pour la dégustation',items));
  }
  if(id==='welcomeFountains')return catalog(group('Fontaines d’accueil',['Citronnade','Thé glacé']));
+ // A tasting has no signed formula: show the whole fountain card, with no
+ // formula limits, even on a historical dossier carrying an old formula.
+ if(tasting&&id==='wine')return catalog(group('Cocktails de vin à déguster',wineCocktails));
+ if(tasting&&id==='soft')return catalog(group('Fontaines sans alcool à déguster',['Citronnade','Pamplemoussade',...teas,'Thé glacé','Détox']));
+ if(tasting&&id==='extraFountains')return {mode:'catalog',groups:extraFountains};
  if(id==='wineColours'||id==='dinnerWineColours')return catalog(group('Couleurs de vin',['Blanc','Rosé','Rouge']));
  if(custom||formula==='Infini'||formula==='Sur mesure')return free();
  if(!formula||formula==='À définir')return free('La liste à cocher apparaîtra une fois la formule du devis renseignée. Les notes déjà saisies restent visibles.');

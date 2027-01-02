@@ -1,12 +1,12 @@
 'use client';
 import {useEffect,useState} from 'react';
-import type {MignardiseLine} from '../lib/mignardise-production';
+import {mignardiseOptions,kitchenMignardiseChoices,mignardiseOptionForLine,unlinkedRecipe,unlinkedMignardise,type MignardiseLine} from '../lib/mignardise-production';
 type Item={id:string;title:string;category:string;portion:string};
 type Dossier={id:string;eventId:string;rev:number;name:string;date:string;covered:string[];lines:MignardiseLine[];legacy:string};
 type Data={events:Dossier[];items:Item[];version:number};
 
 export default function MignardiseProduction({onSaved}:{onSaved:()=>void}){
- const [data,setData]=useState<Data>(),[eventId,setEventId]=useState(''),[lines,setLines]=useState<MignardiseLine[]>([]),[query,setQuery]=useState(''),[error,setError]=useState(''),[status,setStatus]=useState(''),[busy,setBusy]=useState(false);
+ const [data,setData]=useState<Data>(),[eventId,setEventId]=useState(''),[lines,setLines]=useState<MignardiseLine[]>([]),[error,setError]=useState(''),[status,setStatus]=useState(''),[busy,setBusy]=useState(false);
  const d=data?.events.find(x=>x.id===eventId);
  async function load(){
   setError('');setStatus('');setBusy(true);
@@ -31,8 +31,12 @@ export default function MignardiseProduction({onSaved}:{onSaved:()=>void}){
    setLines(x.lines);setStatus('Enregistré : production et liste de courses actualisées.');onSaved();
   }catch(e){setError(e instanceof Error?e.message:'Enregistrement impossible.')}finally{setBusy(false)}
  }
- const normalized=(s:string)=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
- const found=data?.items.filter(item=>normalized(item.title+' '+item.category).includes(normalized(query))).sort((a,b)=>a.title.localeCompare(b.title,'fr'))??[];
+ const choices=kitchenMignardiseChoices({items:data?.items??[]});
+ const newLine=(choice:typeof choices[number]):MignardiseLine=>{
+  const option=mignardiseOptions.find(o=>o.id===choice.id)!;
+  const fiche=data?.items.find(f=>f.id===choice.recipe);
+  return {recipe:fiche?.id??unlinkedRecipe(option),catalogVersion:fiche?data!.version:0,label:fiche?.title??choice.label,quantity:0,unit:''};
+ };
  return <section className="panel">
   <h2>Assortiment de mignardises · cuisine</h2>
   <p>Après le GO, choisir les fiches à réaliser et indiquer les quantités. Les ingrédients s’ajoutent à la liste de courses de la prestation.</p>
@@ -42,18 +46,23 @@ export default function MignardiseProduction({onSaved}:{onSaved:()=>void}){
   {d&&<>
    <label>Prestation <select value={eventId} disabled={busy} onChange={e=>select(e.target.value)}>{data!.events.map(e=><option key={e.id} value={e.id}>{e.name} · {e.date.split('-').reverse().join('/')}</option>)}</select></label>
    {d.legacy&&<p style={{whiteSpace:'pre-line'}}><strong>Ancienne indication client, à vérifier (pas intégrée automatiquement) :</strong><br/>{d.legacy}</p>}
-   <label>Rechercher une fiche du catalogue <input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Macaron, financier…"/></label>
-   <div style={{maxHeight:280,overflowY:'auto',display:'grid',gap:6,margin:'12px 0'}}>
-    {!found.length&&<p>Aucune fiche correspondante.</p>}
-    {found.map(f=>{
-     const covered=d.covered.includes(f.id);
-     return <label key={f.id}><input type="checkbox" checked={covered||lines.some(p=>p.recipe===f.id)} disabled={busy||covered} onChange={e=>setLines(old=>e.target.checked?[...old,{recipe:f.id,label:f.title,catalogVersion:data!.version,quantity:0,unit:''}]:old.filter(p=>p.recipe!==f.id))}/> {f.title} <small>{covered?'Déjà inclus au GO':f.category+(f.portion?' · rendement : '+f.portion:'')}</small></label>;
+   <fieldset style={{display:'grid',gap:8,margin:'12px 0'}}><legend>Les six choix de l’assortiment</legend>
+    {choices.map(choice=>{
+     const existing=lines.filter(line=>mignardiseOptionForLine(line)?.id===choice.id);
+     const covered=(!!choice.recipe&&d.covered.includes(choice.recipe))||existing.some(line=>d.covered.includes(line.recipe));
+     const fiche=data!.items.find(f=>f.id===choice.recipe);
+     return <div key={choice.id}>
+      <label><input type="checkbox" checked={covered||existing.length>0} disabled={busy||covered} onChange={e=>setLines(old=>e.target.checked?[...old,newLine(choice)]:old.filter(line=>mignardiseOptionForLine(line)?.id!==choice.id))}/> {choice.label} <small>{covered?'Déjà inclus au GO':fiche?(fiche.portion?'Rendement : '+fiche.portion:'Fiche disponible'):choice.ambiguous?'Plusieurs fiches possibles · association à vérifier':'Fiche manquante · ingrédients à compléter'}</small></label>
+      {fiche&&existing.length===1&&unlinkedMignardise(existing[0].recipe)&&!covered&&<button type="button" disabled={busy} onClick={()=>setLines(old=>old.map(p=>p.recipe===existing[0].recipe?{...p,recipe:fiche.id,label:fiche.title,catalogVersion:data!.version}:p))}>Associer la fiche disponible</button>}
+     </div>;
     })}
-   </div>
+   </fieldset>
+   {lines.some(line=>!mignardiseOptionForLine(line))&&<p><small>Les choix antérieurs hors assortiment restent dans le tableau et ne sont pas supprimés automatiquement.</small></p>}
+   {lines.some(line=>unlinkedMignardise(line.recipe))&&<p role="status">Les choix sans fiche sont enregistrables dans le plan de production. La liste de courses les signalera comme restant à compléter ; aucun ingrédient n’est inventé.</p>}
    {lines.length>0&&<div className="scroll"><table><thead><tr><th>Fiche cochée</th><th>Quantité</th><th>Unité</th><th/></tr></thead><tbody>
     {lines.map(line=>{
      const covered=d.covered.includes(line.recipe);
-     return <tr key={line.recipe}><td><a href={'/fiches-equipe?id='+encodeURIComponent(line.recipe)+'&version='+line.catalogVersion}>{line.label}</a>{covered&&<small> · déjà au GO, non compté en plus</small>}</td><td><input aria-label={'Quantité · '+line.label} type="number" min="0.001" step="any" value={line.quantity||''} disabled={busy||covered} onChange={e=>setLines(old=>old.map(p=>p.recipe===line.recipe?{...p,quantity:Number(e.target.value)}:p))}/></td><td><input aria-label={'Unité · '+line.label} value={line.unit} placeholder="pièces, kg…" disabled={busy||covered} onChange={e=>setLines(old=>old.map(p=>p.recipe===line.recipe?{...p,unit:e.target.value}:p))}/></td><td><button type="button" disabled={busy} onClick={()=>setLines(old=>old.filter(p=>p.recipe!==line.recipe))}>Retirer</button></td></tr>
+     return <tr key={line.recipe}><td>{unlinkedMignardise(line.recipe)?<>{line.label} <small>· Fiche à relier</small></>:<a href={'/fiches-equipe?id='+encodeURIComponent(line.recipe)+'&version='+line.catalogVersion}>{line.label}</a>}{covered&&<small> · déjà au GO, non compté en plus</small>}</td><td><input aria-label={'Quantité · '+line.label} type="number" min="0.001" step="any" value={line.quantity||''} disabled={busy||covered} onChange={e=>setLines(old=>old.map(p=>p.recipe===line.recipe?{...p,quantity:Number(e.target.value)}:p))}/></td><td><input aria-label={'Unité · '+line.label} value={line.unit} placeholder="pièces, kg…" disabled={busy||covered} onChange={e=>setLines(old=>old.map(p=>p.recipe===line.recipe?{...p,unit:e.target.value}:p))}/></td><td><button type="button" disabled={busy} onClick={()=>setLines(old=>old.filter(p=>p.recipe!==line.recipe))}>Retirer</button></td></tr>
     })}
    </tbody></table></div>}
    <button type="button" disabled={busy||lines.some(p=>!p.quantity||!p.unit.trim())} onClick={()=>void save()}>Enregistrer les mignardises</button>
