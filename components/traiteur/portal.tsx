@@ -35,7 +35,7 @@ import {parisDay} from '../../lib/prestation-calendar';
 import {dossierSearchTerms,matchesDossierSearch,dossierCalendarDates,dossierCalendarMonth} from '../../lib/prestation-search';
 import {serviceAttendance,serviceExtraText} from '../../lib/service-attendance';
 import {fountainText,quantityForPiece,serviceQuantities} from '../../lib/service-quantities';
-import {RoadbookAutosave,saveThenLock} from '../../lib/roadbook-autosave';
+import {RoadbookAutosave,saveThenLock,portalJson} from '../../lib/roadbook-autosave';
 import BookAdminTabs from './book-admin-tabs';
 import './book-admin.css';
 import './portal.css';
@@ -158,8 +158,7 @@ export default function Portal({screen}:{screen:Screen}){
    const headers:Record<string,string>={};
    if(access.current)headers.Authorization='Bearer '+access.current;
    if(a)headers['Content-Type']='application/json';
-   const r=await fetch('/api/traiteur',{cache:'no-store',credentials:screen==='client'?'omit':'same-origin',headers,method:a?'POST':'GET',body:a?JSON.stringify(a):undefined});
-   const j=await r.json() as Data & {error?:string};if(!r.ok)throw Object.assign(Error(j.error||'Le portail est temporairement indisponible.'),{httpStatus:r.status});
+   const {response:r,data:j}=await portalJson<Data & {error?:string}>('/api/traiteur',{cache:'no-store',credentials:screen==='client'?'omit':'same-origin',headers,method:a?'POST':'GET',body:a?JSON.stringify(a):undefined});if(!r.ok)throw Object.assign(Error(j.error||'Le portail est temporairement indisponible.'),{httpStatus:r.status});
    if((screen==='admin'&&j.mode!=='admin')||(screen==='client'&&j.mode!=='client')||(screen==='team'&&j.mode==='client'))throw Error('Ce compte ne peut pas ouvrir cet espace.');
    return j as Data;
  }
@@ -204,13 +203,16 @@ export default function Portal({screen}:{screen:Screen}){
    if(!next||!next.editable||next.status!=='draft')throw Error('Ce dossier n’est plus disponible en modification.');
    acceptData(result);return next;
   };
+  let attemptedSave=false;
   try{
    await saveThenLock({buffer,inFlight:autoRun.current,current,field,targetLocked,syncDraft,
-    save:async(snapshot,fields)=>{const saved=await apply(snapshot,{type:'edit',fields});setBackupFailed(false);setAutoSaved(true);return saved;},
+    save:async(snapshot,fields)=>{attemptedSave=true;const saved=await apply(snapshot,{type:'edit',fields});setBackupFailed(false);setAutoSaved(true);return saved;},
     toggle:(snapshot,field)=>apply(snapshot,{type:'lock',field})});
    setNote(targetLocked?'Champ verrouillé.':'Champ déverrouillé.');
   }catch(e){
    const detail=e instanceof Error?e.message:'Réessaie lorsque la connexion est disponible.';
+   const status=(e as {httpStatus?:number})?.httpStatus;
+   if(attemptedSave&&buffer.blocked&&Object.keys(buffer.draft).length&&status!==401&&status!==403)setBackupFailed(true);
    setError((buffer.blocked?'Enregistrement non confirmé. La saisie reste à l’écran. ':'Modification du verrou non confirmée. ')+detail);
   }finally{lockInFlight.current=false;setBusy(false);}
  }
@@ -317,24 +319,30 @@ export default function Portal({screen}:{screen:Screen}){
   }catch(err){setError(err instanceof Error?err.message:'Installation impossible.')}finally{setBusy(false)}
  }
  async function saveBackup(){
-  if(!d||!mayBackup(d,screen)||busy||backupInFlight.current)return;
+  if(!d||!mayBackup(d,screen)||actionBusy||lockInFlight.current||backupInFlight.current)return;
   backupInFlight.current=true;setBusy(true);setError('');setNote('');setBackupFailed(false);
   let saved:D|undefined, response:Data|undefined;
   try{
+   // Clicking this button may itself blur a field and start autosave. Wait for
+   // its acknowledged revision before saving the remaining draft or exporting.
+   if(autoRun.current)await autoRun.current;
+   const base=lastData.current?.dossiers.find(x=>x.id===d.id);
+   if(!base||!mayBackup(base,screen))throw Object.assign(Error('Ce compte ne peut plus exporter ce dossier.'),{httpStatus:403});
+   const edits={...auto.current.draft};
    const canonical=async (action?:object)=>{
     const j=await call(action);
     const current=j.dossiers.find(x=>x.id===d.id);
     if(!mayBackup(current,j.mode))throw Object.assign(Error('Ce compte ne peut plus exporter ce dossier.'),{httpStatus:403});
     response=j;return current;
    };
-   saved=await confirmedBackup(d,changed,()=>canonical(),()=>canonical({id:d.id,rev:d.rev,type:'edit',fields:changed}));
+   saved=await confirmedBackup(base,edits,()=>canonical(),()=>canonical({id:base.id,rev:base.rev,type:'edit',fields:edits}));
    if(response)acceptData(response);clearDraft();
    const {standard,photoNotice}=await downloadBackup(saved,false,currentBackupKind);
    setNote((standard?'Version enregistrée vérifiée. Le modèle noir et or était indisponible : la copie de secours standard a été téléchargée.':'Version enregistrée vérifiée. Le téléchargement du PDF de secours a été lancé.')+photoNotice);
   }catch(e){
    if(saved){setError('Le dossier est bien enregistré, mais le PDF n’a pas pu être téléchargé. Réessaie.');return}
    const status=(e as {httpStatus?:number})?.httpStatus;
-   setBackupFailed(Object.keys(changed).length>0&&status!==401&&status!==403);
+   setBackupFailed(Object.keys(auto.current.draft).length>0&&status!==401&&status!==403);
    setError('Enregistrement en ligne non confirmé. '+(e instanceof Error?e.message:'Réessaie quand la connexion est disponible.'));
   }finally{backupInFlight.current=false;setBusy(false)}
  }
@@ -357,7 +365,7 @@ export default function Portal({screen}:{screen:Screen}){
   buffer.enqueue(keys);
   if(autoRun.current)return;
   setAutoSaving(true);setError('');setNote('');
-  const original=d;
+  const original=lastData.current?.dossiers.find(x=>x.id===d.id)??d;
   // Defer one microtask so the guard is installed even if the first batch is a no-op.
   autoRun.current=Promise.resolve().then(async()=>{
    let current=original,stored=false;
@@ -375,6 +383,8 @@ export default function Portal({screen}:{screen:Screen}){
     if(stored){setBackupFailed(false);setAutoSaved(true);}
    }catch(e){
     buffer.fail();
+    const status=(e as {httpStatus?:number})?.httpStatus;
+    setBackupFailed(Object.keys(buffer.draft).length>0&&status!==401&&status!==403);
     setError('Enregistrement non confirmé. La saisie reste à l’écran. '+(e instanceof Error?e.message:'Réessaie avec le bouton Enregistrer.'));
    }finally{autoRun.current=null;setAutoSaving(false);}
   });
@@ -769,7 +779,7 @@ export default function Portal({screen}:{screen:Screen}){
        {separate&&<><small className="pc-wide">Au welcome et au cocktail, indique le nombre de convives en plus. Pour les autres temps forts, renseigne le total.{screen!=='client'&&' Le dimensionnement de l’équipe utilise le nombre global de convives du dossier.'}</small>{parts.map(f=>field(f))}</>}</>}</div>
        <div className="pc-actions">
         {writeAllowed&&d.status==='draft'&&<button className="pc-primary" disabled={busy||!pending}>Enregistrer les modifications</button>}
-        {mayBackup(d,screen)&&<button type="button" disabled={busy} onClick={()=>void saveBackup()}>Sauvegarder l’entretien</button>}
+        {mayBackup(d,screen)&&<button type="button" disabled={actionBusy} onClick={()=>void saveBackup()}>Sauvegarder l’entretien</button>}
         {mayBackup(d,screen)&&!d.tasting&&!d.laboBirthday&&<button type="button" disabled={busy||pending} onClick={()=>void exportClientInterview()}>Exporter l’entretien en PDF pour le client</button>}
         {mayBackup(d,screen)&&!d.tasting&&!d.laboBirthday&&<ClientPdfShare key={d.id+':'+d.rev+':'+tab} disabled={busy} dirty={pending} prepare={prepareClientInterview} download={downloadBytes}/>}
         {tab==='culinary'&&(screen==='client'||d.editable)&&receptionMenuAvailable(d)&&<button type="button" disabled={busy||pending||autoSaving} onClick={()=>void exportReceptionMenu()}>Exporter vers un menu</button>}

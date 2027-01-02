@@ -78,7 +78,7 @@ export async function POST(req:Request){
  try{
   if(req.headers.get('origin')!==new URL(req.url).origin)return send({error:'Origine invalide.'},403);
   if(!req.headers.get('content-type')?.toLowerCase().startsWith('application/json'))return send({error:'Format invalide.'},415);
-  const x=await load(req);if(!x)return send({error:'Connexion requise ou lien expiré.'},401);
+  let x=await load(req);if(!x)return send({error:'Connexion requise ou lien expiré.'},401);
   const raw=await req.text();if(raw.length>120_000)return send({error:'Contenu trop volumineux.'},413);
   let a;try{a=JSON.parse(raw)}catch{return send({error:'Requête invalide.'},400)}
   if(raw.length>24_000&&!['save-production-plan','save-guest-food'].includes(a?.type))return send({error:'Contenu trop volumineux.'},413);
@@ -111,18 +111,26 @@ export async function POST(req:Request){
    }
   }
   const leaders=a.type==='assign-leader'&&x.user.siteAdmin?await activeLeaders():[];
-  const changed=applyPortal(x.state,a,x.user,issued,leaders.find(l=>l.id===a.leaderId));
+  let changed=applyPortal(x.state,a,x.user,issued,leaders.find(l=>l.id===a.leaderId));
   if(a.type==='go'){
    const dossier=changed.state.catering!.find(item=>item.id===changed.id)!;
    dossier.shoppingList=await shoppingListForPlan(planWithMignardises(dossier));
   }
-  const payload=serializeState(changed.state);
-  if(new TextEncoder().encode(payload).length>1_800_000)return send({error:'Capacité de stockage atteinte. Préviens Le Cercle.'},507);
-  const db=x.row
-   ? await env.DB.prepare('UPDATE demo_state SET revision=revision+1,payload=? WHERE id=1 AND revision=?').bind(payload,x.row.revision).run()
-   : await env.DB.prepare('INSERT OR IGNORE INTO demo_state(id,revision,payload) VALUES(1,1,?)').bind(payload).run();
-  if(!db.meta.changes)return send({error:'Une autre modification vient d’être enregistrée. Recharge puis réessaie.'},409);
-  return send({...await portalView(changed.state,x.user),id:changed.id,invite:token?('/m#'+token):undefined});
+  // Multiple unrelated writes share the global state revision. If another
+  // dossier or the team planning wins the CAS, safely retry *only* edit/lock
+  // against the reloaded state, preserving the original dossier revision and
+  // revalidating authorization. A concurrent edit of this dossier still fails.
+  for(let attempt=0;;attempt++){
+   const payload=serializeState(changed.state);
+   if(new TextEncoder().encode(payload).length>1_800_000)return send({error:'Capacité de stockage atteinte. Préviens Le Cercle.'},507);
+   const db=x.row
+    ? await env.DB.prepare('UPDATE demo_state SET revision=revision+1,payload=? WHERE id=1 AND revision=?').bind(payload,x.row.revision).run()
+    : await env.DB.prepare('INSERT OR IGNORE INTO demo_state(id,revision,payload) VALUES(1,1,?)').bind(payload).run();
+   if(db.meta.changes)return send({...await portalView(changed.state,x.user),id:changed.id,invite:token?('/m#'+token):undefined});
+   if(attempt>=2||!['edit','lock'].includes(a.type))return send({error:'Une autre modification vient d’être enregistrée. Recharge puis réessaie.'},409);
+   x=await load(req);if(!x)return send({error:'Connexion requise ou lien expiré.'},401);
+   changed=applyPortal(x.state,a,x.user);
+  }
  }catch(e){if(e instanceof PortalError)return send({error:e.message},e.status);
   if(e instanceof Error&&e.message.startsWith('Conflit labo'))return send({error:'Un atelier est déjà prévu au Labo entre J−4 et J+2. La prestation reste en option.'},409);
   return send({error:'Enregistrement impossible. Aucune action n’a été confirmée.'},503)}
