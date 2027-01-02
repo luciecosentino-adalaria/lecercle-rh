@@ -124,3 +124,22 @@ test('Wedding cake et Nude cake sont deux choix, sans conversion de l’ancien c
   assert(!allowedMenuSelection('dessert',formula,legacy,''));
  }
 });
+
+
+test('les fontaines de dégustation sont des listes cochables sans formule ni dotation, avec conservation du passé',()=>{
+ for(const formula of ['', 'À définir', 'Osmose', 'Sur mesure']){
+  const welcome=menuSelectionFor('welcomeFountains',formula,false,true);
+  assert.equal(welcome.mode,'catalog');
+  const wine=menuSelectionFor('wine',formula,false,true);
+  assert.equal(wine.mode,'catalog');
+  assert(wine.mode==='catalog'&&wine.groups[0].items.includes('Sangria maison')&&!wine.groups[0].limit);
+  const soft=menuSelectionFor('soft',formula,false,true);
+  assert(soft.mode==='catalog'&&soft.groups[0].items.includes('Pamplemoussade')&&soft.groups[0].items.includes('Thé glacé · Passion')&&!soft.groups[0].limit);
+  const extra=menuSelectionFor('extraFountains',formula,false,true);
+  assert(extra.mode==='catalog'&&extra.groups.flatMap(g=>g.items).includes('Fontaine de virgin piña colada'));
+  assert(allowedMenuSelection('wine',formula,'Sangria maison\nVin rosé, hibiscus','',false,true));
+  assert(allowedMenuSelection('soft',formula,'Ancienne fontaine\nCitronnade','Ancienne fontaine',false,true));
+  assert(!allowedMenuSelection('extraFountains',formula,'Fontaine inexistante','',false,true));
+ }
+ assert.equal(menuSelectionFor('extraFountains','',false,false).mode,'free');
+});

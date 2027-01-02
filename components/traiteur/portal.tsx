@@ -546,6 +546,7 @@ export default function Portal({screen}:{screen:Screen}){
       <label className="pc-field">Quantité de fontaines commandées<input type="number" min={1} max={2000} step={1} aria-label={'Quantité commandée · '+item} disabled={inactive||(quantityLock&&!administrator)} value={orders[key]??''} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isInteger(n)&&n>=1&&n<=2000)orders[key]=n;else if(!e.target.value)delete orders[key];else return;set('extraFountainOrders',Object.keys(orders).length?JSON.stringify(orders):'');}} onBlur={e=>queueOnBlur('extraFountainOrders',e)}/></label>
       {champenoiseField&&item===soupAnchor&&field(champenoiseField)}
       {mojito&&item===mojitoFountain&&field(mojito,'Parfum du mojito')}
+      {lemonStyle&&item===firstLemonade&&variant}
      </div>;
     }
     if(entremetsField&&entremetsChoice===item)return <div key={item} className="pc-check-separate">{option}{field(entremetsField)}</div>;
@@ -768,7 +769,7 @@ export default function Portal({screen}:{screen:Screen}){
        {(tab==='road'||tab==='culinary')&&writeAllowed&&d.status==='draft'&&<button type="submit" form="pc-roadbook-edit" className="pc-primary pc-save-top" disabled={busy||!pending}>Enregistrer</button>}
      </nav>
      {(tab==='road'||tab==='culinary')&&<Card title={tab==='road'?'Roadbook':'Expérience culinaire'}>
-      {tab==='culinary'&&<p>{d.tasting?'Choisissez librement les pièces, plats, accompagnements et desserts à déguster.':'Indiquez les choix du devis. Les suppléments affichés sont les repères de la plaquette ; seules les options et les quantités du devis signé font foi.'}</p>}
+      {tab==='culinary'&&<p>{d.tasting?'Choisissez librement les fontaines, pièces, plats, accompagnements et desserts à déguster.':'Indiquez les choix du devis. Les suppléments affichés sont les repères de la plaquette ; seules les options et les quantités du devis signé font foi.'}</p>}
       {tab==='road'&&d.guestSource&&<p className="pc-note"><strong>Convives prévus (tableau des prestations) : </strong>{d.guestSource.total??'À confirmer'}{d.guestSource.label&&d.guestSource.label!==String(d.guestSource.total??'')?' · '+d.guestSource.label:''}</p>}
       {tab==='road'&&roadExtras.length>0&&<div role="region" aria-label="Convives supplémentaires" className="pc-road-extras"><strong>Convives supplémentaires</strong><ul>{roadExtras.map(v=><li key={v.id}>{v.label} <strong>+{v.extra}</strong> <span>({v.total} au total)</span></li>)}</ul></div>}
       {tab==='road'&&administrator&&<DossierClientPhoto key={d.id+':client-photo'} dossierId={d.id}/>}
