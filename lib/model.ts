@@ -83,7 +83,7 @@ export function teamWithoutPlanningDemos(s:State):State{
  return {...s,events:s.events.filter(e=>!ids.has(e.id)),missions:nonDemo(s.missions),clocks:s.clocks.filter(c=>!knownMissions.has(c.mission)),trips:nonDemo(s.trips),production:nonDemo(liveProduction(s)),expenses:nonDemo(s.expenses),checklists:nonDemo(s.checklists),roadbooks:nonDemo(s.roadbooks),kitchenAlerts:s.kitchenAlerts?.filter(a=>!ids.has(a.event)),availability:s.availability.filter(a=>!(a.person==='Lou Martin'&&a.date==='2026-09-08'&&a.status==='Indisponible'))};
 }
 export function canWithdrawErroneousPrep(s:State,m:Mission){
- if(!m||m.role!=='Mise en place'||m.start||m.end||m.capacity!==1||m.autoStaffing||m.people.length||s.clocks.some(c=>c.mission===m.id))return false;
+ if(!m||m.role!=='Mise en place'||m.start||m.end||(m.capacity!==1&&!(m.capacity===4&&m.id.startsWith('traiteur-prep-')))||m.autoStaffing||m.people.length||s.clocks.some(c=>c.mission===m.id))return false;
  const e=s.events.find(e=>e.id===m.event);if(!e)return false;
  const first=[...eventDates(e)].sort()[0];
  return isLaboBirthday(e)||(dateOK(first)&&dateOK(m.date)&&(m.date<addDays(first,-LABO_BUFFER.before)));
