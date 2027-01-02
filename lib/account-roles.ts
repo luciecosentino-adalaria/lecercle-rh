@@ -50,3 +50,8 @@ export function leaderHomeRequestAllowed(req:Request):boolean{
   if(path==='/api/traiteur/lieux/photo')return ['GET','PUT','DELETE'].includes(method);
   return false;
 }
+
+// The administrative role is distinct from the user’s operational métiers.
+export function accountCanViewAllMissions(roles:readonly string[]):boolean{
+  return roles.includes('Responsable')||roles.includes('Webmaster');
+}

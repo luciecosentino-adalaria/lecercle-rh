@@ -54,13 +54,14 @@ export function hasPaymentTracking(s:PortalState,d:Dossier){
  return d.status!=='archived'&&!isTasting(d)&&!birthdayDossier(s,d)&&!/^atelier(?:$|[ ·:\-])/.test(nameHint);
 }
 function laboPrepCandidates(s:PortalState,d:Dossier,today:string){
- if(isTasting(d)||birthdayDossier(s,d)||!d.signedAt||d.status==='archived')return [];
+ if(birthdayDossier(s,d)||(!isTasting(d)&&!d.signedAt)||d.status==='archived')return [];
  const event=s.events.find(e=>e.id===(d.eventId||d.linkedEventId));
  if(!event)return [];
  const first=eventDates(event).filter(safeDate).sort()[0];
  if(!first)return [];
  const covered=new Set(s.missions.filter(m=>m.event===event.id&&fold(m.role)==='mise en place').map(m=>m.date));
- return Array.from({length:LABO_BUFFER.before},(_,i)=>addDays(first,i-LABO_BUFFER.before))
+ const before=isTasting(d)?3:LABO_BUFFER.before;
+ return Array.from({length:before},(_,i)=>addDays(first,i-before))
   .filter(date=>date>=today&&!covered.has(date))
   .map(date=>({date,eventId:event.id,blocked:s.workshops.some(w=>w.atLabo&&w.date===date)||importedLaboBirthdays(s,date).length>0}));
 }
@@ -74,13 +75,13 @@ function syncLaboPrep(s:PortalState,d:Dossier,a:Actor,today:string){
 }
 function laboPrepSummary(s:PortalState){
  const today=todayParis();const planned=new Map<string,boolean>();
- for(const d of s.catering??[])for(const x of laboPrepCandidates(s,d,today))planned.set(x.eventId+':'+x.date,x.blocked);
+ for(const d of (s.catering??[]).filter(d=>!isTasting(d)))for(const x of laboPrepCandidates(s,d,today))planned.set(x.eventId+':'+x.date,x.blocked);
  return {missing:[...planned.values()].filter(x=>!x).length,blocked:[...planned.values()].filter(Boolean).length};
 }
 function logisticsCandidates(s:PortalState,d:Dossier,today:string){
- if(isTasting(d)||birthdayDossier(s,d)||!d.signedAt||d.status==='archived')return [];
+ if(birthdayDossier(s,d)||(!isTasting(d)&&!d.signedAt)||d.status==='archived')return [];
  const event=s.events.find(e=>e.id===(d.eventId||d.linkedEventId));
- return event?missingLogistics(event,s.missions,today).map(x=>({...x,eventId:event.id})):[];
+ return event?missingLogistics(event,s.missions,today).filter(x=>!isTasting(d)||x.phase==='La veille').map(x=>({...x,eventId:event.id})):[];
 }
 function syncLogistics(s:PortalState,d:Dossier,a:Actor,today:string){
  const missing=logisticsCandidates(s,d,today);
@@ -92,8 +93,23 @@ function syncLogistics(s:PortalState,d:Dossier,a:Actor,today:string){
 }
 function logisticsSummary(s:PortalState){
  const today=todayParis();
- return new Set((s.catering??[]).flatMap(d=>logisticsCandidates(s,d,today).map(x=>x.eventId+':'+x.date))).size;
+ return new Set((s.catering??[]).filter(d=>!isTasting(d)).flatMap(d=>logisticsCandidates(s,d,today).map(x=>x.eventId+':'+x.date))).size;
 }
+// Les dégustations planifiées n'ont pas besoin de signature ni de GO pour ouvrir
+// leurs trois jours de mise en place et leur logistique de la veille.
+function tastingSupportSummary(s:PortalState){
+ const today=todayParis();const prep=new Map<string,boolean>();const logistics=new Set<string>();
+ for(const d of (s.catering??[]).filter(isTasting)){
+  for(const x of laboPrepCandidates(s,d,today))prep.set(x.eventId+':'+x.date,x.blocked);
+  for(const x of logisticsCandidates(s,d,today))logistics.add(x.eventId+':'+x.date);
+ }
+ return {prepMissing:[...prep.values()].filter(x=>!x).length,prepBlocked:[...prep.values()].filter(Boolean).length,logisticsMissing:logistics.size};
+}
+function syncTastingSupport(s:PortalState,d:Dossier,a:Actor,today:string){
+ if(!isTasting(d))return 0;
+ return syncLaboPrep(s,d,a,today)+syncLogistics(s,d,a,today);
+}
+
 export function openStaffingMissions(s:PortalState,d:Dossier,a:Actor){
  if(isTasting(d)||birthdayDossier(s,d))return 0;
  const ev=s.events.find(e=>e.id===(d.eventId||d.linkedEventId));requirePortal(ev,'Prestation introuvable.',404);
@@ -237,7 +253,7 @@ function validateServiceSelection(key:string,value:string,values:Record<string,s
 }
 export function view(s:PortalState,a:Actor,leaders:LeaderRef[]=[]){
  const ds=(s.catering??[]).filter(d=>d.status!=='archived'&&(a.staff||a.caseId===d.id));
- return {pieceRecipes:a.staff?s.pieceRecipes??{}:undefined,leader:!!a.leader,canReassign:!!a.siteAdmin,leaders:a.siteAdmin?leaders:undefined,laboPrep:a.siteAdmin?laboPrepSummary(s):undefined,logisticsMissing:a.siteAdmin?logisticsSummary(s):undefined,teamEvents:a.siteAdmin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{
+ return {pieceRecipes:a.staff?s.pieceRecipes??{}:undefined,leader:!!a.leader,canReassign:!!a.siteAdmin,leaders:a.siteAdmin?leaders:undefined,laboPrep:a.siteAdmin?laboPrepSummary(s):undefined,logisticsMissing:a.siteAdmin?logisticsSummary(s):undefined,tastingSupport:a.siteAdmin?tastingSupportSummary(s):undefined,teamEvents:a.siteAdmin?s.events.filter(e=>e.date>=now().slice(0,10)&&!(s.catering??[]).some(d=>d.status!=='archived'&&(d.linkedEventId===e.id||d.eventId===e.id))).map(({id,name,date,place})=>({id,name,date,place})):undefined,mode:a.admin?'admin':a.staff?'team':'client',actor:a.label,slot:a.slot,dossiers:ds.map(d=>{
    const admin=managesDossier(a,d),teamReadOnly=a.staff&&!admin;
    const {mignardisePlan,guestFood,shoppingList:internalShoppingList,serviceNote,displayTitle,ratios,ownerId,keys,events,proposals,contracts,planningSource,productionPlan,staffingNeeds,missionsOpenedAt,staffingAlerts,approvedBy,...rest}=d;
    return {...rest,...(admin?{guestFood}:{}),...(a.staff?{serviceNote}:{}),displayTitle:a.staff?displayTitle:undefined,goAt:a.staff?d.goAt:undefined,tasting:isTasting(d),starterIncluded:!isTasting(d)&&starterPlanned(d.values,planningSource?.formula),starterInFormula:!isTasting(d)&&starterInFormula(d.values,planningSource?.formula),laboBirthday:birthdayDossier(s,d),values:teamReadOnly?Object.fromEntries(Object.entries(withLegacyDrinkOptions(d.values)).filter(([k])=>!teamPrivateFields.has(k))):actorMenuValues(d.values,a),approvedBy:teamReadOnly?undefined:approvedBy,ownerId:a.siteAdmin?ownerId:undefined,leaderLabel:a.staff&&ownerId?(leaders.find(x=>x.id===ownerId)?.label??'Leader désigné'):undefined,canGo:admin,ratios:admin?ratios:undefined,editable:admin,stage:planningStage(d),missionsOpenedAt:admin?missionsOpenedAt:undefined,staffingAlerts:admin?staffingAlerts:undefined,staffingNeeds:a.staff?staffingNeeds:undefined,productionPlan:admin?productionPlan:undefined,guestSource:planningSource?{total:planningSource.guests,label:a.staff?planningSource.guestLabel:undefined}:undefined,planningSource:a.staff?planningSource:undefined,contracts:a.siteAdmin?contracts?.map(({id,serial,createdAt})=>({id,serial,createdAt})):undefined,events:admin?events:[],proposals:admin?proposals:proposals.filter(p=>a.slot&&p.by===a.key&&!['mignardiseAssortment','mignardiseComment'].includes(p.field)),access:admin?{a:clientLinkExpiry(d,keys.a),b:clientLinkExpiry(d,keys.b)}:undefined};
@@ -272,16 +288,22 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
   return {state:s,id:undefined};
  }
  const ds=s.catering??(s.catering=[]);
+ if(action.type==='open-tasting-missions'){
+  requirePortal(actor.siteAdmin,'Accès administrateur requis.',403);
+  const today=todayParis();
+  for(const d of ds)if(syncTastingSupport(s,d,actor,today))d.rev++;
+  return {state:s,id:undefined};
+ }
  if(action.type==='open-logistics'){
   requirePortal(actor.siteAdmin,'Accès administrateur requis.',403);
   const today=todayParis();
-  for(const d of ds)if(syncLogistics(s,d,actor,today))d.rev++;
+  for(const d of ds)if(!isTasting(d)&&syncLogistics(s,d,actor,today))d.rev++;
   return {state:s,id:undefined};
  }
  if(action.type==='open-labo-prep'){
   requirePortal(actor.siteAdmin,'Accès administrateur requis.',403);
   const today=todayParis();
-  for(const d of ds)if(syncLaboPrep(s,d,actor,today))d.rev++;
+  for(const d of ds)if(!isTasting(d)&&syncLaboPrep(s,d,actor,today))d.rev++;
   return {state:s,id:undefined};
  }
  if(action.type==='open-import-staffing'){
@@ -417,7 +439,7 @@ export function applyPortal(input:PortalState, action:any, actor:Actor, issued?:
    s.events.push(ev);s.roadbooks.push(blankRoadbook(ev.id));
   }
   d.eventId=ev.id;d.linkedEventId=ev.id;d.status='confirmed';
-  add(d,actor,'Dégustation offerte planifiée sans signature ni accord client.');d.rev++;
+  add(d,actor,'Dégustation offerte planifiée sans signature ni accord client.');syncTastingSupport(s,d,actor,todayParis());d.rev++;
   return {state:s,id:d.id};
  }
  if(birthdayDossier(s,d))requirePortal(!['contract','approve','accord','record-signature','go','save-production-plan','ratios','reopen'].includes(action.type),'Cet anniversaire au Labo se gère dans Ateliers, sur son créneau réel.',409);
