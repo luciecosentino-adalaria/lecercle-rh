@@ -78,11 +78,11 @@ function laboPrepSummary(s:PortalState){
  for(const d of (s.catering??[]).filter(d=>!isTasting(d)))for(const x of laboPrepCandidates(s,d,today))planned.set(x.eventId+':'+x.date,x.blocked);
  return {missing:[...planned.values()].filter(x=>!x).length,blocked:[...planned.values()].filter(Boolean).length};
 }
-// Reprise ciblée : postes de préparation générés par Book, à venir uniquement.
-// Ne pas modifier les capacités manuelles, les inscriptions ou les pointages.
+// Reprise ciblée : postes générés par Book et anciens postes importés à une
+// place sans horaire. Ne pas modifier les horaires, inscriptions ou pointages.
 function prepCapacityCandidates(s:PortalState,today:string){
  const active=new Set((s.catering??[]).filter(d=>d.status!=='archived'&&!birthdayDossier(s,d)&&(isTasting(d)||!!d.signedAt)).map(d=>d.eventId||d.linkedEventId));
- return s.missions.filter(m=>m.id.startsWith('traiteur-prep-')&&m.role==='Mise en place'&&m.date>=today&&m.capacity<4&&active.has(m.event)&&!canWithdrawErroneousPrep(s,m));
+ return s.missions.filter(m=>(m.id.startsWith('traiteur-prep-')||m.capacity===1&&!m.start&&!m.end)&&m.role==='Mise en place'&&m.date>=today&&m.capacity<4&&active.has(m.event)&&!canWithdrawErroneousPrep(s,m));
 }
 function logisticsCandidates(s:PortalState,d:Dossier,today:string){
  if(birthdayDossier(s,d)||(!isTasting(d)&&!d.signedAt)||d.status==='archived')return [];
