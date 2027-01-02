@@ -63,3 +63,16 @@ export class RoadbookAutosave{
   if(saved.locks.includes(field)!==targetLocked)throw Error('Le nouvel état du verrou n’a pas été confirmé.');
   return saved;
  }
+
+/** Bound the entire request, including the response body. An interrupted write may
+ * already have committed: never pretend it failed definitively or replay it here. */
+export async function portalJson<T>(url:string,init:RequestInit,request:typeof fetch=fetch,deadlineMs=20_000):Promise<{response:Response;data:T}>{
+ const controller=new AbortController();
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ try{
+  return await Promise.race([
+   (async()=>{const response=await request(url,{...init,signal:controller.signal});return {response,data:await response.json() as T};})(),
+   new Promise<never>((_,reject)=>{timer=setTimeout(()=>{reject(Error('Le serveur ne répond pas. L’enregistrement n’est pas confirmé ; conserve la saisie et réessaie.'));controller.abort();},deadlineMs);}),
+  ]);
+ }finally{if(timer!==undefined)clearTimeout(timer);}
+}
